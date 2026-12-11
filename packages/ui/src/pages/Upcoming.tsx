@@ -62,7 +62,7 @@ import {
 import { toast } from 'sonner';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
-import { useDndSurface } from '../lib/appDnd';
+import { DragOverlayCard, useDndSurface } from '../lib/appDnd';
 import {
   MAGIC_PLUS_DRAFT_ID,
   isMagicPlus,
@@ -74,7 +74,6 @@ import {
   dndListProps,
   dragGroupOf,
   dragSelectionIds,
-  dragOverlayClass,
   dragOverlayWrapperClass,
   expandDragGroup,
   useCollapseAfterDragStart,
@@ -729,14 +728,10 @@ export default function Upcoming() {
           {surface.overlayActive && (
             <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
               {activeTask && (
-                <div
-                  className={`${dragOverlayClass} relative bg-card`}
-                  aria-hidden="true"
-                  {...{ inert: '' }}
-                >
+                <DragOverlayCard className="relative bg-card">
                   {renderItem(activeTask, overlayShowsDate, true)}
                   <DragCountBadge count={drag?.group?.length ?? 0} />
-                </div>
+                </DragOverlayCard>
               )}
             </DragOverlay>
           )}

@@ -43,12 +43,10 @@ import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
 import { toast } from 'sonner';
 import {
   dndListProps,
-  dragOverlayClass,
   dragOverlayWrapperClass,
   useHeldOrder,
 } from '../lib/dnd';
-import { useDndSurface } from '../lib/appDnd';
-import { cn } from '@/lib/utils';
+import { DragOverlayCard, useDndSurface } from '../lib/appDnd';
 
 export default function AreaDetail() {
   const { t } = useTranslation();
@@ -229,9 +227,9 @@ export default function AreaDetail() {
           {projectSurface.overlayActive && (
             <DragOverlay className={dragOverlayWrapperClass} dropAnimation={projectSurface.dropAnimation}>
               {activeProject ? (
-                <div className={cn(dragOverlayClass, 'bg-card')} aria-hidden="true" {...{ inert: '' }}>
+                <DragOverlayCard className="bg-card">
                   <ProjectFeedRow item={activeProject} selectionState="idle" />
-                </div>
+                </DragOverlayCard>
               ) : null}
             </DragOverlay>
           )}

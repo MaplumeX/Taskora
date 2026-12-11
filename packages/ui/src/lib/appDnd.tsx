@@ -43,6 +43,7 @@ import {
 } from '@/components/layout/sidebarDrop';
 import { dragOverlayWrapperClass, dropAnimation } from './dnd';
 import { MAGIC_PLUS_CANCEL_RADIUS, MAGIC_PLUS_INBOX_ID, isMagicPlus } from './magicPlus';
+import { cn } from './utils';
 
 /**
  * 全应用唯一的 DndContext（ADR 0018）：侧边栏与内容区共用，任务 / 项目行
@@ -182,6 +183,68 @@ class RowTouchSensor extends TouchSensor {
 /** overlaySurface 的特殊值：Magic Plus 浮层由 provider 渲染。 */
 const MAGIC_PLUS_OVERLAY = 'magic-plus-overlay';
 
+/** 拖进侧边栏时的浮层形态（对齐 Things 3 macOS）：缩窄成紧凑条并略微缩小。 */
+export const SIDEBAR_OVERLAY_SCALE = 0.85;
+export const SIDEBAR_OVERLAY_MIN_WIDTH = 192;
+export const SIDEBAR_OVERLAY_MAX_WIDTH = 240;
+export const SIDEBAR_OVERLAY_DEFAULT_WIDTH = 224;
+
+export interface DragOverlayMetrics {
+  width: number;
+  height: number;
+  /** 指针按下点相对被拖行左上角的偏移（浮层坐标系下指针始终停留在此处）。 */
+  grabX: number;
+  grabY: number;
+}
+
+export interface SidebarOverlayTransform {
+  width: number;
+  translateX: number;
+  scale: number;
+  originY: number;
+}
+
+function preferredSidebarOverlayWidth(sidebarWidth: number | null): number {
+  if (!sidebarWidth || sidebarWidth <= 0) return SIDEBAR_OVERLAY_DEFAULT_WIDTH;
+  return Math.min(
+    SIDEBAR_OVERLAY_MAX_WIDTH,
+    Math.max(SIDEBAR_OVERLAY_MIN_WIDTH, Math.round(sidebarWidth - 16)),
+  );
+}
+
+/**
+ * 计算浮层进入侧边栏后的目标尺寸与收拢位移：
+ * - 宽度缩至略窄于侧边栏（且不超过原行宽），整体再按 SIDEBAR_OVERLAY_SCALE 轻缩；
+ * - 横向向指针收拢：抓在标题前段时，被抓点留在光标正下方（不横跳）；抓在行右侧空白时，
+ *   紧凑条平滑靠拢到光标处（光标落在紧凑条左侧 ~40% 位置，让复选框与标题留在侧边栏内）；
+ * - 纵向以 grabY 为缩放原点，光标下方像素纵向零偏移。
+ */
+export function computeSidebarOverlayTransform(
+  metrics: DragOverlayMetrics,
+  sidebarWidth: number | null,
+): SidebarOverlayTransform {
+  const width = Math.min(metrics.width, preferredSidebarOverlayWidth(sidebarWidth));
+  const visualWidth = width * SIDEBAR_OVERLAY_SCALE;
+  const anchorX = Math.min(metrics.grabX * SIDEBAR_OVERLAY_SCALE, visualWidth * 0.4);
+  return {
+    width,
+    translateX: metrics.grabX - anchorX,
+    scale: SIDEBAR_OVERLAY_SCALE,
+    originY: metrics.grabY,
+  };
+}
+
+function pointerOf(event: Event | null | undefined): { x: number; y: number } | null {
+  if (!event) return null;
+  if ('clientX' in event && 'clientY' in event) {
+    const { clientX, clientY } = event as MouseEvent;
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      return { x: clientX, y: clientY };
+    }
+  }
+  return null;
+}
+
 interface AppDndValue {
   register: (id: string, surface: React.MutableRefObject<DndSurface>) => () => void;
   overlaySurface: string | null;
@@ -190,6 +253,7 @@ interface AppDndValue {
   /** 当前有列表接收 Magic Plus（添加按钮据此决定可否拖动）。 */
   magicPlusAvailable: boolean;
   overSidebar: boolean;
+  dragMetrics: DragOverlayMetrics | null;
   sidebarAreaRef: React.MutableRefObject<HTMLElement | null>;
 }
 
@@ -231,6 +295,9 @@ export function AppDndProvider({
   onSidebarDropRef.current = onSidebarDrop;
   const [overlaySurface, setOverlaySurface] = React.useState<string | null>(null);
   const [overSidebar, setOverSidebar] = React.useState(false);
+  const [dragMetrics, setDragMetrics] = React.useState<DragOverlayMetrics | null>(null);
+  const dragMetricsRef = React.useRef<DragOverlayMetrics | null>(null);
+  const activatorPointRef = React.useRef<{ x: number; y: number } | null>(null);
   const [magicPlusDragging, setMagicPlusDragging] = React.useState(false);
   const [magicPlusSurfaces, setMagicPlusSurfaces] = React.useState<ReadonlySet<string>>(
     () => new Set(),
@@ -321,14 +388,40 @@ export function AppDndProvider({
     [activeFor],
   );
 
-  // overSidebar 保持到下一次拖拽开始：松手那次渲染要据它关掉落位动画。
+  // 记录被拖行的初始尺寸与抓握点：dnd-kit 在 onDragStart 之后的 layout effect 里
+  // 才填好 active.rect.current.initial，因此在首次 dragMove / dragOver 时补采一次。
+  const captureDragMetrics = (rect: ClientRect | null | undefined) => {
+    if (dragMetricsRef.current || !rect || rect.width <= 0 || rect.height <= 0) return;
+    const point = activatorPointRef.current;
+    const grabX = point
+      ? Math.min(rect.width, Math.max(0, point.x - rect.left))
+      : rect.width / 2;
+    const grabY = point
+      ? Math.min(rect.height, Math.max(0, point.y - rect.top))
+      : rect.height / 2;
+    const metrics: DragOverlayMetrics = {
+      width: rect.width,
+      height: rect.height,
+      grabX,
+      grabY,
+    };
+    dragMetricsRef.current = metrics;
+    setDragMetrics(metrics);
+  };
+
+  // overSidebar 与 dragMetrics 保持到下一次拖拽开始：松手那次渲染要据它关掉
+  // 落位动画，列表内落位动画期间也保持原有尺寸基准不跳动。
   const endDrag = () => {
     activeRef.current = null;
+    activatorPointRef.current = null;
     setAutoScroll(true);
     setMagicPlusDragging(false);
   };
 
   const handleDragStart = (event: DragStartEvent) => {
+    dragMetricsRef.current = null;
+    setDragMetrics(null);
+    activatorPointRef.current = pointerOf(event.activatorEvent);
     if (isMagicPlus(String(event.active.id))) {
       const active = activeFor(String(event.active.id));
       activeRef.current = active;
@@ -351,6 +444,7 @@ export function AppDndProvider({
     activeRef.current = active;
     setOverSidebar(false);
     if (!active) return;
+    if (active.payloadKind) captureDragMetrics(event.active?.rect?.current?.initial);
     haptic('lift');
     setOverlaySurface(active.surfaceId);
     setAutoScroll(active.surface.current.autoScroll ?? true);
@@ -358,12 +452,15 @@ export function AppDndProvider({
   };
 
   const handleDragMove = (event: DragMoveEvent) => {
-    activeRef.current?.surface.current.onDragMove?.(event);
+    const active = activeRef.current;
+    if (active?.payloadKind) captureDragMetrics(event.active?.rect?.current?.initial);
+    active?.surface.current.onDragMove?.(event);
   };
 
   const handleDragOver = (event: DragOverEvent) => {
     const active = activeRef.current;
     if (!active) return;
+    if (active.payloadKind) captureDragMetrics(event.active?.rect?.current?.initial);
     const onSidebar = !!event.over && isSidebarDropId(String(event.over.id));
     setOverSidebar(onSidebar);
     setAutoScroll(onSidebar ? SIDEBAR_AUTO_SCROLL : (active.surface.current.autoScroll ?? true));
@@ -420,9 +517,10 @@ export function AppDndProvider({
       magicPlusDragging,
       magicPlusAvailable,
       overSidebar,
+      dragMetrics,
       sidebarAreaRef,
     }),
-    [register, overlaySurface, magicPlusDragging, magicPlusAvailable, overSidebar],
+    [register, overlaySurface, magicPlusDragging, magicPlusAvailable, overSidebar, dragMetrics],
   );
 
   return (
@@ -531,6 +629,67 @@ export function useSidebarDropTarget(target: SidebarDropTarget | null) {
     [setDroppableRef],
   );
   return { setNodeRef, isOver: !!target && isOver };
+}
+
+/**
+ * 支持 Sidebar Drop 的拖拽浮层外壳（对齐 Things 3 macOS）：
+ * - 在主列表内保持原行宽度与阴影；
+ * - 指针进入侧边栏（overSidebar）时，平滑收窄为接近侧边栏宽度的紧凑条、轻度缩小
+ *   并微透明，横向向指针收拢且隐藏行尾标签/截止区以免挤掉标题；拖回列表时平滑复原。
+ */
+export function DragOverlayCard({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const app = React.useContext(AppDndContext);
+  const compact = app?.overSidebar ?? false;
+  const metrics = app?.dragMetrics ?? null;
+  const sidebarWidth = app?.sidebarAreaRef.current?.getBoundingClientRect().width ?? null;
+
+  let style: React.CSSProperties | undefined;
+  if (compact) {
+    if (metrics) {
+      const next = computeSidebarOverlayTransform(metrics, sidebarWidth);
+      style = {
+        width: `${next.width}px`,
+        transform: `translate3d(${next.translateX}px, 0px, 0px) scale(${next.scale})`,
+        transformOrigin: `0px ${next.originY}px`,
+      };
+    } else {
+      style = {
+        width: `${preferredSidebarOverlayWidth(sidebarWidth)}px`,
+        transform: `scale(${SIDEBAR_OVERLAY_SCALE})`,
+        transformOrigin: 'left center',
+      };
+    }
+  } else if (metrics) {
+    style = {
+      width: `${metrics.width}px`,
+      transform: 'translate3d(0px, 0px, 0px) scale(1)',
+      transformOrigin: `0px ${metrics.grabY}px`,
+    };
+  }
+
+  return (
+    <div
+      data-sidebar-compact={compact ? '' : undefined}
+      style={style}
+      className={cn(
+        'pointer-events-none w-full overflow-hidden transition-[width,transform,opacity,box-shadow,border-radius] duration-base ease-spring motion-reduce:transition-none',
+        compact
+          ? 'rounded-lg opacity-90 shadow-popover [&_[data-row-trailing]]:hidden'
+          : 'rounded-md opacity-100 shadow-row-lift',
+        className,
+      )}
+      aria-hidden="true"
+      {...{ inert: '' }}
+    >
+      {children}
+    </div>
+  );
 }
 
 /**

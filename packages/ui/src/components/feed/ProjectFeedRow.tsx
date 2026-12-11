@@ -133,7 +133,7 @@ export const ProjectFeedRow = React.memo(function ProjectFeedRow({
         >
           {item.title || t('project:newItemPlaceholder')}
         </span>
-        <div className="flex items-center gap-2">
+        <div data-row-trailing="" className="flex items-center gap-2">
           <TaskRepeatBadge repeatRule={item.repeatRule} className="shrink-0" />
           <TaskTagCapsules tags={item.tags} />
           <TaskDueDateBadge dueDate={item.dueDate} />

@@ -23,7 +23,7 @@ import type {
 } from '@taskora/shared';
 
 import { cn } from '@/lib/utils';
-import { useDndSurface } from '../../lib/appDnd';
+import { DragOverlayCard, useDndSurface } from '../../lib/appDnd';
 import {
   MAGIC_PLUS_DRAFT_ID,
   MAGIC_PLUS_ID,
@@ -36,7 +36,6 @@ import {
   dndListProps,
   dragGroupOf,
   dragSelectionIds,
-  dragOverlayClass,
   dragOverlayWrapperClass,
   expandDragGroup,
   flipId,
@@ -994,11 +993,7 @@ export function GroupedFeedListView({
         {surface.overlayActive && (
         <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
           {overlayItem ? (
-            <div
-              className={cn(dragOverlayClass, 'relative bg-card')}
-              aria-hidden="true"
-              {...{ inert: '' }}
-            >
+            <DragOverlayCard className="relative bg-card">
               <FeedItemRow
                 item={overlayItem}
                 {...rowLabels(overlayItem, rowContainerOf(layout, overlayItem))}
@@ -1008,7 +1003,7 @@ export function GroupedFeedListView({
                 newInToday={freshKeys?.has(feedItemKey(overlayItem)) ?? false}
               />
               <DragCountBadge count={drag?.group?.length ?? 0} />
-            </div>
+            </DragOverlayCard>
           ) : null}
         </DragOverlay>
         )}

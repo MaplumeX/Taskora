@@ -30,7 +30,6 @@ import { toast } from 'sonner';
 
 import { TaskItem } from '@/components/task/TaskItem';
 import { EmptyState } from '@/components/common/EmptyState';
-import { cn } from '@/lib/utils';
 import {
   useCompleteTask,
   useCreateProjectHeading,
@@ -43,7 +42,7 @@ import {
 import { useSelectionScope } from '@taskora/api';
 import { useTaskRowSelection } from '@taskora/api';
 import { useReorderProjectHeadingLayout } from '@taskora/api';
-import { keyboardDragData, useDndSurface } from '../../lib/appDnd';
+import { DragOverlayCard, keyboardDragData, useDndSurface } from '../../lib/appDnd';
 import { useStableCallback } from '../../lib/useStableCallback';
 import {
   MAGIC_PLUS_DRAFT_ID,
@@ -58,7 +57,6 @@ import {
   dndListProps,
   dragGroupOf,
   dragSelectionIds,
-  dragOverlayClass,
   dragOverlayWrapperClass,
   expandDragGroup,
   flipId,
@@ -1268,18 +1266,14 @@ export function ProjectTaskLayout({
           {surface.overlayActive && (
           <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
             {activeTask ? (
-              <div
-                className={cn(dragOverlayClass, 'relative bg-card')}
-                aria-hidden="true"
-                {...{ inert: '' }}
-              >
+              <DragOverlayCard className="relative bg-card">
                 <TaskItem
                   task={activeTask}
                   selectionState="idle"
                   onToggleComplete={() => undefined}
                 />
                 <DragCountBadge count={dragGroup?.length ?? 0} />
-              </div>
+              </DragOverlayCard>
             ) : null}
           </DragOverlay>
           )}

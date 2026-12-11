@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 interface DndHandlers {
   collisionDetection: CollisionDetection;
   onDragStart: (event: unknown) => void;
+  onDragMove: (event: unknown) => void;
   onDragOver: (event: unknown) => void;
   onDragEnd: (event: unknown) => void;
   onDragCancel: () => void;
@@ -27,7 +28,18 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
   };
 });
 
-import { AppDndProvider, useDndSurface, useSidebarDropArea, type DndSurface } from './appDnd';
+import {
+  AppDndProvider,
+  DragOverlayCard,
+  SIDEBAR_OVERLAY_DEFAULT_WIDTH,
+  SIDEBAR_OVERLAY_MAX_WIDTH,
+  SIDEBAR_OVERLAY_MIN_WIDTH,
+  SIDEBAR_OVERLAY_SCALE,
+  computeSidebarOverlayTransform,
+  useDndSurface,
+  useSidebarDropArea,
+  type DndSurface,
+} from './appDnd';
 
 function rect(left: number, top: number, width: number, height: number) {
   return {
@@ -346,5 +358,145 @@ describe('AppDndProvider — Magic Plus Inbox target', () => {
     expect(onDrop).toHaveBeenCalledTimes(1);
     expect(list.onDragCancel).toHaveBeenCalledTimes(1);
     expect(list.onDragEnd).not.toHaveBeenCalled();
+  });
+});
+
+describe('computeSidebarOverlayTransform', () => {
+  it('adapts compact width to sidebar width and clamps to min/max/row width', () => {
+    const base = { width: 680, height: 32, grabX: 60, grabY: 16 };
+    expect(computeSidebarOverlayTransform(base, 240).width).toBe(224);
+    expect(computeSidebarOverlayTransform(base, 180).width).toBe(SIDEBAR_OVERLAY_MIN_WIDTH);
+    expect(computeSidebarOverlayTransform(base, 360).width).toBe(SIDEBAR_OVERLAY_MAX_WIDTH);
+    expect(computeSidebarOverlayTransform(base, null).width).toBe(SIDEBAR_OVERLAY_DEFAULT_WIDTH);
+    expect(computeSidebarOverlayTransform({ ...base, width: 160 }, 240).width).toBe(160);
+  });
+
+  it('keeps the grabbed point pinned under the cursor when grabbing near the start', () => {
+    const res = computeSidebarOverlayTransform(
+      { width: 680, height: 32, grabX: 60, grabY: 14 },
+      240,
+    );
+    expect(res.scale).toBe(SIDEBAR_OVERLAY_SCALE);
+    expect(res.originY).toBe(14);
+    // 被抓点在缩放 + 位移后仍落在原局部横坐标 grabX 处（零横跳）。
+    expect(res.translateX + res.scale * 60).toBeCloseTo(60, 5);
+  });
+
+  it('pulls the compact bar onto the cursor when grabbing far to the right', () => {
+    const res = computeSidebarOverlayTransform(
+      { width: 680, height: 32, grabX: 520, grabY: 16 },
+      240,
+    );
+    const visualWidth = res.width * res.scale;
+    // 光标落在紧凑条左侧 40% 处，不脱离紧凑条。
+    expect(520 - res.translateX).toBeCloseTo(visualWidth * 0.4, 5);
+  });
+});
+
+describe('DragOverlayCard — sidebar compact morph', () => {
+  function OverlayHost({ surface }: { surface: DndSurface }) {
+    useDndSurface(surface);
+    return (
+      <DragOverlayCard className="relative bg-card">
+        <span>Task title</span>
+      </DragOverlayCard>
+    );
+  }
+
+  it('shrinks and converges toward the pointer over the sidebar, then restores back in the list', () => {
+    const { container: root } = render(
+      <AppDndProvider>
+        <Sidebar />
+        <OverlayHost surface={taskSurface()} />
+      </AppDndProvider>,
+    );
+    const card = () => root.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+    const initial = rect(260, 120, 680, 32);
+
+    act(() =>
+      dnd().onDragStart({
+        active: { id: 'task:t1', rect: { current: { initial: null, translated: null } } },
+        activatorEvent: new MouseEvent('mousedown', { clientX: 760, clientY: 136 }),
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(false);
+
+    act(() =>
+      dnd().onDragMove({
+        active: { id: 'task:t1', rect: { current: { initial, translated: initial } } },
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(false);
+    expect(card().style.width).toBe('680px');
+    expect(card().style.transform).toBe('translate3d(0px, 0px, 0px) scale(1)');
+    expect(card().style.transformOrigin).toBe('0px 16px');
+
+    // 进入侧边栏（SIDEBAR 宽 200 → 收窄到最小宽 192px，光标抓在 x=500 处应向右收拢）
+    act(() =>
+      dnd().onDragOver({
+        active: { id: 'task:t1', rect: { current: { initial, translated: initial } } },
+        over: { id: 'sidebar-drop:today' },
+      }),
+    );
+    const expected = computeSidebarOverlayTransform(
+      { width: 680, height: 32, grabX: 500, grabY: 16 },
+      SIDEBAR.width,
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(true);
+    expect(card().style.width).toBe(`${expected.width}px`);
+    expect(card().style.transform).toBe(
+      `translate3d(${expected.translateX}px, 0px, 0px) scale(${expected.scale})`,
+    );
+
+    // 拖回主列表后恢复原宽与 1:1 比例
+    act(() =>
+      dnd().onDragOver({
+        active: { id: 'task:t1', rect: { current: { initial, translated: initial } } },
+        over: { id: 'task:t2' },
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(false);
+    expect(card().style.width).toBe('680px');
+    expect(card().style.transform).toBe('translate3d(0px, 0px, 0px) scale(1)');
+  });
+
+  it('keeps compact state on sidebar drop until the next drag begins', () => {
+    const { container: root } = render(
+      <AppDndProvider>
+        <Sidebar />
+        <OverlayHost surface={taskSurface()} />
+      </AppDndProvider>,
+    );
+    const card = () => root.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+    const initial = rect(260, 120, 680, 32);
+
+    act(() =>
+      dnd().onDragStart({
+        active: { id: 'task:t1', rect: { current: { initial, translated: initial } } },
+        activatorEvent: new MouseEvent('mousedown', { clientX: 300, clientY: 136 }),
+      }),
+    );
+    act(() =>
+      dnd().onDragOver({
+        active: { id: 'task:t1', rect: { current: { initial, translated: initial } } },
+        over: { id: 'sidebar-drop:inbox' },
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(true);
+
+    act(() =>
+      dnd().onDragEnd({
+        active: { id: 'task:t1' },
+        over: { id: 'sidebar-drop:inbox', data: { current: { anchor: { current: null } } } },
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(true);
+
+    act(() =>
+      dnd().onDragStart({
+        active: { id: 'task:t2' },
+      }),
+    );
+    expect(card().hasAttribute('data-sidebar-compact')).toBe(false);
   });
 });
