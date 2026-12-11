@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +8,13 @@ import type { ProjectHeadingResponseDto, TaskResponseDto } from '@taskora/shared
 
 import { TaskItem } from '@/components/task/TaskItem';
 import { SettledDateBadge } from '@/components/feed/SettledDateBadge';
-import { useIsLogged, useTasksQuery, useUncancelTask, useUncompleteTask } from '@taskora/api';
+import {
+  useIsLogged,
+  useTasksQuery,
+  useUiInteractionStore,
+  useUncancelTask,
+  useUncompleteTask,
+} from '@taskora/api';
 import { useTaskRowSelection } from '@taskora/api';
 import { useProjectHeadingsQuery } from '@taskora/api';
 import { useProjectUiPrefsStore } from '@taskora/api';
@@ -18,6 +24,8 @@ import { ProjectHeadingRow } from './ProjectHeadingRow';
 
 interface Props {
   projectId: string;
+  /** 已完成项目默认展开已了结区（从 Logbook 点进项目时直接可见内容，对齐 Things 3）。 */
+  defaultExpanded?: boolean;
 }
 
 type SettledEntry =
@@ -29,7 +37,7 @@ function byRecentFirst<T>(at: (item: T) => string) {
   return (a: T, b: T) => at(b).localeCompare(at(a));
 }
 
-export function ProjectSettledTasks({ projectId }: Props) {
+export function ProjectSettledTasks({ projectId, defaultExpanded = false }: Props) {
   const { t } = useTranslation('project');
   const { data: mixedTasks = [], isLoading, isError } = useTasksQuery({
     projectId,
@@ -39,11 +47,12 @@ export function ProjectSettledTasks({ projectId }: Props) {
     includeArchived: true,
   });
   const expanded = useProjectUiPrefsStore(
-    (s) => s.completedPanelExpanded[projectId] ?? false,
+    (s) => s.completedPanelExpanded[projectId] ?? defaultExpanded,
   );
   const setCompletedPanelExpanded = useProjectUiPrefsStore(
     (s) => s.setCompletedPanelExpanded,
   );
+  const revealId = useUiInteractionStore((s) => s.revealId);
   const uncompleteTask = useUncompleteTask();
   const uncancelTask = useUncancelTask();
   const { selectedId, expandedId, handleRowClick, handleBlankClick } = useTaskRowSelection();
@@ -61,6 +70,14 @@ export function ProjectSettledTasks({ projectId }: Props) {
       ),
     [mixedTasks, isLogged],
   );
+
+  // Quick Find / 通知 Reveal 指向本项目内的已了结任务时自动展开该区（对齐 Things 3）。
+  useEffect(() => {
+    if (!revealId || expanded) return;
+    if (settledTasks.some((task) => task.id === revealId)) {
+      setCompletedPanelExpanded(projectId, true);
+    }
+  }, [revealId, expanded, settledTasks, projectId, setCompletedPanelExpanded]);
 
   const archivedHeadings = useMemo(
     () => allHeadings.filter((h) => h.status === HeadingStatus.COMPLETED),

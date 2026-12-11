@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { FeedService } from '../src/feed/feed.service';
 import { formatHlc } from '@taskora/engine';
-import { TaskStatus } from '@taskora/shared';
+import { ProjectStatus, TaskStatus } from '@taskora/shared';
 
 // Note: trashedAt is the sole deletion indicator now; status no longer has TRASHED.
 // Subtask rows CASCADE automatically when parent Task is physically deleted;
@@ -243,6 +243,50 @@ describe('FeedService', () => {
 
       expect(item.type).toBe('task');
       expect(item.completedAt).toBe('2026-09-19T10:00:00.000Z');
+    });
+
+    it('已移入 Logbook 的项目下任务不再单独出现在 Logbook 主列表（对齐 Things 3）', async () => {
+      mockPrisma.task.findMany
+        .mockResolvedValueOnce([
+          taskRow({
+            id: 'task-in-logged-project',
+            projectId: 'p-done',
+            status: TaskStatus.COMPLETED,
+            settledAt: new Date('2026-09-18T10:00:00Z'),
+          }),
+          taskRow({
+            id: 'task-in-open-project',
+            projectId: 'p-open',
+            status: TaskStatus.COMPLETED,
+            settledAt: new Date('2026-09-18T09:00:00Z'),
+          }),
+        ])
+        .mockResolvedValueOnce([
+          { projectId: 'p-done', status: TaskStatus.COMPLETED, trashedAt: null },
+        ]);
+      mockPrisma.project.findMany.mockResolvedValue([
+        {
+          id: 'p-done',
+          title: 'Completed Project',
+          notes: null,
+          scheduledDate: null,
+          start: 'ANYTIME',
+          dueDate: null,
+          status: ProjectStatus.COMPLETED,
+          completedAt: new Date('2026-09-19T10:00:00Z'),
+          trashedAt: null,
+          position: 'a0',
+          feedPosition: null,
+          areaId: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-01T00:00:00Z'),
+          tags: [],
+        },
+      ]);
+
+      const result = await service.findAll(userId, 'logbook');
+
+      expect(result.map((entry) => entry.id)).toEqual(['p-done', 'task-in-open-project']);
     });
 
     it('项目统计的 completed 计数口径 = 已了结（完成 + 取消）', async () => {

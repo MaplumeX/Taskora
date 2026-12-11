@@ -27,9 +27,12 @@ import type {
 import {
   countProjectTasks,
   feedIncludesProjects,
+  hidesTasksInLoggedProjects,
+  loggedProjectIds,
   normalizeRepeatRule,
   planConvertTaskToProject,
   planEmptyTrash,
+  planParentReactivation,
   planRepeatInstance,
   planRepeatSkip,
   nextCopyBlock,
@@ -269,6 +272,46 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     return new Set(rows.filter((row) => isLaterProjectRow(row)).map((row) => row.id));
   }
 
+  /** 已移入 Logbook 的项目 id（Logbook 主列表不单独列出其内任务，对齐 Things 3）。 */
+  async function loggedProjectIdsFor(context: ViewContext): Promise<ReadonlySet<string>> {
+    const rows = await engine.list('project');
+    return loggedProjectIds(
+      rows.map((row) => ({ id: row.id, ...queryFieldsOf(row) })),
+      context,
+    );
+  }
+
+  /**
+   * 活跃且未进 Trash 的任务落入已完成项目 / 已归档分组时，联动重开其父级（对齐 Things 3）。
+   */
+  async function reactivateParents(state: {
+    status: unknown;
+    trashedAt: unknown;
+    projectId: string | null;
+    headingId: string | null;
+  }): Promise<void> {
+    if (state.status !== TaskStatus.ACTIVE || state.trashedAt != null) return;
+    if (!state.projectId && !state.headingId) return;
+    const [projectRow, headingRow] = await Promise.all([
+      state.projectId ? engine.get('project', state.projectId) : Promise.resolve(null),
+      state.headingId ? engine.get('project-heading', state.headingId) : Promise.resolve(null),
+    ]);
+    const plan = planParentReactivation({
+      status: state.status,
+      trashedAt: state.trashedAt,
+      project: projectRow
+        ? { status: projectRow.fields.status, trashedAt: projectRow.fields.trashedAt }
+        : null,
+      heading: headingRow ? { status: headingRow.fields.status } : null,
+    });
+    if (plan.project && state.projectId) {
+      await engine.update('project', state.projectId, { ...plan.project });
+    }
+    if (plan.heading && state.headingId) {
+      await engine.update('project-heading', state.headingId, { ...plan.heading });
+    }
+  }
+
   /**
    * 有效 Tag 的继承来源（ADR 0015）：副本中的 Project / Area 自身 Tag，以及
    * Tag 树（ADR-0016）。
@@ -293,11 +336,14 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       const context = calendar();
       const rows = await engine.list('task', { where: tasksPrefilter(params, context) });
       const index = await tagIndex();
-      const inActiveProject = notInLaterProject(await laterProjectIdsFor(params?.view));
+      const hiddenProjectIds = hidesTasksInLoggedProjects(params?.view)
+        ? await loggedProjectIdsFor(context)
+        : await laterProjectIdsFor(params?.view);
+      const inVisibleProject = notInProjectSet(hiddenProjectIds);
       const parents = params?.tagId ? await tagParents() : undefined;
       const visible = rows.filter(
         (row) =>
-          inActiveProject(row) &&
+          inVisibleProject(row) &&
           taskMatchesQuery(queryFieldsOf(row), params ?? {}, context, parents),
       );
       return sortForView(
@@ -370,19 +416,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         where: viewPrefilter(view, context),
         clocksOf,
       });
-      const inActiveProject = notInLaterProject(await laterProjectIdsFor(view));
-      const taskItems: TaskFeedItem[] = viewTasks
-        .filter((row) => inActiveProject(row) && taskMatchesView(queryFieldsOf(row), view, context))
-        .map((row) => {
-          const dto = taskRowToDto(row, index);
-          return { ...dto, type: 'task' as const, tags: dto.tags ?? [], ...setAt(row) };
-        });
 
       let projectItems: FeedItem[] = [];
+      let loggedIds: ReadonlySet<string> = NO_PROJECT_IDS;
       if (feedIncludesProjects(view)) {
         const projectRows = (await engine.list('project', { clocksOf })).filter((row) =>
           projectMatchesView(queryFieldsOf(row), view, context),
         );
+        if (hidesTasksInLoggedProjects(view)) {
+          loggedIds = new Set(projectRows.map((row) => row.id));
+        }
         const projectIds = projectRows.map((row) => row.id);
         const counts = countProjectTasks(
           projectIds,
@@ -395,6 +438,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           return { ...projectRowToFeedItem(row, index, total, completed), ...setAt(row) };
         });
       }
+      const hiddenProjectIds = hidesTasksInLoggedProjects(view)
+        ? loggedIds
+        : await laterProjectIdsFor(view);
+      const inVisibleProject = notInProjectSet(hiddenProjectIds);
+      const taskItems: TaskFeedItem[] = viewTasks
+        .filter((row) => inVisibleProject(row) && taskMatchesView(queryFieldsOf(row), view, context))
+        .map((row) => {
+          const dto = taskRowToDto(row, index);
+          return { ...dto, type: 'task' as const, tags: dto.tags ?? [], ...setAt(row) };
+        });
       return sortFeedItems([...taskItems, ...projectItems], view, context);
     },
 
@@ -405,10 +458,17 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       if (data.id && (await engine.get('task', data.id))) return taskDto(data.id);
       // 新任务追加到末尾，沿用现有任务的 Position 顺序。
       const existing = await engine.list('task');
+      const created = planTaskCreate(data, zones());
       const id = await engine.create('task', {
         ...(data.id ? { id: data.id } : {}),
-        ...planTaskCreate(data, zones()),
+        ...created,
         position: positionAtEnd(positionedRows(existing)),
+      });
+      await reactivateParents({
+        status: created.status,
+        trashedAt: created.trashedAt,
+        projectId: created.projectId,
+        headingId: created.headingId,
       });
       return taskDto(id);
     },
@@ -432,6 +492,14 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         zones(),
       );
       await engine.update('task', id, { ...patch });
+      await reactivateParents({
+        status: f.status,
+        trashedAt: patch.trashedAt !== undefined ? patch.trashedAt : f.trashedAt,
+        projectId:
+          patch.projectId !== undefined ? patch.projectId : ((f.projectId as string | null) ?? null),
+        headingId:
+          patch.headingId !== undefined ? patch.headingId : ((f.headingId as string | null) ?? null),
+      });
       return taskDto(id);
     },
 
@@ -440,7 +508,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     },
 
     async restoreTask(id: string): Promise<TaskResponseDto> {
+      const existing = await engine.get('task', id);
       await engine.update('task', id, { ...taskRestorePatch() });
+      if (existing) {
+        await reactivateParents({
+          status: existing.fields.status,
+          trashedAt: null,
+          projectId: (existing.fields.projectId as string | null) ?? null,
+          headingId: (existing.fields.headingId as string | null) ?? null,
+        });
+      }
       return taskDto(id);
     },
 
@@ -457,7 +534,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
 
     async uncompleteTask(id: string): Promise<TaskResponseDto> {
       // 已派生的实例独立存活，不随重开删除（recurring-tasks-v2）
+      const existing = await engine.get('task', id);
       await engine.update('task', id, { ...taskReopenPatch() });
+      if (existing) {
+        await reactivateParents({
+          status: TaskStatus.ACTIVE,
+          trashedAt: existing.fields.trashedAt,
+          projectId: (existing.fields.projectId as string | null) ?? null,
+          headingId: (existing.fields.headingId as string | null) ?? null,
+        });
+      }
       return taskDto(id);
     },
 
@@ -467,7 +553,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     },
 
     async uncancelTask(id: string): Promise<TaskResponseDto> {
+      const existing = await engine.get('task', id);
       await engine.update('task', id, { ...taskReopenPatch() });
+      if (existing) {
+        await reactivateParents({
+          status: TaskStatus.ACTIVE,
+          trashedAt: existing.fields.trashedAt,
+          projectId: (existing.fields.projectId as string | null) ?? null,
+          headingId: (existing.fields.headingId as string | null) ?? null,
+        });
+      }
       return taskDto(id);
     },
 
@@ -592,6 +687,12 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       for (const attachment of plan.attachmentsFor(copyId)) {
         await engine.create('attachment', { ...attachment });
       }
+      await reactivateParents({
+        status: plan.task.status,
+        trashedAt: plan.task.trashedAt,
+        projectId: plan.task.projectId,
+        headingId: plan.task.headingId,
+      });
       return taskDto(copyId);
     },
 
@@ -960,9 +1061,10 @@ function isLaterProjectRow(row: ReplicaRow): boolean {
   );
 }
 
-function notInLaterProject(laterIds: ReadonlySet<string>): (row: ReplicaRow) => boolean {
+function notInProjectSet(hiddenIds: ReadonlySet<string>): (row: ReplicaRow) => boolean {
+  if (hiddenIds.size === 0) return () => true;
   return (row) => {
     const projectId = row.fields.projectId;
-    return typeof projectId !== 'string' || !laterIds.has(projectId);
+    return typeof projectId !== 'string' || !hiddenIds.has(projectId);
   };
 }

@@ -247,6 +247,7 @@ export function useRestoreProject() {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
+      refreshAfterWrite(queryClient, { queryKey: ['tasks'] });
     },
   });
 }
@@ -333,6 +334,7 @@ export function useUncompleteProject() {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
+      refreshAfterWrite(queryClient, { queryKey: ['tasks'] });
     },
   });
 }

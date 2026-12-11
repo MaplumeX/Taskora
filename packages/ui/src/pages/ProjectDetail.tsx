@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ProjectStatus } from '@taskora/shared';
 
 import {
   markNewInTodaySeen,
@@ -94,6 +95,9 @@ export default function ProjectDetail() {
     }
   };
 
+  const isCompletedProject = project?.status === ProjectStatus.COMPLETED;
+  const hideEmptyHint = isCompletedProject && (project?.taskCompletedCount ?? 0) > 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
@@ -157,7 +161,7 @@ export default function ProjectDetail() {
           projectId={id ?? ''}
           tasks={tasks}
           headings={headings}
-          emptyHint={t('project:noTasks')}
+          emptyHint={hideEmptyHint ? null : t('project:noTasks')}
           visibleTaskIds={visibleTaskIds}
           filteredEmptyHint={t('tag:filterEmpty')}
           hiddenTaskIds={hideLater ? laterTaskIds : null}
@@ -168,7 +172,7 @@ export default function ProjectDetail() {
         <LaterItemsToggle count={laterCount} hidden={hideLater} onToggle={toggleLaterItems} />
       ) : null}
 
-      <ProjectSettledTasks projectId={id ?? ''} />
+      <ProjectSettledTasks projectId={id ?? ''} defaultExpanded={isCompletedProject} />
       {completion.dialog}
     </div>
   );

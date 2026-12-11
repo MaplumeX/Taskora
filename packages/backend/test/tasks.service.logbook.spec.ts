@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Start, TaskStatus } from '@taskora/shared';
+import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 
 import { PrismaService } from '../src/prisma/prisma.service';
 import { TasksService } from '../src/tasks/tasks.service';
@@ -20,6 +20,9 @@ describe('TasksService — logbook view', () => {
         findMany: vi.fn(),
         findFirst: vi.fn(),
         update: vi.fn(),
+      },
+      project: {
+        findMany: vi.fn().mockResolvedValue([]),
       },
       // 视图上下文读账号偏好（时区与移入时机）；缺省即立即模式
       user: { findUnique: vi.fn().mockResolvedValue({ preferences: null }) },
@@ -125,5 +128,59 @@ describe('TasksService — logbook view', () => {
 
     expect(result[0].completedAt).toEqual(new Date('2025-07-25T10:00:00Z'));
     expect('settledAt' in result[0]).toBe(false);
+  });
+
+  it('hides settled tasks belonging to a logged completed project (Things 3)', async () => {
+    const userId = 'user-1';
+    mockPrisma.project.findMany.mockResolvedValue([
+      {
+        id: 'p-logged',
+        status: ProjectStatus.COMPLETED,
+        start: Start.ANYTIME,
+        scheduledDate: null,
+        dueDate: null,
+        trashedAt: null,
+        completedAt: new Date('2025-07-26T10:00:00Z'),
+      },
+    ]);
+    mockPrisma.task.findMany.mockResolvedValue([
+      {
+        id: 't-in-logged-project',
+        title: 'Task inside completed project',
+        status: TaskStatus.COMPLETED,
+        settledAt: new Date('2025-07-25T10:00:00Z'),
+        start: Start.ANYTIME,
+        projectId: 'p-logged',
+        userId,
+        repeatRule: null,
+        tags: [],
+      },
+      {
+        id: 't-in-open-project',
+        title: 'Task inside active project',
+        status: TaskStatus.COMPLETED,
+        settledAt: new Date('2025-07-25T09:00:00Z'),
+        start: Start.ANYTIME,
+        projectId: 'p-open',
+        userId,
+        repeatRule: null,
+        tags: [],
+      },
+      {
+        id: 't-standalone',
+        title: 'Standalone task',
+        status: TaskStatus.COMPLETED,
+        settledAt: new Date('2025-07-25T08:00:00Z'),
+        start: Start.INBOX,
+        projectId: null,
+        userId,
+        repeatRule: null,
+        tags: [],
+      },
+    ]);
+
+    const result = await service.findAll(userId, { view: 'logbook' });
+
+    expect(result.map((t) => t.id)).toEqual(['t-in-open-project', 't-standalone']);
   });
 });
