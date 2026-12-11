@@ -10,6 +10,47 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.0.8] - 2026-12-12
+
+本版把 Logbook 对齐 Things 3：已移入 Logbook 的项目，其内任务收拢在项目里、不再单列主列表；
+活跃任务落进已完成项目或已归档分组时，父项目 / 分组一并重开。拖拽时进入侧边栏的浮层缩成
+紧凑条，手机上展开的任务会自动滚入视野，往上拉列表也不再把它收起。
+
+### Added
+
+- **ui**: 拖进侧边栏的浮层缩成紧凑条 (#253) — 新增 `DragOverlayCard` 浮层外壳：在主列表内
+  保持原行宽与阴影，指针进入侧边栏时平滑收窄到略窄于侧边栏（192–240px 区间，取侧边栏宽度
+  − 16，且不超过原行宽）、按 0.85 轻缩并微透，横向向指针收拢（抓在标题前段时抓点留在光标
+  正下方，抓在行右侧空白时靠拢到光标左侧约 40%，复选框与标题留在侧边栏内），纵向以抓握点
+  为缩放原点；拖回列表时平滑复原。紧凑态隐藏行尾标签与截止区，避免挤掉标题。被拖行的初始
+  尺寸与抓握偏移取自 `activatorEvent` 与 `active.rect.current.initial`（dnd-kit 在
+  `onDragStart` 之后才填好，首次 dragMove / dragOver 补采），侧边栏浮层变换与收放行为有
+  测试覆盖。
+
+### Fixed
+
+- **engine/api/backend/ui**: Logbook 收拢已完成项目下的任务 (#254) — 所属项目已移入 Logbook
+  时，其内已了结任务（含此前先一步进入 Logbook 的）不再单列在 Logbook 主列表，改为收拢在
+  项目内、保留各自了结日期，点进项目默认展开已了结区；Quick Find / 通知 Reveal 指向这些任务
+  时跳项目页并自动展开该区，不再落到 Logbook；重开项目后它们按原了结日期回到主列表。判定
+  收在 `loggedProjectIds` / `hidesTasksInLoggedProjects`，设备 engine 的任务列表、feed 与
+  后端 `feed.service` / `tasks.service` 同口径；Logbook 的任务查询依赖项目状态，写后刷新
+  连带 project、project-headings 与 review 缓存。`CONTEXT.md` 的 Project、Project Heading
+  与 Logbook Entry 词条同步说明。
+
+- **engine/api/backend**: 活跃任务落入已完成项目 / 已归档分组时重开父级 (#254) — 对齐 Things
+  3：已完成项目与已归档分组内不允许存在未了结的活跃任务。新建、移入、Duplicate、放回等写入
+  后若任务最终为 ACTIVE 且不在 Trash，按 `planParentReactivation` 联动把已完成（且未进
+  Trash）的项目、已归档的分组重开（其余已了结任务状态不变）；设备 engine 与 backend
+  （REST 与 hub 合并）共用同一规则。
+
+- **api/ui**: 手机展开的任务保持可见，滑动不再把它收起 (#252) — 展开动画结束后把整张卡片
+  `scrollIntoView({ block: 'nearest' })` 滚入视野，键盘弹出使滚动区变矮时再滚一次（Reveal
+  Task 自己的居中滚动不被抢），卡片用 `scroll-margin` 给底部悬浮工具栏留位置，手机端列表
+  底部补上工具栏与手势条的高度，最后一行展开后也能滚到栏上方。触屏上行外按下可能只是开始
+  滚动：现在等抬起且位移不超过 10px 才算点击行外收起，浏览器接管滚动（`pointercancel`）或
+  明显拖动都保留展开；鼠标与笔仍按下即收起。
+
 ## [1.0.7] - 2026-11-11
 
 本版让本地写在 WebView 报告离线时照常落库：此前 Android WebView 切网 / 弱网 / 后台恢复
