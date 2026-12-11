@@ -22,8 +22,8 @@ import {
   SortableProjectRow,
 } from '@/components/project/DraggableProjectRow';
 import { groupLaterProjects } from '@/components/project/laterProjectLayout';
-import { dndListProps, dragOverlayClass, dragOverlayWrapperClass, useHeldOrder } from '../../lib/dnd';
-import { useDndSurface } from '../../lib/appDnd';
+import { dndListProps, dragOverlayWrapperClass, useHeldOrder } from '../../lib/dnd';
+import { DragOverlayCard, useDndSurface } from '../../lib/appDnd';
 import { cn } from '@/lib/utils';
 
 // 小节标题沿用侧边栏对应 Bucket 的名称、图标与颜色（计划 = Upcoming，某天 = Someday）。
@@ -162,13 +162,13 @@ export function LaterProjectSections({ projects, selectionRank }: Props) {
       {surface.overlayActive && (
         <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
           {activeProject ? (
-            <div className={cn(dragOverlayClass, 'bg-card')} aria-hidden="true" {...{ inert: '' }}>
+            <DragOverlayCard className="bg-card">
               <ProjectFeedRow
                 item={activeProject}
                 selectionState="idle"
                 showScheduledBadge={scheduledIds.has(activeProject.id)}
               />
-            </div>
+            </DragOverlayCard>
           ) : null}
         </DragOverlay>
       )}

@@ -20,13 +20,12 @@ import {
   dndListProps,
   dragGroupOf,
   dragSelectionIds,
-  dragOverlayClass,
   dragOverlayWrapperClass,
   expandDragGroup,
   useCollapseAfterDragStart,
   useHeldOrder,
 } from '../../lib/dnd';
-import { useDndSurface } from '../../lib/appDnd';
+import { DragOverlayCard, useDndSurface } from '../../lib/appDnd';
 import { useStableCallback } from '../../lib/useStableCallback';
 import type { SidebarDropPayload } from '@/components/layout/sidebarDrop';
 
@@ -237,11 +236,7 @@ export function TaskList({
       {surface.overlayActive && (
         <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
           {activeTask ? (
-            <div
-              className={cn(dragOverlayClass, 'relative bg-card')}
-              aria-hidden="true"
-              {...{ inert: '' }}
-            >
+            <DragOverlayCard className="relative bg-card">
               <TaskItem
                 task={activeTask}
                 {...titlesOf(activeTask)}
@@ -249,7 +244,7 @@ export function TaskList({
                 onToggleComplete={() => undefined}
               />
               <DragCountBadge count={drag?.group.length ?? 0} />
-            </div>
+            </DragOverlayCard>
           ) : null}
         </DragOverlay>
       )}

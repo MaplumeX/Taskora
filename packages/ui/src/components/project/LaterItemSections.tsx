@@ -18,8 +18,8 @@ import { FeedItemRow } from '@/components/feed/FeedItemRow';
 import { GroupedFeedListView } from '@/components/feed/GroupedFeedListView';
 import { groupLaterItems } from '@/components/project/laterProjectLayout';
 import { LaterSectionHeading } from '@/components/project/LaterProjectSections';
-import { dragOverlayClass, dragOverlayWrapperClass } from '../../lib/dnd';
-import { useDndSurface } from '../../lib/appDnd';
+import { dragOverlayWrapperClass } from '../../lib/dnd';
+import { DragOverlayCard, useDndSurface } from '../../lib/appDnd';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -125,9 +125,9 @@ function ScheduledRows({ items, selectionRank }: { items: FeedItem[]; selectionR
       {surface.overlayActive && (
         <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
           {activeItem ? (
-            <div className={cn(dragOverlayClass, 'bg-card')} aria-hidden="true" {...{ inert: '' }}>
+            <DragOverlayCard className="bg-card">
               <FeedItemRow item={activeItem} selectionState="idle" />
-            </div>
+            </DragOverlayCard>
           ) : null}
         </DragOverlay>
       )}

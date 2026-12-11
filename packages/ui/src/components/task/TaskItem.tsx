@@ -479,7 +479,10 @@ export const TaskItem = React.memo(function TaskItem({
                   )}
                 </div>
 
-                <div className={cn('flex min-w-0 shrink items-center gap-2', expanded && 'hidden')}>
+                <div
+                  data-row-trailing=""
+                  className={cn('flex min-w-0 shrink items-center gap-2', expanded && 'hidden')}
+                >
                   <TaskTagCapsules tags={current.tags} />
                   {/* 提醒徽标不受 showScheduledBadge 限制：Today/Scheduled 等视图
               不展示日期徽标时仍能看到提醒时刻（reminders spec）。 */}
