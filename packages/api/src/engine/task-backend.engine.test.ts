@@ -5,6 +5,7 @@ import { createNodeSqliteStorage } from '@taskora/engine/node';
 import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 
 import { createEngineTaskBackend } from './task-backend.engine';
+import { createEngineProjectBackend } from './project-backend.engine';
 import { setTaskBackend } from '../api/task-backend';
 
 const USER = 'user-1';
@@ -1307,5 +1308,120 @@ describe('EngineTaskBackend — Repeating Tasks（recurring-tasks spec）', () =
 
     await engine.sync();
     expect(await engine.get('task', live[0].id)).not.toBeNull();
+  });
+});
+
+describe('EngineTaskBackend — Logbook 已完成项目折叠与父级联动重开（Things 3）', () => {
+  let engine: Engine;
+  let backend: ReturnType<typeof createEngineTaskBackend>;
+  let projects: ReturnType<typeof createEngineProjectBackend>;
+
+  beforeEach(async () => {
+    const storage = await createNodeSqliteStorage(':memory:');
+    engine = await openEngine({ storage, deviceId: 'dev-logbook-things3' });
+    backend = createEngineTaskBackend({ engine });
+    projects = createEngineProjectBackend({ engine });
+  });
+
+  it('Logbook 折叠已完成项目的子任务，重开项目后原已了结任务按原日期恢复显示（Things 3）', async () => {
+    const project = await projects.createProject({ title: '项目 P' });
+    const earlier = await backend.createTask({ title: '11号任务 A', projectId: project.id });
+    const later = await backend.createTask({ title: '12号任务 B', projectId: project.id });
+    const standalone = await backend.createTask({ title: '独立任务' });
+
+    // 11 号先完成任务 A 与独立任务：项目未完成，任务 A 独立显示在 Logbook
+    await backend.completeTask(earlier.id, { settledAt: '2026-10-11T10:00:00.000Z' });
+    await backend.completeTask(standalone.id, { settledAt: '2026-10-11T09:00:00.000Z' });
+    expect((await backend.getFeed('logbook')).map((i) => i.id)).toEqual([
+      earlier.id,
+      standalone.id,
+    ]);
+    expect((await backend.getTasks({ view: 'logbook' })).map((t) => t.id)).toEqual([
+      earlier.id,
+      standalone.id,
+    ]);
+
+    // 12 号完成项目 P（连同任务 B）：Logbook 只显示项目 P 与独立任务，A 与 B 收拢进项目内
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    expect((await backend.getFeed('logbook')).map((i) => i.id)).toEqual([
+      project.id,
+      standalone.id,
+    ]);
+    expect((await backend.getTasks({ view: 'logbook' })).map((t) => t.id)).toEqual([
+      standalone.id,
+    ]);
+
+    // 点进项目页仍能读到所有已了结任务且保留各自原完成时间
+    const inside = await backend.getTasks({ projectId: project.id, completed: true });
+    expect(inside.find((t) => t.id === earlier.id)?.completedAt).toBe('2026-10-11T10:00:00.000Z');
+    expect(inside.find((t) => t.id === later.id)?.status).toBe(TaskStatus.COMPLETED);
+
+    // 重开项目 P：项目离开 Logbook，A 与 B 仍保持已完成并重新单独出现在 Logbook
+    await projects.uncompleteProject(project.id);
+    const logbookAfterReopen = (await backend.getFeed('logbook')).map((i) => i.id);
+    expect(logbookAfterReopen).toContain(earlier.id);
+    expect(logbookAfterReopen).toContain(later.id);
+    expect(logbookAfterReopen).toContain(standalone.id);
+    expect(logbookAfterReopen).not.toContain(project.id);
+  });
+
+  it('重开已完成项目 / 已归档分组中的任务时联动重开父级，其他已完成任务不动', async () => {
+    const project = await projects.createProject({ title: '已完结项目' });
+    const headingId = await engine.create('project-heading', {
+      title: '阶段一',
+      projectId: project.id,
+      status: 'COMPLETED',
+      completedAt: '2026-10-11T10:00:00.000Z',
+      position: 'a0',
+    });
+    const t1 = await backend.createTask({ title: '任务 1', projectId: project.id });
+    await engine.update('task', t1.id, { headingId });
+    const t2 = await backend.createTask({ title: '任务 2', projectId: project.id });
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    // 也测已取消任务重开（uncancelTask）
+    await backend.cancelTask(t2.id);
+
+    // 重开 t1：父项目与已归档分组一并恢复 ACTIVE；t2 仍保持 CANCELLED 且重新出现在 Logbook
+    await backend.uncompleteTask(t1.id);
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+    expect((await projects.getProject(project.id)).completedAt).toBeNull();
+    expect((await engine.get('project-heading', headingId))?.fields.status).toBe('ACTIVE');
+    expect((await backend.getTask(t2.id)).status).toBe(TaskStatus.CANCELLED);
+    expect((await backend.getFeed('logbook')).map((i) => i.id)).toContain(t2.id);
+
+    // 再次完成项目后，通过 uncancelTask 重开 t2 同样联动重开父项目
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.COMPLETED);
+    await backend.uncancelTask(t2.id);
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+  });
+
+  it('在已完成项目内新建、移入、复制或放回活跃任务都会重开父项目；Trash 中重开不触碰父项目', async () => {
+    const project = await projects.createProject({ title: '项目' });
+    const seed = await backend.createTask({ title: '原任务', projectId: project.id });
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+
+    // 1. 新建任务进入已完成项目 → 父项目重开
+    const added = await backend.createTask({ title: '新增', projectId: project.id });
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+
+    // 2. 把活跃任务移入已完成项目 → 父项目重开
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    const outside = await backend.createTask({ title: '外部任务' });
+    await backend.updateTask(outside.id, { projectId: project.id });
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+
+    // 3. 复制已完成项目内的已了结任务（副本为未完成） → 父项目重开
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    await backend.duplicateTask(seed.id);
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+
+    // 4. 在 Trash 中重开任务不重开外部已完成项目；放回该活跃任务后才重开父项目
+    await projects.completeProject(project.id, { settleRemaining: 'completed' });
+    await backend.deleteTask(added.id);
+    await backend.uncompleteTask(added.id);
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.COMPLETED);
+    await backend.restoreTask(added.id);
+    expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
   });
 });

@@ -43,6 +43,8 @@ export { keepsSettledInViews, settledIsLogged, type ViewContext } from './loggin
 export {
   countProjectTasks,
   feedIncludesProjects,
+  hidesTasksInLoggedProjects,
+  loggedProjectIds,
   projectMatchesView,
   sortFeedItems,
   sortForView,
@@ -82,6 +84,7 @@ export {
 } from './search';
 export {
   planConvertTaskToProject,
+  planParentReactivation,
   planTaskComplete,
   planTaskCreate,
   planTaskUpdate,
@@ -92,6 +95,8 @@ export {
   taskTrashPatch,
   taskUpdatePutsBack,
   type ConvertedProjectFields,
+  type ParentReactivationInput,
+  type ParentReactivationPlan,
   type TaskFields,
   type TaskPatch,
   type TaskUpdateBase,

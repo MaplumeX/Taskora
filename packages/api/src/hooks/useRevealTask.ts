@@ -1,9 +1,14 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { projectMatchesView } from '@taskora/engine';
+import { TaskStatus } from '@taskora/shared';
 
+import { currentProjectBackend } from '@/api/project-backend';
 import { currentTaskBackend } from '@/api/task-backend';
 import { useTaskRevealStore } from '@/stores/taskReveal.store';
 import { useUiInteractionStore } from '@/stores/uiInteraction.store';
+import { currentLegacyDateTimeZone, currentTimeZone } from '@/utils/date';
+import { currentLogging } from '@/utils/logging';
 import { revealRouteFor } from '@/utils/revealRoute';
 
 /**
@@ -21,8 +26,24 @@ export function useRevealTask(): (
     async (taskId: string, options?: { allowTrash?: boolean }) => {
       let route: string | null;
       try {
-        route = revealRouteFor(await currentTaskBackend().getTask(taskId), {
+        const task = await currentTaskBackend().getTask(taskId);
+        let projectLogged = false;
+        if (task.status !== TaskStatus.ACTIVE && task.trashedAt == null && task.projectId) {
+          try {
+            const project = await currentProjectBackend().getProject(task.projectId);
+            projectLogged = projectMatchesView(project, 'logbook', {
+              now: new Date(),
+              timeZone: currentTimeZone(),
+              legacyDateTimeZone: currentLegacyDateTimeZone(),
+              logging: currentLogging(),
+            });
+          } catch {
+            projectLogged = false;
+          }
+        }
+        route = revealRouteFor(task, {
           allowTrash: options?.allowTrash,
+          projectLogged,
         });
       } catch {
         return false; // 任务不存在（已删除 / 尚未同步到本机）

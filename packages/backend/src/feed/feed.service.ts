@@ -28,6 +28,7 @@ import { calendarContextFor, countedTasksOf } from '../common/domain-storage';
 import {
   buildTaskViewWhere,
   hidesTasksInLaterProjects,
+  hidesTasksInLoggedProjects,
   laterProjectIds,
   type TaskView,
 } from '../tasks/views';
@@ -211,10 +212,16 @@ export class FeedService {
           })
         : Promise.resolve([]),
     ]);
-    // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）。
+    const visibleProjects = projects.filter((project) =>
+      projectMatchesView(project, view, context),
+    );
+    // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）；
+    // 已移入 Logbook 的项目内任务不再单独列在 Logbook 主列表（对齐 Things 3）。
     const hiddenProjectIds = hideLaterProjectTasks
       ? await laterProjectIds(this.prisma, userId, context, context.now)
-      : new Set<string>();
+      : hidesTasksInLoggedProjects(view)
+        ? new Set(visibleProjects.map((p) => p.id))
+        : new Set<string>();
 
     const taskItems: TaskFeedItem[] = tasks
       .filter((task) => !task.projectId || !hiddenProjectIds.has(task.projectId))
@@ -223,9 +230,6 @@ export class FeedService {
         view === 'today' ? { ...toTaskFeedItem(task), ...setAtOf(task) } : toTaskFeedItem(task),
       );
 
-    const visibleProjects = projects.filter((project) =>
-      projectMatchesView(project, view, context),
-    );
     const projectIds = visibleProjects.map((p) => p.id);
     const counts = countProjectTasks(
       projectIds,
@@ -280,18 +284,20 @@ export class FeedService {
       where: {
         userId,
         ...archivedTaskWhere(settledBefore),
-        ...(after
-          ? {
-              AND: [
+        AND: [
+          // 已移入 Logbook 的项目下任务收拢在项目内，不再单独出现在 Logbook 归档页（对齐 Things 3）
+          { OR: [{ projectId: null }, { project: { trashedAt: { not: null } } }] },
+          ...(after
+            ? [
                 {
                   OR: [
                     { settledAt: { lt: after.settledAt } },
                     { settledAt: after.settledAt, id: { gt: after.id } },
                   ],
                 },
-              ],
-            }
-          : {}),
+              ]
+            : []),
+        ],
       },
       include: { tags: { include: { tag: true } } },
       // 与 Logbook 的本地排序一致（sortFeedItems：了结时间倒序，平局按 id 升序）

@@ -66,9 +66,21 @@ describe('revealRouteFor', () => {
     );
   });
 
-  it('已了结 → Logbook；已进 Trash → 不导航', () => {
+  it('已了结 → Logbook（若所属项目已入 Logbook 则去项目页）；已进 Trash → 不导航', () => {
     expect(revealRouteFor(target({ status: TaskStatus.COMPLETED }), { now: NOW })).toBe('/logbook');
     expect(revealRouteFor(target({ status: TaskStatus.CANCELLED }), { now: NOW })).toBe('/logbook');
+    expect(
+      revealRouteFor(target({ status: TaskStatus.COMPLETED, projectId: 'p1' }), {
+        now: NOW,
+        projectLogged: true,
+      }),
+    ).toBe('/projects/p1');
+    expect(
+      revealRouteFor(target({ status: TaskStatus.COMPLETED, projectId: 'p1' }), {
+        now: NOW,
+        projectLogged: false,
+      }),
+    ).toBe('/logbook');
     expect(
       revealRouteFor(target({ trashedAt: '2026-02-05T00:00:00.000Z' }), { now: NOW }),
     ).toBeNull();

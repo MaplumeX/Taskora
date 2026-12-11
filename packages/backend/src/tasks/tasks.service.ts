@@ -4,6 +4,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import {
   deriveSubtaskId,
   planConvertTaskToProject,
+  planParentReactivation,
   planRepeatInstance,
   planReorder,
   planRepeatSkip,
@@ -43,7 +44,9 @@ import { CreateTaskDto, UpdateTaskDto, TaskQueryDto } from './dto/tasks.dto';
 import {
   buildTaskViewWhere,
   hidesTasksInLaterProjects,
+  hidesTasksInLoggedProjects,
   laterProjectIds,
+  loggedProjectIdsFor,
   WITH_SETTLED_STATUSES,
 } from './views';
 import { parseRepeatRule, settledToCompletedAt, withRepeatRuleDto } from './task-dto.mapper';
@@ -151,6 +154,50 @@ export class TasksService {
     return instanceId;
   }
 
+  /**
+   * 活跃且未进 Trash 的任务落入已完成项目 / 已归档分组时，同事务联动重开父级
+   * （对齐 Things 3；与设备 Engine 后端共用 domain planParentReactivation）。
+   */
+  private async reactivateParents(
+    batch: HubWriteBatch,
+    userId: string,
+    state: {
+      status: unknown;
+      trashedAt: unknown;
+      projectId: string | null;
+      headingId: string | null;
+    },
+  ): Promise<void> {
+    if (state.status !== TaskStatus.ACTIVE || state.trashedAt != null) return;
+    if (!state.projectId && !state.headingId) return;
+    const [project, heading] = await Promise.all([
+      state.projectId
+        ? batch.tx.project.findFirst({
+            where: { id: state.projectId, userId },
+            select: { status: true, trashedAt: true },
+          })
+        : Promise.resolve(null),
+      state.headingId
+        ? batch.tx.projectHeading.findFirst({
+            where: { id: state.headingId, userId },
+            select: { status: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    const plan = planParentReactivation({
+      status: state.status,
+      trashedAt: state.trashedAt,
+      project,
+      heading,
+    });
+    if (plan.project && state.projectId) {
+      await batch.write('project', state.projectId, toWireFields(plan.project));
+    }
+    if (plan.heading && state.headingId) {
+      await batch.write('project-heading', state.headingId, toWireFields(plan.heading));
+    }
+  }
+
   /** 读本用户的任务，不存在即 404。 */
   private async requireTask(
     client: Prisma.TransactionClient | PrismaService,
@@ -184,6 +231,12 @@ export class TasksService {
       await batch.write('task', id, {
         ...toWireFields(fields),
         position: positionBetween(last, null),
+      });
+      await this.reactivateParents(batch, userId, {
+        status: fields.status,
+        trashedAt: fields.trashedAt,
+        projectId: fields.projectId,
+        headingId: fields.headingId,
       });
       return this.listDto(batch.tx, id);
     });
@@ -227,6 +280,12 @@ export class TasksService {
           position: positions[index],
         });
       }
+      await this.reactivateParents(batch, userId, {
+        status: fields.status,
+        trashedAt: fields.trashedAt,
+        projectId: fields.projectId,
+        headingId: fields.headingId,
+      });
       return this.listDto(batch.tx, id);
     });
   }
@@ -287,16 +346,20 @@ export class TasksService {
     const orderBy = query.view === 'logbook' ? [{ settledAt: 'desc' as const }] : undefined; // 其余视图由 sortForView 按 Position 排
 
     const hideLaterProjectTasks = hidesTasksInLaterProjects(query.view);
+    const hideLoggedProjectTasks = hidesTasksInLoggedProjects(query.view);
     const tasks = await this.prisma.task.findMany({
       where,
       orderBy,
       include: { tags: { include: { tag: true } } },
     });
     // SQL 只是粗筛；最终过滤按 domain taskMatchesQuery（与设备同一规则）
-    // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）。
+    // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）；
+    // 已移入 Logbook 的项目内任务不再单独列在 Logbook 主列表（对齐 Things 3）。
     const hiddenProjectIds = hideLaterProjectTasks
       ? await laterProjectIds(this.prisma, userId, context, context.now)
-      : new Set<string>();
+      : hideLoggedProjectTasks
+        ? await loggedProjectIdsFor(this.prisma, userId, context)
+        : new Set<string>();
     const visible = tasks.filter(
       (task) =>
         (!task.projectId || !hiddenProjectIds.has(task.projectId)) &&
@@ -437,6 +500,12 @@ export class TasksService {
     return this.hub.writeAsHub(userId, async (batch) => {
       // 全量 set 语义：tagIds 传 undefined 不动；传数组则整组替换
       await batch.write('task', id, toWireFields(patch));
+      await this.reactivateParents(batch, userId, {
+        status: existing.status,
+        trashedAt: patch.trashedAt !== undefined ? patch.trashedAt : existing.trashedAt,
+        projectId: patch.projectId !== undefined ? patch.projectId : existing.projectId,
+        headingId: patch.headingId !== undefined ? patch.headingId : existing.headingId,
+      });
       return this.listDto(batch.tx, id);
     });
   }
@@ -451,10 +520,16 @@ export class TasksService {
   }
 
   async restore(userId: string, id: string) {
-    await this.requireTask(this.prisma, userId, id);
-    await this.hub.writeAsHub(userId, (batch) =>
-      batch.write('task', id, toWireFields(taskRestorePatch())),
-    );
+    const existing = await this.requireTask(this.prisma, userId, id);
+    await this.hub.writeAsHub(userId, async (batch) => {
+      await batch.write('task', id, toWireFields(taskRestorePatch()));
+      await this.reactivateParents(batch, userId, {
+        status: existing.status,
+        trashedAt: null,
+        projectId: existing.projectId,
+        headingId: existing.headingId,
+      });
+    });
     return { id, trashedAt: null };
   }
 
@@ -680,15 +755,27 @@ export class TasksService {
       for (const { id: attachmentId, ...attachment } of plan.attachmentsFor(copyId)) {
         await batch.write('attachment', attachmentId, attachment);
       }
+      await this.reactivateParents(batch, userId, {
+        status: plan.task.status,
+        trashedAt: plan.task.trashedAt,
+        projectId: plan.task.projectId,
+        headingId: plan.task.headingId,
+      });
       return this.listDto(batch.tx, copyId);
     });
   }
 
   /** 重开（取消完成 / 取消取消）：已派生的实例独立存活，不随重开删除（recurring-tasks-v2）。 */
   private async reopen(userId: string, id: string) {
-    await this.requireTask(this.prisma, userId, id);
+    const existing = await this.requireTask(this.prisma, userId, id);
     return this.hub.writeAsHub(userId, async (batch) => {
       await batch.write('task', id, toWireFields(taskReopenPatch()));
+      await this.reactivateParents(batch, userId, {
+        status: TaskStatus.ACTIVE,
+        trashedAt: existing.trashedAt,
+        projectId: existing.projectId,
+        headingId: existing.headingId,
+      });
       return settledToCompletedAt(
         withRepeatRuleDto(await batch.tx.task.findUniqueOrThrow({ where: { id } })),
       );

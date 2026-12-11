@@ -11,7 +11,7 @@ Things 风格的任务管理器（Web + 桌面端），围绕 Areas / Projects /
 _Avoid_: 领域、分类、category
 
 **Project**:
-属于某个 Area（或无归属）的任务容器，内部可用 Headings 分组。
+属于某个 Area（或无归属）的任务容器，内部可用 Headings 分组。已完成的项目不允许存在未了结的活跃任务（对齐 Things 3）：重开其内任务，或在其中新建 / 移入 / 复制 / 放回活跃任务时，若项目已完成且不在 Trash 中，项目一并重开（其余已了结任务状态不变）。
 _Avoid_: 清单、list
 
 **Task**:
@@ -39,7 +39,7 @@ _Avoid_: 休眠任务、inactive item、稍后（单用时易与 Snooze 混淆�
 _Avoid_: 折叠（不是折叠成一个组，而是把条目从列表里去掉）
 
 **Project Heading（项目分组标题）**:
-Project 内的静态分组标题，用于组织 Project 内的 Tasks。可连同其下全部 Tasks 移到另一个 Project（对齐 Things 3 的 Move），排在目标项目分组末尾，Tasks 保留分组归属。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标），打开即跳到所在项目，该行成为 Selection 并滚入视野。
+Project 内的静态分组标题，用于组织 Project 内的 Tasks。可连同其下全部 Tasks 移到另一个 Project（对齐 Things 3 的 Move），排在目标项目分组末尾，Tasks 保留分组归属。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标），打开即跳到所在项目，该行成为 Selection 并滚入视野。已归档的 Heading 不允许存在未了结的活跃任务：重开其下任务，或在其下新建 / 移入 / 复制 / 放回活跃任务时，该分组一并取消归档。
 _Avoid_: 项目标题（易与项目名称混淆）、Section、Group Header
 
 **Tag**:
@@ -215,7 +215,7 @@ Grouped View 中位于每组任务上方、代表其父级 Project / Area 的标
 _Avoid_: Section、Project Heading
 
 **Logbook Entry**:
-已了结（完成或取消）任务的档案记录，按了结日期（今天/昨天/更早）分组展示。Logbook 即所有 Logbook Entry 的聚合视图。何时从原视图移入由 Logging Mode 决定，尚未移入的是 Unlogged Item，不在 Logbook 里。
+已了结（完成或取消）的 Task 与 Project 的档案记录，按了结日期倒序分组展示。Logbook 即所有 Logbook Entry 的聚合视图。何时从原视图移入由 Logging Mode 决定，尚未移入的是 Unlogged Item，不在 Logbook 里。当所属 Project 已移入 Logbook 时，其内已了结任务（含此前已先一步进入 Logbook 的任务）不再单独列在 Logbook 主列表（收拢在项目内，点进项目默认展开可见，保留各自的了结日期，全局搜索与 Reveal 跳往该项目页）；重开项目后，这些仍处于已了结态的任务恢复在 Logbook 主列表中按原了结日期出现（对齐 Things 3）。
 _Avoid_: 已完成列表（Logbook 不只含完成任务）
 
 **Cancelled**:

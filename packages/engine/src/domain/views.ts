@@ -200,6 +200,23 @@ export function feedIncludesProjects(view: ListView): boolean {
   return view !== 'inbox' && view !== 'anytime';
 }
 
+/** Logbook 中已移入 Logbook 的项目下任务不再单独列在主列表（对齐 Things 3）。 */
+export function hidesTasksInLoggedProjects(view: string | undefined): boolean {
+  return view === 'logbook';
+}
+
+/** 已进入 Logbook 的项目 id 集合（项目已完成、未进 Trash、且按 Logging Mode 已移入）。 */
+export function loggedProjectIds(
+  projects: ReadonlyArray<ViewFields & { id: string }>,
+  context: ViewContext,
+): Set<string> {
+  return new Set(
+    projects
+      .filter((project) => projectMatchesView(project, 'logbook', context))
+      .map((project) => project.id),
+  );
+}
+
 /** 任务列表查询（GET /tasks 与设备 getTasks）。 */
 export interface TaskListQuery {
   q?: string;

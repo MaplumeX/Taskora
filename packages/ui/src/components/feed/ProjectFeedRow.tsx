@@ -137,6 +137,11 @@ export const ProjectFeedRow = React.memo(function ProjectFeedRow({
           <TaskRepeatBadge repeatRule={item.repeatRule} className="shrink-0" />
           <TaskTagCapsules tags={item.tags} />
           <TaskDueDateBadge dueDate={item.dueDate} />
+          {settled && settledDateBadge && item.taskTotalCount > 0 && (
+            <span className="shrink-0 text-meta tabular-nums text-muted-foreground">
+              {item.taskTotalCount}
+            </span>
+          )}
           {trailing}
         </div>
       </div>

@@ -2,8 +2,12 @@ import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { QueryCacheFacade } from '../engine/live-queries';
-import { resolveTaskStart, taskUpdatePutsBack } from '@taskora/engine';
-import { Start, TaskStatus } from '@taskora/shared';
+import {
+  hidesTasksInLoggedProjects,
+  resolveTaskStart,
+  taskUpdatePutsBack,
+} from '@taskora/engine';
+import { hidesTasksInLaterProjects, Start, TaskStatus } from '@taskora/shared';
 import type {
   CreateSubtaskDto,
   CreateTaskDto,
@@ -63,14 +67,19 @@ export const taskKeys = {
 };
 
 // Engine 模式的查询依赖（local-first-v3 issue 06）：任务行嵌入标签芯片，
-// 详情另含子任务；tagId 按有效 Tag 匹配，还依赖 Project / Area 的 Tag（ADR 0015）。
+// 详情另含子任务；tagId 按有效 Tag 匹配，还依赖 Project / Area 的 Tag（ADR 0015）；
+// Anytime / Someday / Logbook 的任务可见性依赖所属 Project 状态。
 export function tasksQueryDefinition(params?: TaskQuery) {
+  const needsProject =
+    hidesTasksInLaterProjects(params?.view) || hidesTasksInLoggedProjects(params?.view);
   return {
     queryKey: taskKeys.list(params),
     queryFn: () => getTasks(params),
     dependsOn: params?.tagId
       ? (['task', 'tag', 'project', 'area'] as const)
-      : (['task', 'tag'] as const),
+      : needsProject
+        ? (['task', 'tag', 'project'] as const)
+        : (['task', 'tag'] as const),
   };
 }
 
@@ -401,6 +410,9 @@ export function useCreateTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
     },
   });
 }
@@ -442,6 +454,9 @@ export function useUpdateTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
     },
   });
 }
@@ -541,6 +556,9 @@ export function useUncompleteTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
     },
   });
 }
@@ -614,6 +632,9 @@ export function useUncancelTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
     },
   });
 }
@@ -733,6 +754,10 @@ export function useRestoreTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.detail(id) });
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
+      refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
     },
   });
 }
@@ -758,6 +783,9 @@ export function useDuplicateTask() {
     onSuccess: () => {
       refreshAfterWrite(queryClient, { queryKey: ['tasks'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
+      refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
     },
   });

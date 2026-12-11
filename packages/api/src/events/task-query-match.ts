@@ -6,7 +6,12 @@ import {
   SETTLED_TASK_STATUSES,
 } from '@taskora/shared';
 import type { TaskResponseDto } from '@taskora/shared';
-import { effectiveTaskTagIds, tagHit, type TagParents } from '@taskora/engine';
+import {
+  effectiveTaskTagIds,
+  hidesTasksInLoggedProjects,
+  tagHit,
+  type TagParents,
+} from '@taskora/engine';
 
 import type { TaskQuery } from '@/api/tasks.api';
 
@@ -41,6 +46,7 @@ export function taskMatchesQuery(
   now: Date = new Date(),
   isLaterProjectId: (projectId: string) => boolean = () => false,
   tagParents: TagParents = NO_TAG_PARENTS,
+  isLoggedProjectId: (projectId: string) => boolean = () => false,
 ): boolean {
   const query = (params ?? {}) as TaskQuery;
 
@@ -50,6 +56,14 @@ export function taskMatchesQuery(
       hidesTasksInLaterProjects(query.view) &&
       task.projectId &&
       isLaterProjectId(task.projectId)
+    ) {
+      return false;
+    }
+    // 已移入 Logbook 的项目内任务不再单独列在 Logbook 主列表（对齐 Things 3）。
+    if (
+      hidesTasksInLoggedProjects(query.view) &&
+      task.projectId &&
+      isLoggedProjectId(task.projectId)
     ) {
       return false;
     }

@@ -8,6 +8,7 @@
  */
 
 import {
+  HeadingStatus,
   ProjectStatus,
   SETTLED_TASK_STATUSES,
   Start,
@@ -214,9 +215,47 @@ export function taskCancelPatch(now: string): TaskPatch {
   return { status: TaskStatus.CANCELLED, settledAt: now, reminderTime: null };
 }
 
-/** 重开（取消完成 / 取消取消）：回到未了结；调用方同时删除已派生的实例。 */
+/** 重开（取消完成 / 取消取消）：回到未了结；已派生的重复实例独立存活。 */
 export function taskReopenPatch(): TaskPatch {
   return { status: TaskStatus.ACTIVE, settledAt: null };
+}
+
+export interface ParentReactivationInput {
+  /** 写入后任务的最终状态。 */
+  status: unknown;
+  /** 写入后任务的最终 trashedAt。 */
+  trashedAt: unknown;
+  /** 任务所属父项目（无归属或找不到时为 null/undefined）。 */
+  project?: { status: unknown; trashedAt: unknown } | null;
+  /** 任务所属分组（无归属或找不到时为 null/undefined）。 */
+  heading?: { status: unknown } | null;
+}
+
+export interface ParentReactivationPlan {
+  project: { status: ProjectStatus; completedAt: null } | null;
+  heading: { status: HeadingStatus; completedAt: null } | null;
+}
+
+/**
+ * 活跃任务落入已完成项目 / 已归档分组时的父级重开规则（对齐 Things 3）：
+ * 已完成项目与已归档分组内不允许存在未了结的活跃任务；任务处于 ACTIVE 且不在
+ * Trash 时，联动把已完成（且未进 Trash）的父项目、已归档的分组一并重开。
+ */
+export function planParentReactivation(input: ParentReactivationInput): ParentReactivationPlan {
+  if (input.status !== TaskStatus.ACTIVE || input.trashedAt != null) {
+    return { project: null, heading: null };
+  }
+  const project =
+    input.project &&
+    input.project.status === ProjectStatus.COMPLETED &&
+    input.project.trashedAt == null
+      ? { status: ProjectStatus.ACTIVE, completedAt: null as null }
+      : null;
+  const heading =
+    input.heading && input.heading.status === HeadingStatus.COMPLETED
+      ? { status: HeadingStatus.ACTIVE, completedAt: null as null }
+      : null;
+  return { project, heading };
 }
 
 /** Subtask 状态：终态写了结时间，回到 ACTIVE 清空。 */

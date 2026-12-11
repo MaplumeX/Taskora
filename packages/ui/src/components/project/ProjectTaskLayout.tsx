@@ -90,7 +90,7 @@ interface Props {
   projectId: string;
   tasks: TaskResponseDto[];
   headings: ProjectHeadingResponseDto[];
-  emptyHint: string;
+  emptyHint: string | null;
   /**
    * Tag 过滤（tags-things3 issue 05）：只显示这些任务，没有可见任务的
    * Heading 隐藏，拖拽停用（过滤后的布局不能整组写回）。null 表示不过滤。
@@ -1239,7 +1239,9 @@ export function ProjectTaskLayout({
       onClick={handleBlankClick}
     >
       {!hasContent || filteredEmpty ? (
-        <EmptyState hint={filteredEmpty ? (filteredEmptyHint ?? emptyHint) : emptyHint} />
+        (filteredEmpty ? (filteredEmptyHint ?? emptyHint) : emptyHint) ? (
+          <EmptyState hint={(filteredEmpty ? (filteredEmptyHint ?? emptyHint) : emptyHint)!} />
+        ) : null
       ) : (
         <>
           <TaskContainer

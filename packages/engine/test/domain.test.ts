@@ -18,11 +18,14 @@ import {
   effectiveTaskTagIds,
   feedIncludesProjects,
   hasSearchCriteria,
+  hidesTasksInLoggedProjects,
+  loggedProjectIds,
   planConvertTaskToProject,
   planEmptyTrash,
   planHeadingArchive,
   planHeadingDelete,
   planHeadingLayout,
+  planParentReactivation,
   planReorder,
   positionAfterRow,
   positionAtEnd,
@@ -852,5 +855,122 @@ describe('排序位次（retire-sort-order）', () => {
 
   it('重排：顺序未变不产生写；未知 id 忽略', () => {
     expect(planReorder(rows, ['a', 'ghost', 'b', 'c'])).toEqual([]);
+  });
+});
+
+describe('Logbook 已完成项目折叠与父级联动重开（Things 3 语义）', () => {
+  const ctx = {
+    now: new Date('2026-10-12T10:00:00.000Z'),
+    timeZone: 'UTC',
+    legacyDateTimeZone: 'UTC',
+  };
+
+  it('hidesTasksInLoggedProjects 仅对 logbook 视图生效', () => {
+    expect(hidesTasksInLoggedProjects('logbook')).toBe(true);
+    expect(hidesTasksInLoggedProjects('today')).toBe(false);
+    expect(hidesTasksInLoggedProjects('anytime')).toBe(false);
+    expect(hidesTasksInLoggedProjects(undefined)).toBe(false);
+  });
+
+  it('loggedProjectIds：只收已移入 Logbook 的非 Trash 已完成项目，遵守 Logging Mode', () => {
+    const projects = [
+      {
+        id: 'p-done',
+        status: 'COMPLETED',
+        start: 'ANYTIME',
+        scheduledDate: null,
+        dueDate: null,
+        trashedAt: null,
+        completedAt: '2026-10-12T08:00:00.000Z',
+      },
+      {
+        id: 'p-old',
+        status: 'COMPLETED',
+        start: 'ANYTIME',
+        scheduledDate: null,
+        dueDate: null,
+        trashedAt: null,
+        completedAt: '2026-10-10T08:00:00.000Z',
+      },
+      {
+        id: 'p-trashed',
+        status: 'COMPLETED',
+        start: 'ANYTIME',
+        scheduledDate: null,
+        dueDate: null,
+        trashedAt: '2026-10-12T09:00:00.000Z',
+        completedAt: '2026-10-12T08:00:00.000Z',
+      },
+      {
+        id: 'p-active',
+        status: 'ACTIVE',
+        start: 'ANYTIME',
+        scheduledDate: null,
+        dueDate: null,
+        trashedAt: null,
+        completedAt: null,
+      },
+    ];
+    // 立即模式：p-done 与 p-old 都已进 Logbook，p-trashed 与 p-active 不算
+    expect([...loggedProjectIds(projects, ctx)].sort()).toEqual(['p-done', 'p-old']);
+    // 手动模式（水位线 10-11）：仅 p-old 已进 Logbook，p-done 仍为 Unlogged Item
+    expect([
+      ...loggedProjectIds(projects, {
+        ...ctx,
+        logging: { mode: 'MANUAL', loggedThrough: '2026-10-11T00:00:00.000Z' },
+      }),
+    ]).toEqual(['p-old']);
+  });
+
+  it('planParentReactivation：活跃且未进 Trash 的任务落入已完成项目 / 已归档分组时联动重开', () => {
+    expect(
+      planParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: null,
+        project: { status: 'COMPLETED', trashedAt: null },
+        heading: { status: 'COMPLETED' },
+      }),
+    ).toEqual({
+      project: { status: 'ACTIVE', completedAt: null },
+      heading: { status: 'ACTIVE', completedAt: null },
+    });
+
+    // 活跃父级不产生多余写入
+    expect(
+      planParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: null,
+        project: { status: 'ACTIVE', trashedAt: null },
+        heading: { status: 'ACTIVE' },
+      }),
+    ).toEqual({ project: null, heading: null });
+
+    // 已进 Trash 的父项目不自动重开
+    expect(
+      planParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: null,
+        project: { status: 'COMPLETED', trashedAt: '2026-10-12T00:00:00.000Z' },
+        heading: null,
+      }),
+    ).toEqual({ project: null, heading: null });
+
+    // 任务仍在 Trash 或处于已了结态时不重开父级
+    expect(
+      planParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: '2026-10-12T00:00:00.000Z',
+        project: { status: 'COMPLETED', trashedAt: null },
+        heading: { status: 'COMPLETED' },
+      }),
+    ).toEqual({ project: null, heading: null });
+    expect(
+      planParentReactivation({
+        status: 'COMPLETED',
+        trashedAt: null,
+        project: { status: 'COMPLETED', trashedAt: null },
+        heading: { status: 'COMPLETED' },
+      }),
+    ).toEqual({ project: null, heading: null });
   });
 });

@@ -18,14 +18,18 @@ export type RevealTarget = Pick<
 export interface RevealRouteOptions {
   now?: Date;
   allowTrash?: boolean;
+  /** 已了结任务的所属项目是否已移入 Logbook（对齐 Things 3：任务不在 Logbook 主列表，应跳项目页）。 */
+  projectLogged?: boolean;
 }
 
 export function revealRouteFor(
   task: RevealTarget,
-  { now = new Date(), allowTrash = false }: RevealRouteOptions = {},
+  { now = new Date(), allowTrash = false, projectLogged = false }: RevealRouteOptions = {},
 ): string | null {
   if (task.trashedAt != null) return allowTrash ? '/trash' : null;
-  if (task.status !== TaskStatus.ACTIVE) return '/logbook';
+  if (task.status !== TaskStatus.ACTIVE) {
+    return projectLogged && task.projectId ? `/projects/${task.projectId}` : '/logbook';
+  }
   const dated = task.scheduledDate != null;
   if (dated && toDateKey(task.scheduledDate!) <= todayDateKey(now)) return '/today';
   if (task.projectId) return `/projects/${task.projectId}`;

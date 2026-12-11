@@ -456,4 +456,24 @@ describe('ProjectSettledTasks', () => {
     const input = await screen.findByDisplayValue('Sprint 1');
     expect(input).toBeInTheDocument();
   });
+
+  it('defaults to expanded when defaultExpanded is true (completed project)', () => {
+    mockQuery([makeTask({ id: 't1', title: 'Done in completed project' })]);
+    mockUncomplete();
+    withQueryClient(<ProjectSettledTasks projectId="project-1" defaultExpanded />);
+
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
+    expect(screen.getByText('Done in completed project')).toBeVisible();
+  });
+
+  it('auto-expands when revealId targets one of its settled tasks', () => {
+    mockQuery([makeTask({ id: 't-reveal', title: 'Revealed settled task' })]);
+    mockUncomplete();
+    useUiInteractionStore.getState().setRevealId('t-reveal');
+
+    withQueryClient(<ProjectSettledTasks projectId="project-1" />);
+
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
+    expect(screen.getByText('Revealed settled task')).toBeVisible();
+  });
 });

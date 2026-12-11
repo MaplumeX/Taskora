@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
-import { hidesTasksInLaterProjects, HeadingStatus } from '@taskora/shared';
-import { buildTagTree, type TagParents } from '@taskora/engine';
+import { hidesTasksInLaterProjects, HeadingStatus, ProjectStatus } from '@taskora/shared';
+import { buildTagTree, hidesTasksInLoggedProjects, type TagParents } from '@taskora/engine';
 import type {
   AreaResponseDto,
   ChangeEvent,
@@ -82,11 +82,13 @@ export function applyChangeEvents(queryClient: QueryClient, batch: ChangeEvent[]
         }
         invalidate.add('feed');
         invalidateTagTaskLists(queryClient);
-        // 项目进出「稍后」会改变其下任务在 Anytime / Someday 列表中的归属。
+        // 项目进出「稍后」或进出 Logbook 会改变其下任务在 Anytime / Someday / Logbook 列表中的归属。
         void queryClient.invalidateQueries({
-          predicate: (query) =>
-            query.queryKey[0] === 'tasks' &&
-            hidesTasksInLaterProjects((query.queryKey[1] as { view?: string } | undefined)?.view),
+          predicate: (query) => {
+            if (query.queryKey[0] !== 'tasks') return false;
+            const view = (query.queryKey[1] as { view?: string } | undefined)?.view;
+            return hidesTasksInLaterProjects(view) || hidesTasksInLoggedProjects(view);
+          },
         });
         break;
       }
@@ -182,11 +184,25 @@ function upsertTaskLists(queryClient: QueryClient, task: TaskResponseDto): void 
     }
     return false;
   };
+  const isLoggedProjectId = (projectId: string) => {
+    for (const cache of listCaches(queryClient, 'projects')) {
+      const project = (cache.data as ProjectResponseDto[]).find((p) => p.id === projectId);
+      if (project) return project.status === ProjectStatus.COMPLETED && project.trashedAt === null;
+    }
+    return false;
+  };
   const tagParents = cachedTagParents(queryClient);
   for (const cache of listCaches(queryClient, 'tasks')) {
     const list = cache.data as TaskResponseDto[];
     const params = cache.key[1];
-    const matches = taskMatchesQuery(task, params, new Date(), isLaterProjectId, tagParents);
+    const matches = taskMatchesQuery(
+      task,
+      params,
+      new Date(),
+      isLaterProjectId,
+      tagParents,
+      isLoggedProjectId,
+    );
     const without = list.filter((t) => t.id !== task.id);
     const next = matches ? [...without, task] : without;
     // logbook lists are ordered by completedAt desc server-side; every

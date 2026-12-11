@@ -1,5 +1,7 @@
 export { hidesTasksInLaterProjects } from '@taskora/shared';
+export { hidesTasksInLoggedProjects } from '@taskora/engine';
 
+import { loggedProjectIds, type ViewContext } from '@taskora/engine';
 import {
   instantDateKey,
   isLaterProject,
@@ -121,4 +123,31 @@ export async function laterProjectIds(
       .filter((project) => isLaterProject(project, today, zones.legacyDateTimeZone))
       .map((project) => project.id),
   );
+}
+
+/**
+ * 已移入 Logbook 的项目 id 集合（对齐 Things 3）：Logbook 主列表不单独列出其内任务。
+ */
+export async function loggedProjectIdsFor(
+  prisma: PrismaService,
+  userId: string,
+  context: ViewContext,
+): Promise<Set<string>> {
+  const candidates = await prisma.project.findMany({
+    where: {
+      userId,
+      status: ProjectStatus.COMPLETED,
+      trashedAt: null,
+    },
+    select: {
+      id: true,
+      status: true,
+      start: true,
+      scheduledDate: true,
+      dueDate: true,
+      trashedAt: true,
+      completedAt: true,
+    },
+  });
+  return loggedProjectIds(candidates, context);
 }
