@@ -42,26 +42,26 @@ function HomeRow({
   iconClassName,
   label,
   count,
-  dueCount = 0,
+  badgeCount = 0,
 }: {
   to: string;
   icon: LucideIcon;
   iconClassName?: string;
   label: string;
   count?: number;
-  /** Today 中截止日期已到（今天或已过）的条目数：灰色计数前的红色计数。 */
-  dueCount?: number;
+  /** 红色胶囊计数：Today 中截止日期已到的条目数（位于灰色计数前），或回顾的待回顾数。 */
+  badgeCount?: number;
 }) {
   return (
     <Link to={to} className={ROW_CLASS}>
       <Icon className={cn('h-5 w-5 shrink-0', iconClassName)} />
       <span className="flex-1 truncate">{label}</span>
-      {dueCount > 0 && (
+      {badgeCount > 0 && (
         <span
           aria-hidden
           className="rounded-full bg-deadline px-1.5 text-sm font-medium tabular-nums text-white"
         >
-          {dueCount > 99 ? '99+' : dueCount}
+          {badgeCount > 99 ? '99+' : badgeCount}
         </span>
       )}
       {count !== undefined && count > 0 && (
@@ -97,6 +97,9 @@ export default function Home() {
   const countByRoute: Record<string, number> = {
     '/inbox': inboxCount,
     '/today': todayCount,
+  };
+  const badgeCountByRoute: Record<string, number> = {
+    '/today': todayDueCount,
     '/review': reviewCount,
   };
 
@@ -136,7 +139,7 @@ export default function Home() {
                 iconClassName={item.colorClass}
                 label={t(item.labelKey)}
                 count={countByRoute[to]}
-                dueCount={to === '/today' ? todayDueCount : 0}
+                badgeCount={badgeCountByRoute[to]}
               />
             );
           })}
