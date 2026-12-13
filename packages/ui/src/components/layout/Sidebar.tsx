@@ -61,12 +61,12 @@ const DROP_TARGET_BY_ROUTE: Record<string, SidebarDropTarget> = {
 const NavRow = ({
   item,
   count,
-  dueCount = 0,
+  badgeCount = 0,
 }: {
   item: NavItem;
   count?: number;
-  /** Today 中截止日期已到（今天或已过）的条目数：灰色计数前的红色计数。 */
-  dueCount?: number;
+  /** 红色胶囊计数：Today 中截止日期已到的条目数（位于灰色计数前），或回顾的待回顾数。 */
+  badgeCount?: number;
 }) => {
   const { t } = useTranslation();
   const drop = useSidebarDropTarget(DROP_TARGET_BY_ROUTE[item.to] ?? null);
@@ -82,16 +82,16 @@ const NavRow = ({
     >
       <Icon className={cn('h-4 w-4 shrink-0', item.colorClass)} />
       <span className="truncate">{t(item.labelKey)}</span>
-      {dueCount > 0 && (
+      {badgeCount > 0 && (
         <span className="ml-auto rounded-full bg-deadline px-1.5 text-meta font-medium tabular-nums text-white">
-          {dueCount > 99 ? '99+' : dueCount}
+          {badgeCount > 99 ? '99+' : badgeCount}
         </span>
       )}
       {count !== undefined && count > 0 && (
         <span
           className={cn(
             'pl-1 text-meta font-normal tabular-nums text-muted-foreground',
-            dueCount === 0 && 'ml-auto',
+            badgeCount === 0 && 'ml-auto',
           )}
         >
           {count > 99 ? '99+' : count}
@@ -123,6 +123,9 @@ export function Sidebar() {
   const countByRoute: Record<string, number> = {
     '/inbox': inboxCount,
     '/today': todayCount,
+  };
+  const badgeCountByRoute: Record<string, number> = {
+    '/today': todayDueCount,
     '/review': reviewCount,
   };
 
@@ -190,7 +193,7 @@ export function Sidebar() {
                 key={item.to}
                 item={item}
                 count={countByRoute[item.to]}
-                dueCount={item.to === '/today' ? todayDueCount : 0}
+                badgeCount={badgeCountByRoute[item.to]}
               />
             ))}
           </div>
@@ -198,7 +201,12 @@ export function Sidebar() {
           {/* 回顾 / 日志 / 废纸篓 */}
           <div className="mt-4 flex flex-col gap-px">
             {SIDEBAR_UTILITIES_NAV.map((item) => (
-              <NavRow key={item.to} item={item} count={countByRoute[item.to]} />
+              <NavRow
+                key={item.to}
+                item={item}
+                count={countByRoute[item.to]}
+                badgeCount={badgeCountByRoute[item.to]}
+              />
             ))}
           </div>
 
