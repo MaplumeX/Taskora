@@ -91,7 +91,7 @@ export const TaskItem = React.memo(function TaskItem({
   const current = liveTask ?? task;
   const completed = current.status === 'COMPLETED';
   const cancelled = current.status === 'CANCELLED';
-  // 已了结（完成或取消）：标题置灰弱化；取消另加删除线（ADR 0006）。
+  // 已了结（完成或取消）：标题置灰弱化；取消另加删除线（ADR 2026-09-19-task-terminal-state-settled-at）。
   // Logbook 场景（plainSettledTitle）例外：不置灰，仅取消态保留删除线。
   const settled = completed || cancelled;
   const expanded = selectionState === 'expanded';

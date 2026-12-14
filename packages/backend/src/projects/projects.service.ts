@@ -206,7 +206,7 @@ export class ProjectsService {
   /**
    * 完成项目（recurring-projects spec）：settleRemaining 给出时一并了结
    * 剩余任务；带重复规则时代为派生下一轮（web 无本地副本，同任务的
-   * REST 派生，ADR-0012）。已完成的再次完成不改写、不二次派生。
+   * REST 派生，ADR 2026-09-23-deterministic-repeat-instance-ids）。已完成的再次完成不改写、不二次派生。
    */
   async complete(userId: string, id: string, dto: CompleteProjectDto = {}) {
     const existing = await this.prisma.project.findFirst({

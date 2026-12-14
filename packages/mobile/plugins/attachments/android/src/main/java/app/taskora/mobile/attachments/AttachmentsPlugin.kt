@@ -19,7 +19,7 @@ class OpenArgs {
 }
 
 /**
- * 用系统里能打开该类型的应用打开附件（ADR-0019）：FileProvider 给出
+ * 用系统里能打开该类型的应用打开附件（ADR 2026-10-07-task-attachments-and-blob-store）：FileProvider 给出
  * content:// URI 并按次授予读权限，发 ACTION_VIEW 并套一层选择器。没有
  * 任何应用能打开时 reject，JS 侧提示「无法打开附件」。
  */

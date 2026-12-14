@@ -2,7 +2,7 @@
  * 重复项目（recurring-projects spec）：完成带规则的项目时派生下一轮
  * 项目——项目连同 Headings、任务、Subtask 整份复制、全部重置为未完成，
  * 日期按项目计划日期的位移平移。设备与 REST 共用：同一输入得到同一组
- * 确定性 id 与字段，两端并发派生经 LWW 收敛（ADR-0012）。
+ * 确定性 id 与字段，两端并发派生经 LWW 收敛（ADR 2026-09-23-deterministic-repeat-instance-ids）。
  */
 
 import { HeadingStatus, ProjectStatus, Start, TaskStatus, type RepeatRule } from '@taskora/shared';
@@ -134,7 +134,7 @@ const shifted = (value: unknown, days: number, zones: CalendarZones): string | n
  *   任务——只复制链的源头，下一轮重新起链）。重置为 ACTIVE，日期平移，
  *   repeatSourceId 清空，分组映射到副本。
  * - Subtask：随任务复制，重置为未完成。
- * - 附件：随任务复制，指向同一 Blob（ADR-0019）。
+ * - 附件：随任务复制，指向同一 Blob（ADR 2026-10-07-task-attachments-and-blob-store）。
  *
  * 子实体 id 由 copyFor(实际项目 id) 按来源 id 派生：调用方先经
  * repeatDerivationTarget 决定跳过 / 用确定性 id / 换新 id。

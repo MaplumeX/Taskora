@@ -8,7 +8,7 @@ import type { PlaceEntry } from './quickFindResults';
 /**
  * `#tag` chip 对「区域与项目」组的判定（tags-things3-v2 issue 07）：Project
  * 看有效 Tag（并上所属 Area 的 Tag），Area 看自身 Tag；每个 chip 按子树命中
- * （ADR 0015 / 0016），chip 之间是 AND。与任务搜索的 Tag 条件同一口径。
+ * （ADR 2026-10-01-effective-tags / 0016），chip 之间是 AND。与任务搜索的 Tag 条件同一口径。
  */
 export function useSearchTagScope(tagIds: readonly string[]) {
   const { data: tags = [] } = useTagsQuery();

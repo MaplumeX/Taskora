@@ -119,7 +119,7 @@ pub fn run() {
         // 系统剪贴板（⌘C / ⌘V 复制粘贴任务）：WKWebView 的 navigator.clipboard
         // 读其他应用写入的内容会弹系统「粘贴」确认，改走原生剪贴板。
         .plugin(tauri_plugin_clipboard_manager::init())
-        // 自动更新（ADR-0026）：插件只提供验签与安装，检查与 endpoint 见 updater.rs。
+        // 自动更新（ADR 2026-10-12-client-updates-follow-hub-version）：插件只提供验签与安装，检查与 endpoint 见 updater.rs。
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // System tray (desktop shell hardening): re-entry point for a
@@ -172,7 +172,7 @@ pub fn run() {
             // 补回被安装包覆盖安装删掉的自启项，并刷新可执行文件路径。
             launch_at_login::reconcile(app.handle());
             quick_add_shortcut::install(app.handle());
-            // Local Replica 状态注册（ADR-0007）。注意：Builder 的 setup /
+            // Local Replica 状态注册（ADR 2026-09-20-local-first-engine）。注意：Builder 的 setup /
             // invoke_handler 都是「替换」语义，不能由模块各自链一次 ——
             // v0.4.0 曾因此让 sqlite::install 覆盖掉 session 命令注册与
             // 托盘初始化，桌面端表现为登录恢复永远失败。

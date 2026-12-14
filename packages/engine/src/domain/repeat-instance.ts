@@ -1,5 +1,5 @@
 /**
- * Repeat Instance 派生（recurring-tasks spec / ADR-0012）：完成重复任务
+ * Repeat Instance 派生（recurring-tasks spec / ADR 2026-09-23-deterministic-repeat-instance-ids）：完成重复任务
  * 时派生下一个实例。实例一经创建即独立：重开来源任务不删除它
  * （recurring-tasks-v2）。设备与 hub（替 web 派生）共用：同一输入得到
  * 同一个确定性 id 与同一组字段，两端并发派生经 LWW 收敛。
@@ -51,7 +51,7 @@ export interface RepeatSubtaskFields {
   settledAt: null;
 }
 
-/** 被复制的附件：元数据原样复制，指向同一 Blob（ADR-0019）。 */
+/** 被复制的附件：元数据原样复制，指向同一 Blob（ADR 2026-10-07-task-attachments-and-blob-store）。 */
 export interface RepeatParentAttachment extends Positioned {
   name: string;
   mimeType: string;
@@ -110,7 +110,7 @@ export function repeatInstanceId(
  * 计划到下一个日期；截止日期按出现日的位移平移（与 Skip Occurrence
  * 同口径），来源没有截止日期则为 null；出现日为空（新实例即原定那天）；Subtask 复制并重置为未完成（序号决定确定性 id，
  * 按有效 Position——两端列表同一口径；新实例沿用原 Position）；附件
- * 同样按序号复制，指向同一 Blob（ADR-0019）。
+ * 同样按序号复制，指向同一 Blob（ADR 2026-10-07-task-attachments-and-blob-store）。
  *
  * 调用方先经 repeatDerivationTarget 决定跳过 / 用确定性 id / 换新 id，
  * 再用 subtasksFor / attachmentsFor(实际 id) 生成子实体。parent 取结算
@@ -185,8 +185,8 @@ export type PlannedIdState = 'absent' | 'live' | 'trashed' | 'compacted';
  * - 确定性 id 上已有未进 Trash 的行 → skip：另一端并发派生，或
  *   repeatSourceId 出现之前派生的存量实例；
  * - 确定性 id 的行在 Trash，或已被 compact → fresh：用户主动丢弃了上一
- *   个实例，重新派生只能换新 id（ADR-0008 唯一的复活路径）；
- * - 否则 → planned：用确定性 id（并发派生经 LWW 收敛，ADR-0012）。
+ *   个实例，重新派生只能换新 id（ADR 2026-09-20-device-initiated-delete-requests 唯一的复活路径）；
+ * - 否则 → planned：用确定性 id（并发派生经 LWW 收敛，ADR 2026-09-23-deterministic-repeat-instance-ids）。
  */
 export function repeatDerivationTarget(input: {
   hasLinkedInstance: boolean;

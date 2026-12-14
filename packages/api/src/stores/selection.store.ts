@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { RepeatRule, Start } from '@taskora/shared';
 
 /**
- * Selection（键盘选中）跨页面全局状态（ADR-0004）。
+ * Selection（键盘选中）跨页面全局状态（ADR 2026-09-17-keymap-registry-and-selection-context）。
  *
  * Selection 是键盘动作（完成、删除、于下方新建等）的作用对象，
  * 区别于 DOM focus 与完成态。列表组件通过 useSelectionScope 注册
@@ -14,7 +14,7 @@ import type { RepeatRule, Start } from '@taskora/shared';
 
 export type SelectionRowKind = 'task' | 'heading' | 'project' | 'area';
 
-/** Grouped View 组头行的键盘元数据（ADR-0004 扩展）。 */
+/** Grouped View 组头行的键盘元数据（ADR 2026-09-17-keymap-registry-and-selection-context 扩展）。 */
 export interface SelectionRowGroupHeader {
   /** 「下方新建」落在该组头时预填的父级上下文（无 heading）。 */
   createContext: { projectId?: string; areaId?: string };

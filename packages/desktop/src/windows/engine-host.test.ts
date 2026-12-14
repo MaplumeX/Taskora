@@ -1,5 +1,5 @@
 /**
- * 多窗口（ADR-0025）：主窗口的 Engine 经窗口通道服务副窗口的 TabEngine。
+ * 多窗口（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：主窗口的 Engine 经窗口通道服务副窗口的 TabEngine。
  * Tauri 事件换成内存总线（载荷经 JSON 往返，与 IPC 序列化一致），Engine
  * 为真实实现（node:sqlite）。
  */

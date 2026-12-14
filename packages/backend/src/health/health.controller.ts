@@ -8,7 +8,7 @@ import { MIN_SYNC_PROTOCOL_VERSION } from '../sync/min-protocol';
 /**
  * Unauthenticated liveness probe used by clients and container healthchecks.
  * Also reports the hub version and accepted sync protocol range: clients
- * update up to this version and judge compatibility by the range (ADR-0026).
+ * update up to this version and judge compatibility by the range (ADR 2026-10-12-client-updates-follow-hub-version).
  */
 @Controller('health')
 export class HealthController {

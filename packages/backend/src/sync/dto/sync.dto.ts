@@ -50,7 +50,7 @@ export class OutboxEventDto {
   fields!: OutboxEvent['fields'];
 }
 
-/** Delete Request（ADR-0008）：设备发起的物理删除请求。entity 同上只校验为字符串。 */
+/** Delete Request（ADR 2026-09-20-device-initiated-delete-requests）：设备发起的物理删除请求。entity 同上只校验为字符串。 */
 export class DeleteRequestDto {
   @IsString()
   entity!: string;

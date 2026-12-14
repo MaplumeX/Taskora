@@ -87,7 +87,7 @@ interface PreferencesState {
   todaySeenKeys: string[];
   /** 默认回顾间隔（Default Review Interval）：新建 Project / Area 时写入的间隔。 */
   defaultReviewIntervals: ReviewIntervalDefaults;
-  /** 移入时机（Logging Mode，ADR 0022）。 */
+  /** 移入时机（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）。 */
   loggingMode: LoggingMode;
   /** 移入水位线（见 UserPreferences.loggedThrough）。 */
   loggedThrough: string | null;

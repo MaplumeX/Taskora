@@ -68,7 +68,7 @@ type PickerKind = 'scheduled' | 'move' | 'due' | 'tags' | 'repeat';
  * 只作用于单个任务才有意义的动作（重复、跳过本次、转换为项目）仅在勾选一项时出现。
  * Trash 页「删除」换成「放回」、不提供转换为项目（同右键菜单的 trash 变体）；
  * 计划 / 移动等编辑照常，由数据层隐式放回（spec: trash-things3）。
- * 标签按三态批量切换：各任务在自己原有的标签上增减（`.scratch/tags-things3`）。
+ * 标签按三态批量切换：各任务在自己原有的标签上增减。
  */
 export function MultiSelectToolbar() {
   const { t } = useTranslation();
@@ -157,7 +157,7 @@ export function MultiSelectToolbar() {
     exit();
   };
 
-  // 与右键菜单一致：终态可直接改写（ADR 0006）。
+  // 与右键菜单一致：终态可直接改写（ADR 2026-09-19-task-terminal-state-settled-at）。
   const handleToggleCancel = () => {
     for (const id of ids) {
       if (allCancelled) uncancelTask.mutate(id, { onError });

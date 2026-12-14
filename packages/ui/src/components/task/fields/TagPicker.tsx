@@ -21,7 +21,7 @@ interface Props {
 }
 
 /**
- * Tag 选择器（对齐 Things 3 的 Tags 输入，`.scratch/tags-things3` issue 02）：
+ * Tag 选择器（对齐 Things 3 的 Tags 输入）：
  * 按 Tag 树缩进列出（父 Tag 也可勾选），可输入过滤，输入不存在的名字可
  * 当场新建并打上（新建的 Tag 在顶层）。`↑`/`↓` 移动高亮，
  * `Enter` 切换高亮项且不关闭（便于连续打多个），`Esc` 由宿主关闭。

@@ -43,11 +43,11 @@ Project 内的静态分组标题，用于组织 Project 内的 Tasks。可连同
 _Avoid_: 项目标题（易与项目名称混淆）、Section、Group Header
 
 **Tag**:
-可带颜色与排序、可附加在 Task/Project/Area 上的标签。Tag 可以嵌套（`parentId`，层数不限），父 Tag 本身也是普通 Tag，可以打标。按 Tag 过滤时命中它的整棵子树（不展开祖先）。删除父 Tag 时子 Tag 提升为顶层（ADR 0016）。
+可带颜色与排序、可附加在 Task/Project/Area 上的标签。Tag 可以嵌套（`parentId`，层数不限），父 Tag 本身也是普通 Tag，可以打标。按 Tag 过滤时命中它的整棵子树（不展开祖先）。删除父 Tag 时子 Tag 提升为顶层（[nested tags](.agents/ADR/implemented/feature/2026-10-06-nested-tags.md)）。
 _Avoid_: Tag Group、标签分组（已退役，旧数据迁移为同 id 的父 Tag）
 
 **Effective Tags（有效 Tag）**:
-过滤与查询时使用的 Tag 集合：Task 的有效 Tag = 自身 ∪ 所属 Project ∪ 所属 Area（直接归属或经 Project）；Project 的有效 Tag = 自身 ∪ 所属 Area。只用于过滤（tagId 查询、列表过滤栏、Tag 详情页），且按子树命中：有效 Tag 中有该 Tag 或其任一后代即命中（ADR 0016）；行上显示仍只用自身 Tag；继承来的 Tag 不能在 Task 上单独去掉。纯推导，不存储、不同步（ADR 0015）。
+过滤与查询时使用的 Tag 集合：Task 的有效 Tag = 自身 ∪ 所属 Project ∪ 所属 Area（直接归属或经 Project）；Project 的有效 Tag = 自身 ∪ 所属 Area。只用于过滤（tagId 查询、列表过滤栏、Tag 详情页），且按子树命中：有效 Tag 中有该 Tag 或其任一后代即命中（[nested tags](.agents/ADR/implemented/feature/2026-10-06-nested-tags.md)）；行上显示仍只用自身 Tag；继承来的 Tag 不能在 Task 上单独去掉。纯推导，不存储、不同步（[effective tags](.agents/ADR/implemented/feature/2026-10-01-effective-tags.md)）。
 _Avoid_: 继承标签写入、复制标签
 
 **Account Time Zone（账号时区）**:
@@ -115,7 +115,7 @@ Upcoming / Calendar 中对一条 Repeat Chain 下一次出现的只读投影：�
 _Avoid_: 幽灵任务、虚拟实例（预告不是实例）
 
 **Calendar Subscription（日历订阅）**:
-用户粘贴的一个外部日历 ICS 链接（Google / Outlook / iCloud 等的 iCal 地址），带名称、颜色与启用开关（ADR 0023）。存在 Sync Hub、经 REST 管理，不是同步实体，不进 Local Replica；由 hub 拉取并缓存解析结果。添加时先拉取一次，链接无效即拒绝。
+用户粘贴的一个外部日历 ICS 链接（Google / Outlook / iCloud 等的 iCal 地址），带名称、颜色与启用开关（[calendar subscriptions](.agents/ADR/implemented/architecture/2026-10-10-calendar-subscriptions-fetched-by-hub.md)）。存在 Sync Hub、经 REST 管理，不是同步实体，不进 Local Replica；由 hub 拉取并缓存解析结果。添加时先拉取一次，链接无效即拒绝。
 _Avoid_: 日历账号、日历集成（泛称可用）、calendar sync（并不双向同步）
 
 **Calendar Event（日程）**:
@@ -123,7 +123,7 @@ Calendar Subscription 中的一次出现，只读显示在 Today（任务之前�
 _Avoid_: 事件（与 Change Event 混淆）、会议、日历任务
 
 **Start（开始状态）**:
-Task / Project 上的字段，取值 INBOX / ANYTIME / SOMEDAY（对应 Things 3 数据库的 `TMTask.start`），与计划日期一起决定条目出现在哪个 Bucket（ADR 0024）。有计划日期时恒为 ANYTIME（是 Today 还是 Upcoming 由日期推导）；INBOX 只用于无归属、无日期的 Task；Project 不取 INBOX。
+Task / Project 上的字段，取值 INBOX / ANYTIME / SOMEDAY（对应 Things 3 数据库的 `TMTask.start`），与计划日期一起决定条目出现在哪个 Bucket（[Start + Scheduled Date model](.agents/ADR/implemented/architecture/2026-10-11-things-start-model.md)）。有计划日期时恒为 ANYTIME（是 Today 还是 Upcoming 由日期推导）；INBOX 只用于无归属、无日期的 Task；Project 不取 INBOX。
 _Avoid_: bucket、scheduledType（已退役的旧字段）、计划类型
 
 **Bucket**:
@@ -289,7 +289,7 @@ _Avoid_: 回滚、历史版本（不是数据版本管理）、Redo（不支持�
 _Avoid_: 拖入、投放、drop target（泛指落点时可用）
 
 **Secondary Window（副窗口）**:
-桌面端在主窗口之外打开的窗口（对齐 Things 3 Mac 的多窗口）：完整界面（含侧边栏），从打开时的列表开始，导航、Selection、展开、撤销各窗口独立，数据改动实时出现在所有窗口。入口：右上角新窗口按钮（⌥ 点击打开当前列表）、⌃⌘N、项目 / 区域 / 标签的「在新窗口中打开」、⌥ + 「在项目中显示」。没有自己的 Engine，读写经主窗口的 Engine（ADR 0025）；关闭即销毁、重启不恢复；登出时全部关闭。主窗口关闭只是隐藏到托盘，不是副窗口的一种。
+桌面端在主窗口之外打开的窗口（对齐 Things 3 Mac 的多窗口）：完整界面（含侧边栏），从打开时的列表开始，导航、Selection、展开、撤销各窗口独立，数据改动实时出现在所有窗口。入口：右上角新窗口按钮（⌥ 点击打开当前列表）、⌃⌘N、项目 / 区域 / 标签的「在新窗口中打开」、⌥ + 「在项目中显示」。没有自己的 Engine，读写经主窗口的 Engine（[desktop secondary windows proxy](.agents/ADR/implemented/architecture/2026-10-11-desktop-secondary-windows-proxy-main-engine.md)）；关闭即销毁、重启不恢复；登出时全部关闭。主窗口关闭只是隐藏到托盘，不是副窗口的一种。
 _Avoid_: 标签页（web 的浏览器标签页另有其事）、子窗口、浮窗（Quick Add 浮窗不是副窗口）
 
 ### 引擎与同步（local-first）
@@ -349,11 +349,11 @@ Hub 的 GC 物理删除实体后下发给设备的变更类型：指令设备从
 _Avoid_: 硬删除广播、tombstone（我们用软删除，无墓碑）
 
 **Delete Request（删除请求）**:
-设备发给 Sync Hub 的物理删除请求（ADR-0008）：携带实体类型与一批 id，hub 校验归属后删除并以 Compact Event 广播；设备端在 Outbox 排队、断网可用。与设备端软删除（trashedAt 等普通字段变更）相对。
+设备发给 Sync Hub 的物理删除请求（[device-initiated delete requests](.agents/ADR/implemented/architecture/2026-09-20-device-initiated-delete-requests.md)）：携带实体类型与一批 id，hub 校验归属后删除并以 Compact Event 广播；设备端在 Outbox 排队、断网可用。与设备端软删除（trashedAt 等普通字段变更）相对。
 _Avoid_: 硬删除广播、墓碑（不携带值与时钟）
 
 **App 外写入（Out-of-app Write）**:
-Android 上不经主界面产生的写入：通知上的「完成 / 稍后」与状态栏快速添加（ADR-0027）。原生先入队，同时用设备后台凭据直接送达 Sync Hub，由 hub 按与设备相同的规则应用；没送达的由 App 下次运行时从队列落库。与经 Outbox 推送的普通本地写相对。
+Android 上不经主界面产生的写入：通知上的「完成 / 稍后」与状态栏快速添加（[out-of-app writes via background token](.agents/ADR/implemented/architecture/2026-10-17-out-of-app-writes-via-background-token.md)）。原生先入队，同时用设备后台凭据直接送达 Sync Hub，由 hub 按与设备相同的规则应用；没送达的由 App 下次运行时从队列落库。与经 Outbox 推送的普通本地写相对。
 _Avoid_: 后台同步（副本不在后台同步）、离线写入（Outbox 已覆盖断网）
 
 **Event Stream**:

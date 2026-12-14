@@ -3,7 +3,7 @@ import ICAL from 'ical.js';
 import { addCalendarDays, calendarTimeInstant, isValidTimeZone } from '@taskora/shared';
 
 /**
- * ICS 解析与展开（ADR 0023）：纯函数，不做 I/O。解析结果按订阅缓存，
+ * ICS 解析与展开（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：纯函数，不做 I/O。解析结果按订阅缓存，
  * 每次查询再按区间展开重复规则。
  */
 

@@ -1,5 +1,5 @@
 /**
- * 有效 Tag（Effective Tags，ADR 0015）：过滤与查询时，Task 继承所属
+ * 有效 Tag（Effective Tags，ADR 2026-10-01-effective-tags）：过滤与查询时，Task 继承所属
  * Project 与 Area 的 Tag，Project 继承所属 Area 的 Tag。纯推导，不写入
  * 字段；行上显示仍只用自身 Tag。
  */
@@ -15,7 +15,7 @@ export interface TagOwnerFields {
 
 /**
  * 继承来源：按 id 查 Project（含其 areaId）与 Area 的自身 Tag；以及 Tag 树
- * 上的子树（嵌套 Tag，ADR-0016：按 Tag 查询命中它的整棵子树）。
+ * 上的子树（嵌套 Tag，ADR 2026-10-06-nested-tags：按 Tag 查询命中它的整棵子树）。
  */
 export interface TagParents {
   project(id: string): { areaId: unknown; tagIds: readonly string[] } | undefined;
@@ -78,7 +78,7 @@ export function tagParentsFrom(
 }
 
 /**
- * 条目是否命中 Tag（ADR-0016）：有效 Tag 中有 tagId 或它的任一后代。不展开
+ * 条目是否命中 Tag（ADR 2026-10-06-nested-tags）：有效 Tag 中有 tagId 或它的任一后代。不展开
  * 祖先：只打了父 Tag 的条目按子 Tag 查不到。
  */
 export function tagHit(
@@ -91,7 +91,7 @@ export function tagHit(
 }
 
 /**
- * 嵌套 Tag（ADR-0016）：Tag 经 parentId 构成一棵树，层数不限。
+ * 嵌套 Tag（ADR 2026-10-06-nested-tags）：Tag 经 parentId 构成一棵树，层数不限。
  *
  * 字段级 LWW 下两台设备可能并发写出环；hub 合并后会断开（repairEntity），
  * 但修复写传到之前，读取方也必须给出确定、一致的结果：环上 id 最小的

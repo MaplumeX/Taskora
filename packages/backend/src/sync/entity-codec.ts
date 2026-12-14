@@ -1,7 +1,7 @@
 /**
  * 实体编解码器 — 同步 wire 格式 ↔ Prisma 行的双向映射。
  *
- * wire 字段名与 Prisma 列名一致（契约测试对齐，ADR-0007），例外：
+ * wire 字段名与 Prisma 列名一致（契约测试对齐，ADR 2026-09-20-local-first-engine），例外：
  * - tagIds：hub 侧物化为关系表（TaskTag/ProjectTag/AreaTag）；
  * - 日期：wire 为 ISO 字符串，Prisma 为 Date。
  */
@@ -23,7 +23,7 @@ import {
   TaskStatus,
 } from '@taskora/shared';
 
-/** 虚拟设备 0（Assistant / hub 合成基线），ADR-0007。 */
+/** 虚拟设备 0（Assistant / hub 合成基线），ADR 2026-09-20-local-first-engine。 */
 export const VIRTUAL_DEVICE_ID = '0';
 
 export interface EntityCodec {
@@ -187,7 +187,7 @@ export async function loadAllRows(
   userId: string,
 ): Promise<PrismaRow[]> {
   // Task 子实体（Subtask / Attachment）没有 userId 列：经父 Task 过滤
-  // （ADR-0005 同样的路由思路）。
+  // （ADR 2026-09-18-event-stream-push-sync 同样的路由思路）。
   const where = isTaskChildEntity(codec.entity) ? { task: { userId } } : { userId };
   return delegate(prisma, codec.model).findMany({ where, include: includeFor(codec) });
 }

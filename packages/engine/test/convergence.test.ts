@@ -490,7 +490,7 @@ describe('Engine 端到端收敛（主接缝）', () => {
   });
 });
 
-describe('Delete Request（ADR-0008：设备发起删除）', () => {
+describe('Delete Request（ADR 2026-09-20-device-initiated-delete-requests：设备发起删除）', () => {
   it('端到端：A 删除 Task（级联 Subtask），B 同步后消失；幂等重放无新事件', async () => {
     const h = await makeHarness();
     const a = await h.device('dev-a');
@@ -1232,7 +1232,7 @@ describe('HLC 跨会话持久', () => {
   });
 });
 
-describe('设备时钟按 hub 时间校准（ADR-0007）', () => {
+describe('设备时钟按 hub 时间校准（ADR 2026-09-20-local-first-engine）', () => {
   it('系统时钟快一天的设备校准后，不再压过其他设备之后的编辑', async () => {
     let hubNow = 5_000_000_000;
     const hub = new InMemorySyncHub({ wallClock: () => hubNow, reportServerTime: true });
@@ -1521,7 +1521,7 @@ describe('跨字段不变量：并发编辑合并后确定性修复（local-firs
   });
 });
 
-describe('Attachment（ADR-0019：Task 附件元数据）', () => {
+describe('Attachment（ADR 2026-10-07-task-attachments-and-blob-store：Task 附件元数据）', () => {
   const blob = (seed: string) => seed.repeat(64).slice(0, 64);
   const attach = (engine: Engine, taskId: string, name: string) =>
     engine.create('attachment', {

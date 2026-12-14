@@ -30,7 +30,7 @@ interface Props {
 }
 
 /**
- * 「移动」选择器（对齐 Things 3 的 Move popover，`.scratch/move-picker`）：
+ * 「移动」选择器（对齐 Things 3 的 Move popover）：
  * 只列「放在哪」——Inbox、区域、项目，与侧边栏同序同图标。可输入过滤，
  * `↑`/`↓` 移动高亮、`Enter` 选中（`Esc` 由宿主 Popover / Dialog 关闭）。
  * 当前所在位置打勾；选中当前位置不写入。

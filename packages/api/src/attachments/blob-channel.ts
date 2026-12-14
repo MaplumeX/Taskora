@@ -1,7 +1,7 @@
 import { blobKey, parseBlobKey, type BlobCache } from './blob-cache';
 
 /**
- * Blob 通道的设备端（ADR-0019）：文件内容的本地缓存、持久化上传队列与按需
+ * Blob 通道的设备端（ADR 2026-10-07-task-attachments-and-blob-store）：文件内容的本地缓存、持久化上传队列与按需
  * 下载。与 Outbox 互不等待——附件元数据照常经 Engine 同步，字节在这里后台
  * 上传；另一台设备先收到元数据时，下载得到「等待上传」。
  */

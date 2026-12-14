@@ -1,4 +1,4 @@
-//! 用系统默认程序打开附件（ADR-0019）。
+//! 用系统默认程序打开附件（ADR 2026-10-07-task-attachments-and-blob-store）。
 //!
 //! webview 以原始字节 IPC 传入文件内容（`invoke('attachment_open', bytes,
 //! { headers })`），文件名与 Blob hash 放在请求头里。这里把字节写到应用

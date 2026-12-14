@@ -149,4 +149,4 @@ No. It stays out of the way until you add an API key in Settings → Assistant.
 
 ## Development
 
-Taskora is a pnpm monorepo (React + Vite, NestJS + PostgreSQL, Tauri 2). Domain terms are defined in [`CONTEXT.md`](CONTEXT.md), design decisions in [`docs/adr/`](docs/adr/), and release notes in [`CHANGELOG.md`](CHANGELOG.md).
+Taskora is a pnpm monorepo (React + Vite, NestJS + PostgreSQL, Tauri 2). Domain terms are defined in [`CONTEXT.md`](CONTEXT.md), design decisions in [`.agents/ADR/`](.agents/ADR/), and release notes in [`CHANGELOG.md`](CHANGELOG.md).

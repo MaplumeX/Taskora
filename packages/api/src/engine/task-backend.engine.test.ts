@@ -103,7 +103,7 @@ describe('EngineTaskBackend（切片一：Inbox/Today Task CRUD 走 Engine）', 
     expect(dueSetAt).toBeLessThanOrEqual(Date.now() + 1);
   });
 
-  it('完成 → Today 视图消失；取消与恢复语义（Settled At，ADR 0006）', async () => {
+  it('完成 → Today 视图消失；取消与恢复语义（Settled At，ADR 2026-09-19-task-terminal-state-settled-at）', async () => {
     const task = await backend.createTask({
       title: '今天的任务',
       start: Start.ANYTIME,
@@ -993,7 +993,7 @@ describe('EngineTaskBackend — Repeating Tasks（recurring-tasks spec）', () =
     expect(await engine.get('task', instanceId)).not.toBeNull();
   });
 
-  it('两台离线设备并发完成同一重复任务 → 同步后恰好一个实例（ADR-0012）', async () => {
+  it('两台离线设备并发完成同一重复任务 → 同步后恰好一个实例（ADR 2026-09-23-deterministic-repeat-instance-ids）', async () => {
     const hub = new InMemorySyncHub();
     const a = await openEngine({
       storage: await createNodeSqliteStorage(':memory:'),
@@ -1046,12 +1046,12 @@ describe('EngineTaskBackend — Repeating Tasks（recurring-tasks spec）', () =
     // 实例作为普通 Task 走 LWW：字段一致
     expect(instanceB.fields.title).toBe('跨设备重复');
     expect(instanceA.fields.scheduledDate).toBe(instanceB.fields.scheduledDate);
-    // 子任务集合同样收敛（ADR-0012：子任务 id 也确定性派生）
+    // 子任务集合同样收敛（ADR 2026-09-23-deterministic-repeat-instance-ids：子任务 id 也确定性派生）
     const subtasksA = (await a.list('subtask')).filter((s) => s.fields.taskId === instanceA.id);
     const subtasksB = (await b.list('subtask')).filter((s) => s.fields.taskId === instanceB.id);
     expect(subtasksA.map((s) => s.id).sort()).toEqual(subtasksB.map((s) => s.id).sort());
     expect(subtasksA).toHaveLength(2);
-    // 附件同样确定性派生、指向同一 Blob（ADR-0019）
+    // 附件同样确定性派生、指向同一 Blob（ADR 2026-10-07-task-attachments-and-blob-store）
     const attachmentsA = await a.list('attachment', { where: { taskId: instanceA.id } });
     const attachmentsB = await b.list('attachment', { where: { taskId: instanceB.id } });
     expect(attachmentsA.map((row) => row.id)).toEqual(attachmentsB.map((row) => row.id));

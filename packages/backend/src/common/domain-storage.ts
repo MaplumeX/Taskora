@@ -51,7 +51,7 @@ export async function edgePositions(
 }
 
 /**
- * 视图判定的上下文。各视图都要账号的移入时机（ADR 0022），每天模式还要
+ * 视图判定的上下文。各视图都要账号的移入时机（ADR 2026-10-10-logging-mode-derived-from-account-watermark），每天模式还要
  * 账号时区，所以总是读一次偏好。
  */
 export function calendarContextFor(prisma: PrismaService, userId: string) {

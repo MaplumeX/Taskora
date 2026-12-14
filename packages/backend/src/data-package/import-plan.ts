@@ -18,7 +18,7 @@ import type {
 } from '@taskora/shared';
 
 /**
- * 导入计划（`.scratch/data-import/spec.md`「导入流水线」）：把数据包内容
+ * 导入计划（「导入流水线」）：把数据包内容
  * 变成「导入为副本」要写的行。纯函数，不碰数据库。
  *
  * - 每条记录换新 id，引用字段一并改写；指向包内不存在记录的引用按 compact

@@ -1,6 +1,6 @@
 /**
  * Repeat Rule（重复规则）— Task / Project 上的结构化规则字段（recurring-tasks /
- * recurring-projects spec，ADR-0012）。
+ * recurring-projects spec，ADR 2026-09-23-deterministic-repeat-instance-ids）。
  *
  * 声明该 Task / Project 完成后按规则再现：单位 × 间隔 × 周模式的星期几集合
  * 或月模式的日子集合，

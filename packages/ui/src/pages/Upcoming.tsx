@@ -95,7 +95,7 @@ interface ScheduleDrag {
   collapsed: boolean;
 }
 
-/** 本页的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 0018）。 */
+/** 本页的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 2026-10-07-single-app-level-dnd-context）。 */
 function isUpcomingKey(key: string) {
   return key.startsWith('task:') || key.startsWith('header:') || key.startsWith('container:');
 }
@@ -149,7 +149,7 @@ export default function Upcoming() {
   const { data: projects = [] } = useProjectsQuery();
   const { data: areas = [] } = useAreasQuery();
   const previews = useRepeatPreviews();
-  // 日历订阅的日程（ADR 0023）：覆盖本周与之后的月份分组，与 Today 共用查询区间
+  // 日历订阅的日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：覆盖本周与之后的月份分组，与 Today 共用查询区间
   const eventRange = useMemo(() => upcomingDateRange(todayDateKey()), [calendarDay]);
   const eventsByDay = useCalendarEvents(eventRange.from, eventRange.to);
   /** 月份分组内的日程：按日期排，跨天日程只在区间内的首日出现一次。 */
@@ -530,7 +530,7 @@ export default function Upcoming() {
     return { kind: 'tasks', tasks: current.group?.map(({ item }) => item) ?? [current.origin] };
   };
 
-  // 共享拖拽上下文里的一个 surface（ADR 0018）。
+  // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）。
   const surface = useDndSurface({
     owns: isUpcomingKey,
     magicPlus: true,

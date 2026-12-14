@@ -49,7 +49,7 @@ export interface ProjectResponseDto {
   title: string;
   notes: string | null;
   areaId: string | null;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；web 与桌面端共用的排序键。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；web 与桌面端共用的排序键。 */
   position?: string | null;
   status: ProjectStatus;
   start: Start;

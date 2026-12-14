@@ -1,5 +1,5 @@
 /**
- * Engine 实现的 Task 传输层 — 桌面端完全体（ADR-0007 / ADR-0008）。
+ * Engine 实现的 Task 传输层 — 桌面端完全体（ADR 2026-09-20-local-first-engine / ADR 2026-09-20-device-initiated-delete-requests）。
  *
  * Task/Feed/Subtask 的全部读写直接作用于 Local Replica：零网络往返、
  * 断网全功能可用；写操作进 Outbox，由调用方（desktop boot）调度
@@ -104,7 +104,7 @@ function zones(): CalendarZones {
   return { timeZone: currentTimeZone(), legacyDateTimeZone: currentLegacyDateTimeZone() };
 }
 
-/** 视图判定的上下文：账号时区 + 当前时刻 + 移入时机（ADR 0022）。 */
+/** 视图判定的上下文：账号时区 + 当前时刻 + 移入时机（ADR 2026-10-10-logging-mode-derived-from-account-watermark）。 */
 function calendar(): ViewContext {
   return { ...zones(), now: new Date(), logging: currentLogging() };
 }
@@ -192,7 +192,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
   }
 
   /**
-   * Repeat Instance 派生（recurring-tasks spec / ADR-0012）：完成的设备
+   * Repeat Instance 派生（recurring-tasks spec / ADR 2026-09-23-deterministic-repeat-instance-ids）：完成的设备
    * 在本地立刻派生下一个实例（规则见 domain planRepeatInstance），写入
    * Local Replica、走 Outbox，断网全功能。parent 为结算前的任务行。
    */
@@ -313,8 +313,8 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
   }
 
   /**
-   * 有效 Tag 的继承来源（ADR 0015）：副本中的 Project / Area 自身 Tag，以及
-   * Tag 树（ADR-0016）。
+   * 有效 Tag 的继承来源（ADR 2026-10-01-effective-tags）：副本中的 Project / Area 自身 Tag，以及
+   * Tag 树（ADR 2026-10-06-nested-tags）。
    */
   async function tagParents(): Promise<TagParents> {
     const [projects, areas, tags] = await Promise.all([
@@ -833,7 +833,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       );
     },
 
-    // ---------- Attachment 元数据（ADR-0019，全部本地，进 Outbox） ----------
+    // ---------- Attachment 元数据（ADR 2026-10-07-task-attachments-and-blob-store，全部本地，进 Outbox） ----------
 
     async createAttachment(
       taskId: string,
@@ -882,7 +882,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       );
     },
 
-    // ---------- hub 复合操作的 Engine 分解（ADR-0008） ----------
+    // ---------- hub 复合操作的 Engine 分解（ADR 2026-09-20-device-initiated-delete-requests） ----------
 
     /**
      * convert-to-project 全离线分解（规则见 domain planConvertTaskToProject）：
@@ -946,7 +946,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       return projectRowToDto(project, index, 0, 0);
     },
 
-    /** emptyTrash 复用 Delete Request（ADR-0008），删除集见 domain planEmptyTrash。 */
+    /** emptyTrash 复用 Delete Request（ADR 2026-09-20-device-initiated-delete-requests），删除集见 domain planEmptyTrash。 */
     async emptyTrash(): Promise<{ deletedTasks: number; deletedProjects: number }> {
       const trashedProjects = await engine.list('project', {
         where: { trashedAt: { notNull: true } },

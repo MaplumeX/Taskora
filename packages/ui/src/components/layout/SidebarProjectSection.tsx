@@ -617,7 +617,7 @@ export function SidebarProjectSection({
     });
   };
 
-  // 侧边栏的项目 / 区域排序是共享拖拽上下文里的一个 surface（ADR 0018）。
+  // 侧边栏的项目 / 区域排序是共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）。
   const surface = useDndSurface({
     owns: isSidebarSortKey,
     magicPlus,

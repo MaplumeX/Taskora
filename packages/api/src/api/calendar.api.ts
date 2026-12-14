@@ -7,7 +7,7 @@ import type {
 
 import { apiClient } from './client';
 
-// 日历订阅（ADR 0023）：只走 REST，不进 Local Replica。
+// 日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：只走 REST，不进 Local Replica。
 
 export function listCalendarSubscriptions(): Promise<CalendarSubscriptionDto[]> {
   return apiClient.get<CalendarSubscriptionDto[]>('/calendar/subscriptions').then((r) => r.data);

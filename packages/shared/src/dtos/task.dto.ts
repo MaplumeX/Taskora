@@ -63,17 +63,17 @@ export interface TaskResponseDto {
   occurrenceDate?: string | null;
   dueDate: string | null; // 截止日期：必须完成日，可逾期（与 scheduledDate「计划开始做、永不逾期」对立）
   status: TaskStatus;
-  /** 了结时间（Settled At，ADR 0006）：status 为 COMPLETED/CANCELLED 时的了结时刻；字段名保留 completedAt 以兼容前端。 */
+  /** 了结时间（Settled At，ADR 2026-09-19-task-terminal-state-settled-at）：status 为 COMPLETED/CANCELLED 时的了结时刻；字段名保留 completedAt 以兼容前端。 */
   completedAt: string | null;
   trashedAt: string | null;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；web 与桌面端共用的排序键。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；web 与桌面端共用的排序键。 */
   position?: string | null;
   projectId: string | null;
   headingId: string | null;
   areaId: string | null;
   tags?: TagResponseDto[];
   subtasks?: SubtaskResponseDto[];
-  /** 附件（ADR-0019），按位次排序；只在任务详情里下发。 */
+  /** 附件（ADR 2026-10-07-task-attachments-and-blob-store），按位次排序；只在任务详情里下发。 */
   attachments?: AttachmentResponseDto[];
   createdAt: string;
   updatedAt: string;

@@ -1,5 +1,5 @@
 /**
- * 主窗口侧：把唯一的 Engine 提供给副窗口（ADR-0025）。主窗口关闭只是隐藏，
+ * 主窗口侧：把唯一的 Engine 提供给副窗口（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）。主窗口关闭只是隐藏，
  * 所以它是常驻 leader：不选举、不换届。
  *
  * - Engine 就绪：createEngineHost 应答 ping、执行调用、广播变更与同步状态；

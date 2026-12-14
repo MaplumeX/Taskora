@@ -15,7 +15,7 @@ import {
 } from './query-lexicon';
 
 /**
- * 计划日期输入框里的重复说法（`.scratch/recurring-tasks-v3` 的 Repeat Query）：
+ * 计划日期输入框里的重复说法（Repeat Query）：
  * 「每周五 9点」「每月1号和15号」「every 2 weeks on wed」→ 规范形 Repeat Rule
  * + 第一次出现日（今天或之后）+ 可选时刻。纯函数，只在 date key 上计算，
  * today / now 由调用方按账号时区传入；中英文规则同时生效。

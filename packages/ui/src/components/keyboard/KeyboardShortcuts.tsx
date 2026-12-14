@@ -1,5 +1,5 @@
 /**
- * 全局 keymap registry（ADR-0004）：window 级单点 keydown 监听，
+ * 全局 keymap registry（ADR 2026-09-17-keymap-registry-and-selection-context）：window 级单点 keydown 监听，
  * 解析键位后统一派发动作。键位见 docs/keyboard-shortcuts.md。
  */
 

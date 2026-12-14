@@ -1,7 +1,7 @@
 /**
- * 键位解析器（ADR-0004）：事件 + 平台 + 用户自定义键位 → 动作。
+ * 键位解析器（ADR 2026-09-17-keymap-registry-and-selection-context）：事件 + 平台 + 用户自定义键位 → 动作。
  *
- * 默认键位约定（用户可在设置中改绑，见 ADR-0017）：
+ * 默认键位约定（用户可在设置中改绑，见 ADR 2026-10-06-user-customizable-keybindings）：
  * - mac（Tauri macOS）：Things 原键位（⌘）
  * - windows（Tauri Windows）：⌘ → Ctrl 自适应
  * - web：浏览器保留键不可拦截，系统性降级为 Alt 系
@@ -90,7 +90,7 @@ export type KeyAction =
   | { type: 'navigationPopover' }
   /** ⌘J / Ctrl+J / Alt+J：开关助手面板（`/agent` 页为「收回到面板」）。 */
   | { type: 'toggleAssistantPanel' }
-  /** ⌃⌘N / Ctrl+Alt+W：新窗口打开 Today（仅桌面壳，.scratch/multi-window）。 */
+  /** ⌃⌘N / Ctrl+Alt+W：新窗口打开 Today（仅桌面壳）。 */
   | { type: 'newWindow' }
   /** 回顾模式（Review Mode）：标记已回顾并进入下一个 / 跳过 / 上一个；只在回顾模式下生效。 */
   | { type: 'reviewMarkNext' }

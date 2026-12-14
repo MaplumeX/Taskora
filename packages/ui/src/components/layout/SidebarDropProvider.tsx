@@ -54,7 +54,7 @@ interface SchedulePick {
 }
 
 /**
- * 应用壳的拖拽上下文（ADR 0018）+ Sidebar Drop 的执行：落点规划出的动作
+ * 应用壳的拖拽上下文（ADR 2026-10-07-single-app-level-dnd-context）+ Sidebar Drop 的执行：落点规划出的动作
  * 走与右键菜单 / 选择器相同的 mutation（重复任务派生、项目剩余任务询问、
  * 提醒改写等都由既有路径负责）。松手后停留在当前页、清空 Selection，
  * 没有 toast 与撤销。落在「计划」上条目不动，弹出计划日期卡片（同右键

@@ -53,7 +53,7 @@ export const ProjectFeedRow = React.memo(function ProjectFeedRow({
   const navigate = useNavigate();
   const completion = useProjectCompletion();
   const completed = item.status === 'COMPLETED';
-  // 取消目前不属于项目模型（ADR 0006 明确 out of scope）；此分支作防御性呈现。
+  // 取消目前不属于项目模型（ADR 2026-09-19-task-terminal-state-settled-at 明确 out of scope）；此分支作防御性呈现。
   const cancelled = item.status === ('CANCELLED' as ProjectStatus);
   const settled = completed || cancelled;
   const trashed = item.trashedAt !== null;

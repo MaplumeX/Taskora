@@ -57,7 +57,7 @@ function toTaskFeedItem(t: TaskWithTags): TaskFeedItem {
     occurrenceDate: t.occurrenceDate ? t.occurrenceDate.toISOString() : null,
     dueDate: t.dueDate ? t.dueDate.toISOString() : null,
     status: t.status as TaskStatus,
-    // DTO 字段名保持 completedAt，承载 Settled At 语义（ADR 0006）。
+    // DTO 字段名保持 completedAt，承载 Settled At 语义（ADR 2026-09-19-task-terminal-state-settled-at）。
     completedAt: t.settledAt ? t.settledAt.toISOString() : null,
     trashedAt: t.trashedAt ? t.trashedAt.toISOString() : null,
     position: t.position,

@@ -17,7 +17,7 @@ export interface EffectiveTags {
 }
 
 /**
- * 有效 Tag（ADR 0015）：Task 并上所属 Project / Area 的 Tag，Project 并上
+ * 有效 Tag（ADR 2026-10-01-effective-tags）：Task 并上所属 Project / Area 的 Tag，Project 并上
  * 所属 Area 的 Tag。继承来源取自 projects / areas 查询；只用于过滤，行上
  * 显示仍用自身 Tag。
  */

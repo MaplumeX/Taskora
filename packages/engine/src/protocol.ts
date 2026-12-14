@@ -1,7 +1,7 @@
 /**
  * 同步协议类型 — 设备（Engine）与 Sync Hub 之间的线上格式。
  *
- * 推拉式三段（ADR-0007）：设备把 Outbox 中的 Change Event batch 推给
+ * 推拉式三段（ADR 2026-09-20-local-first-engine）：设备把 Outbox 中的 Change Event batch 推给
  * hub → hub 按字段级 LWW 合并、按每用户单调 seq 记录变更 → 设备凭
  * Sync Cursor 拉取全局增量（含其他设备与虚拟设备 0 的写）。
  *
@@ -14,7 +14,7 @@ import type { SyncEntity } from './entities';
 
 /**
  * 同步协议版本（local-first-v3 issue 03）。线上格式或语义有不兼容变化时
- * 加一；升级规则见 ADR-0007「协议版本」。
+ * 加一；升级规则见 ADR 2026-09-20-local-first-engine「协议版本」。
  *
  * 0：版本号出现之前的客户端（请求不带版本头）。
  * 1：请求带版本头；hub 响应带版本信息；push 逐条拒绝不认识的实体 / 字段
@@ -27,24 +27,24 @@ import type { SyncEntity } from './entities';
  * 4：wire 不再携带 sortOrder，全部实体只按 position 排序（retire-sort-order）。
  *    hub 最低协议同步升到 4：协议 3 的客户端对 Area / ProjectHeading /
  *    TagGroup / Subtask 的重排只写 sortOrder，会被永久拒在 Outbox 里。
- * 5：嵌套 Tag（ADR-0016）：实体 tag-group 退役，Tag 的 tagGroupId 改为
+ * 5：嵌套 Tag（ADR 2026-10-06-nested-tags）：实体 tag-group 退役，Tag 的 tagGroupId 改为
  *    parentId。hub 最低协议同步升到 5：协议 4 的客户端还会写 tag-group
  *    与 tagGroupId，这些写会被永久拒在 Outbox 里。
- * 6：新实体 attachment（Task 附件，ADR-0019）与 Blob 通道。最低协议不变：
+ * 6：新实体 attachment（Task 附件，ADR 2026-10-07-task-attachments-and-blob-store）与 Blob 通道。最低协议不变：
  *    旧客户端跳过 attachment 变更，升级后迁移触发一次 bootstrap 取回。
- * 7：Task / Project 的 bucket 与 scheduledType 合并为 start（ADR 0024）。
+ * 7：Task / Project 的 bucket 与 scheduledType 合并为 start（ADR 2026-10-11-things-start-model）。
  *    hub 最低协议同步升到 7：协议 6 的客户端还会写 bucket 与
  *    scheduledType，这些写会被永久拒在 Outbox 里。
  */
 export const SYNC_PROTOCOL_VERSION = 7;
 
 /**
- * 本端认可的最低 hub 协议版本（ADR-0026），与 hub 的最低协议对称：hub
+ * 本端认可的最低 hub 协议版本（ADR 2026-10-12-client-updates-follow-hub-version），与 hub 的最低协议对称：hub
  * 低于它时暂停同步、Outbox 保留，提示升级服务器。只在本端连上旧 hub
  * 会把数据写坏或读错时才提高它——比本端旧但仍兼容的 hub 照常同步（按
  * 能力降级：hub 不认识的变更逐条拒在 Outbox 里）。
  *
- * 7（Start，ADR 0024）：协议 6 的 hub 不认识 start，本端写的计划与
+ * 7（Start，ADR 2026-10-11-things-start-model）：协议 6 的 hub 不认识 start，本端写的计划与
  * Inbox / Someday 归属会永久卡在 Outbox 里；它下发的 bucket /
  * scheduledType 本端也不再理解。
  */
@@ -151,7 +151,7 @@ export interface OutboxEvent {
 }
 
 /**
- * Delete Request（设备 → hub，ADR-0008）：设备发起的物理删除请求，
+ * Delete Request（设备 → hub，ADR 2026-09-20-device-initiated-delete-requests）：设备发起的物理删除请求，
  * 携带实体类型与一批 id。hub 校验归属后物理删除，并按现有机制广播
  * Compact Event。与设备端软删除（trashedAt 等普通字段变更）相对。
  */
@@ -164,7 +164,7 @@ export interface DeleteRequest {
 export interface PushRequest {
   deviceId: string;
   events: OutboxEvent[];
-  /** 设备发起的物理删除（ADR-0008）。hub 先合并 events、再应用 deletes。 */
+  /** 设备发起的物理删除（ADR 2026-09-20-device-initiated-delete-requests）。hub 先合并 events、再应用 deletes。 */
   deletes?: DeleteRequest[];
 }
 
@@ -175,7 +175,7 @@ export interface PushResponse extends HubVersionInfo {
   rejected?: RejectedChange[];
   /**
    * hub 处理请求时的服务器时间（毫秒）。设备据此校准 HLC 墙钟，以 hub
-   * 时间为各设备的共同基准（ADR-0007）。
+   * 时间为各设备的共同基准（ADR 2026-09-20-local-first-engine）。
    */
   serverTime?: number;
 }
@@ -216,7 +216,7 @@ export interface PullResponse extends HubVersionInfo {
   hasMore?: boolean;
   /**
    * hub 处理请求时的服务器时间（毫秒）。设备据此校准 HLC 墙钟，以 hub
-   * 时间为各设备的共同基准（ADR-0007）。
+   * 时间为各设备的共同基准（ADR 2026-09-20-local-first-engine）。
    */
   serverTime?: number;
 }
@@ -254,7 +254,7 @@ export interface BootstrapResponse extends HubVersionInfo {
   compacted?: DeleteRequest[];
   /**
    * hub 处理请求时的服务器时间（毫秒）。设备据此校准 HLC 墙钟，以 hub
-   * 时间为各设备的共同基准（ADR-0007）。
+   * 时间为各设备的共同基准（ADR 2026-09-20-local-first-engine）。
    */
   serverTime?: number;
 }

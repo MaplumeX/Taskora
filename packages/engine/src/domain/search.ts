@@ -1,5 +1,5 @@
 /**
- * 任务搜索（Quick Find，`.scratch/quick-find`）：范围、命中、相关度与顺序。
+ * 任务搜索（Quick Find）：范围、命中、相关度与顺序。
  *
  * 设备（Engine 后端）与 hub（REST 服务）都以这里为准：各自可以先用存储
  * 查询粗筛（SQL where），但最终的命中与排序必须经过 planTaskSearch，
@@ -37,7 +37,7 @@ export interface TaskSearchOptions {
   extended?: boolean;
   /**
    * Tag 条件（Quick Find 的 `#tag`）：各个 Tag 之间是 AND，每个按有效 Tag
-   * 的子树命中（ADR 0015 / 0016）。有 Tag 条件时搜索词可以为空。
+   * 的子树命中（ADR 2026-10-01-effective-tags / 0016）。有 Tag 条件时搜索词可以为空。
    */
   tagIds?: readonly string[];
 }

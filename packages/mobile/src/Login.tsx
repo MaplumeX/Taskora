@@ -8,7 +8,7 @@ import { useLogin, i18n } from '@taskora/api';
 
 /**
  * Mobile login screen — same JWT flow as web/desktop, but the token is
- * persisted through the Android Keystore-encrypted store (ADR-0009, via
+ * persisted through the Android Keystore-encrypted store (ADR 2026-09-22-android-keystore-session-token, via
  * the injected TokenStore in @taskora/api). Mirrors the desktop login.
  */
 export function Login({ onBack }: { onBack: () => Promise<void> }) {

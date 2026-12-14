@@ -12,7 +12,7 @@ import type { ChangeEvent, EventStreamFrame } from '@taskora/shared';
  */
 @Injectable()
 export class ChangeEventHub {
-  /** Ring buffer size per user. ~500 events per ADR 0005. */
+  /** Ring buffer size per user. ~500 events per ADR 2026-09-18-event-stream-push-sync. */
   private readonly bufferSize = 500;
 
   private readonly users = new Map<

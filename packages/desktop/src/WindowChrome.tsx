@@ -83,7 +83,7 @@ export function WindowChrome({ platform = detectChromePlatform() }: { platform?:
 const WINDOW_CONTROLS_WIDTH = 46 * 3;
 
 /**
- * 新窗口按钮（Things 3 Mac 右上角那个叠放的窗框，.scratch/multi-window）：
+ * 新窗口按钮（Things 3 Mac 右上角那个叠放的窗框）：
  * 点击新窗口打开 Today，按住 ⌥ / Alt 点击新窗口打开当前列表。macOS 在窗口
  * 最右；Windows / Linux 紧贴自绘窗口按钮左侧。层级与侧边栏账号按钮相同
  * （z-[41]）：叠在拖拽带之上、被弹窗遮罩盖住。

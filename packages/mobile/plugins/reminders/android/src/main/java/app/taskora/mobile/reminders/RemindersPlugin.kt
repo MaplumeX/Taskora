@@ -98,7 +98,7 @@ private val AUTOSTART_COMPONENTS = listOf(
 )
 
 /**
- * Reminder 投递插件入口（ADR-0014）。JS 经 Rust 命令调用：
+ * Reminder 投递插件入口（ADR 2026-09-27-android-native-reminder-delivery）。JS 经 Rust 命令调用：
  * sync / clear / status / requestPermission / openSettings /
  * takePendingActions / takeLaunchTask / configureBackground。
  *

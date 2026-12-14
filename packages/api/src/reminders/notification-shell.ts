@@ -6,7 +6,7 @@
  * boot 时注册实现（web 前端不注册 → 不支持，符合 spec 的范围划定）：
  * - 桌面（runtime 模式）：协调器到点调用 fireNow；
  * - Android（system 模式）：协调器把完整期望集交给 sync，由原生插件
- *   持久化、设置闹钟并投递（ADR-0014）。
+ *   持久化、设置闹钟并投递（ADR 2026-09-27-android-native-reminder-delivery）。
  */
 
 import type {

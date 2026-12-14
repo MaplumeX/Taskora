@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 /**
  * Mobile connection settings (non-sensitive, localStorage is fine —
- * auth tokens use the Android Keystore-encrypted store, ADR-0009).
+ * auth tokens use the Android Keystore-encrypted store, ADR 2026-09-22-android-keystore-session-token).
  * Mirrors the desktop shell; separate storage key so a WebView shared
  * between the two shells never cross-wires.
  */

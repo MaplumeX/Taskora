@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <!--
-            附件交给其他应用打开（ADR-0019）：只共享缓存目录下的
+            附件交给其他应用打开（ADR 2026-10-07-task-attachments-and-blob-store）：只共享缓存目录下的
             attachments/，按次授予读权限（FLAG_GRANT_READ_URI_PERMISSION），
             不导出。authority 带上 applicationId，与 AttachmentsPlugin 一致。
         -->

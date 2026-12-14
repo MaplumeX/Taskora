@@ -1,5 +1,5 @@
 /**
- * web 端 Engine 装配与同步调度（local-first-v3 issue 05，ADR-0007）。
+ * web 端 Engine 装配与同步调度（local-first-v3 issue 05，ADR 2026-09-20-local-first-engine）。
  *
  * 与桌面端同语义：登录后全部实体读写切到本地副本（hooks 零改动），写入
  * 进 Outbox、断网可用，由 Engine 与 Sync Hub 收敛。副本是 OPFS 里的
@@ -163,7 +163,7 @@ function startSession(queryClient: QueryClient, runtime: WebEngineRuntime, userI
   };
   session = current;
 
-  // 全域注入：hooks 读写本标签页的 TabEngine，经撤销历史包装（⌘Z，ADR-0024；
+  // 全域注入：hooks 读写本标签页的 TabEngine，经撤销历史包装（⌘Z，ADR 2026-10-11-undo-recorded-at-engine-writes；
   // 每个标签页各有一份历史）
   const recorded = undoHistory.attach(tab);
   setTaskBackend(createEngineTaskBackend({ engine: recorded }));
@@ -266,7 +266,7 @@ async function becomeLeader(
           return false;
         }
         if (error instanceof SyncHubTooOldError) {
-          // 服务器过旧（ADR-0026）：不停调度，服务器升级后下次同步自动恢复
+          // 服务器过旧（ADR 2026-10-12-client-updates-follow-hub-version）：不停调度，服务器升级后下次同步自动恢复
           publishStatus('hub-too-old', await engine.pendingCount().catch(() => 0));
           return false;
         }

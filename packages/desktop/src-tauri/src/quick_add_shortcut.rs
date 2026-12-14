@@ -1,4 +1,4 @@
-//! 系统级 Quick Add 快捷键（ADR-0017）：用户可在「设置 → 快捷键」改绑。
+//! 系统级 Quick Add 快捷键（ADR 2026-10-06-user-customizable-keybindings）：用户可在「设置 → 快捷键」改绑。
 //!
 //! 键位（Tauri accelerator，如 `CmdOrCtrl+Shift+Space`）持久化到 app data
 //! 目录，启动时读出并注册。改绑先注册新键位，成功后再注销旧键位：新键位
@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 /// 默认键位。Plain Cmd/Ctrl+Space 不可用：Windows 上 Ctrl+Space 是输入法
-/// 切换键，macOS 上 ⌘Space 是 Spotlight（见 ADR-0004）。
+/// 切换键，macOS 上 ⌘Space 是 Spotlight（见 ADR 2026-09-17-keymap-registry-and-selection-context）。
 pub const DEFAULT_SHORTCUT: &str = "CmdOrCtrl+Shift+Space";
 
 const SHORTCUT_FILE: &str = "quick-add-shortcut.json";

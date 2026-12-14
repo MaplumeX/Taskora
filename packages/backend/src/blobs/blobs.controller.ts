@@ -49,7 +49,7 @@ export function parseRange(
 }
 
 /**
- * Blob 通道（ADR-0019）：Attachment 文件内容的上传 / 下载，不走 Change
+ * Blob 通道（ADR 2026-10-07-task-attachments-and-blob-store）：Attachment 文件内容的上传 / 下载，不走 Change
  * Event，也不经过 JSON body parser、不设大小上限。按用户隔离：只能读写
  * 自己名下的 Blob。下载一律当作附件下载、禁止嗅探——内容类型由客户端按
  * Attachment 元数据决定，服务端从不内联渲染。

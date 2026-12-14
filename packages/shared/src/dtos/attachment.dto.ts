@@ -1,5 +1,5 @@
 /**
- * Task 附件（Attachment，ADR-0019）：只是元数据，文件内容是按 blobHash
+ * Task 附件（Attachment，ADR 2026-10-07-task-attachments-and-blob-store）：只是元数据，文件内容是按 blobHash
  * （sha256，64 位小写 hex）寻址的 Blob，经独立的上传 / 下载通道传输。
  * mimeType / size / blobHash 创建后不再改写：替换内容即移除再添加。
  */
@@ -25,7 +25,7 @@ export interface AttachmentResponseDto {
   /** 字节数。 */
   size: number;
   blobHash: string;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；列表顺序只看它。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；列表顺序只看它。 */
   position?: string | null;
   createdAt: string;
   updatedAt: string;

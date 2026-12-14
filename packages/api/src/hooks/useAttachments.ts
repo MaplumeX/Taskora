@@ -14,7 +14,7 @@ import type { BlobActivity } from '../attachments/blob-channel';
 import { refreshAfterWrite, useQueryCache } from './cache-patches';
 import { taskKeys } from './useTasks';
 
-// ---------- Attachment 元数据 hooks（ADR-0019） ----------
+// ---------- Attachment 元数据 hooks（ADR 2026-10-07-task-attachments-and-blob-store） ----------
 //
 // 附件只出现在任务详情（taskKeys.detail）里：乐观补丁只改那一份缓存。
 // Engine 模式下缓存由变更通知驱动刷新，REST 模式写后刷新详情。

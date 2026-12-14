@@ -44,7 +44,7 @@ export const ATTACHMENT_RESYNC_META_KEY = 'attachmentResync';
 
 /**
  * 副本把 bucket / scheduledType 换成 start、等待在协议 7 的 hub 上做一次
- * bootstrap（_engine_meta 键，ADR 0024）。
+ * bootstrap（_engine_meta 键，ADR 2026-10-11-things-start-model）。
  */
 export const START_MODEL_RESYNC_META_KEY = 'startModelResync';
 
@@ -128,7 +128,7 @@ async function createMissingTables(storage: SqlStorage): Promise<void> {
 }
 
 /**
- * 10 → 11：Tag Group 退役，改为嵌套 Tag（ADR-0016）。规则与 hub 的
+ * 10 → 11：Tag Group 退役，改为嵌套 Tag（ADR 2026-10-06-nested-tags）。规则与 hub 的
  * Prisma 迁移逐字相同，两端各自转换后无需同步就一致：
  * - 每个 Tag Group 转成同 id 的顶层 Tag：标题、位次、时间戳与它们的时钟
  *   原样保留，颜色取默认色（无时钟）；
@@ -212,7 +212,7 @@ async function nestTagGroups(storage: SqlStorage): Promise<void> {
 }
 
 /**
- * 11 → 12：attachment 表与索引（ADR-0019）。旧版本收到 attachment 变更时
+ * 11 → 12：attachment 表与索引（ADR 2026-10-07-task-attachments-and-blob-store）。旧版本收到 attachment 变更时
  * 按「不认识的实体」跳过，迁移后记下「需要一次 bootstrap」把它们取回。
  */
 async function addAttachments(storage: SqlStorage): Promise<void> {
@@ -232,7 +232,7 @@ function laterClock(a: unknown, b: unknown): string | undefined {
 }
 
 /**
- * 旧计划类型 + bucket → start（ADR 0024）。规则与 hub 的 Prisma 迁移逐字
+ * 旧计划类型 + bucket → start（ADR 2026-10-11-things-start-model）。规则与 hub 的 Prisma 迁移逐字
  * 相同：SOMEDAY → SOMEDAY；DATE → ANYTIME；NONE 时只有无归属且 bucket
  * 为 INBOX 的任务留在 INBOX，其余 ANYTIME。两者都缺（不完整的行）→ null。
  */
@@ -249,7 +249,7 @@ function legacyStart(
 }
 
 /**
- * 14 → 15：bucket / scheduledType 合并为 start（ADR 0024）。
+ * 14 → 15：bucket / scheduledType 合并为 start（ADR 2026-10-11-things-start-model）。
  * - 行：start 按 legacyStart 推导，时钟取两个旧时钟中较大者；计划类型
  *   不是 DATE 的行清空计划日期（旧不变量下本就为空）。
  * - Outbox：待推的写同样换算；只写了 bucket 或 scheduledType 之一时按
@@ -338,7 +338,7 @@ async function mergeBucketIntoStart(storage: SqlStorage): Promise<void> {
 export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
   // 0 → 1：版本号之前的安装。补齐缺失的实体表、Outbox、Compact 登记与索引。
   createMissingTables,
-  // 1 → 2：Outbox 增加 kind（Delete Request，ADR-0008）与 revision 列。
+  // 1 → 2：Outbox 增加 kind（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）与 revision 列。
   async (storage) => {
     await addColumnIfMissing(storage, '_outbox', 'kind', "TEXT NOT NULL DEFAULT 'write'");
     await addColumnIfMissing(storage, '_outbox', 'revision', 'INTEGER NOT NULL DEFAULT 0');
@@ -368,9 +368,9 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
     await addColumnIfMissing(storage, 'project', 'repeatRule', 'TEXT');
     await addColumnIfMissing(storage, 'project', 'repeatSourceId', 'TEXT');
   },
-  // 10 → 11：Tag Group 转为父 Tag（嵌套 Tag，ADR-0016）。
+  // 10 → 11：Tag Group 转为父 Tag（嵌套 Tag，ADR 2026-10-06-nested-tags）。
   nestTagGroups,
-  // 11 → 12：增加 attachment 表（Task 附件，ADR-0019）。
+  // 11 → 12：增加 attachment 表（Task 附件，ADR 2026-10-07-task-attachments-and-blob-store）。
   addAttachments,
   // 12 → 13：project / area 增加 reviewInterval / nextReviewDate（Review）。
   // 存量行留空：空的下次回顾日即今天待回顾，空间隔按账号默认。
@@ -386,7 +386,7 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
       await addColumnIfMissing(storage, table, 'lastReviewedOn', 'TEXT');
     }
   },
-  // 14 → 15：bucket / scheduledType 合并为 start（ADR 0024）。
+  // 14 → 15：bucket / scheduledType 合并为 start（ADR 2026-10-11-things-start-model）。
   mergeBucketIntoStart,
   // 15 → 16：project / area 增加 hideLaterItems（隐藏稍后项）；存量行留空即显示。
   async (storage) => {

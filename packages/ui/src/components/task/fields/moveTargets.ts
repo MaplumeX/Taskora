@@ -11,7 +11,7 @@ import { isOpenProject } from '@/components/search/quickFindResults';
 import { needleOf, rankByName } from '../../../lib/nameMatch';
 
 /**
- * Move Picker 的目标推导（`.scratch/move-picker` spec 第 2 节）：纯函数。
+ * Move Picker 的目标推导：纯函数。
  *
  * 只列「放在哪」：Inbox、Area、Project（未了结、未进 Trash，含 Later
  * Project）。无搜索词时 Inbox 在首位，其后与侧边栏同序、项目缩进在所属

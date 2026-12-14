@@ -15,7 +15,7 @@ import {
 
 import type { TaskQuery } from '@/api/tasks.api';
 
-/** 已了结（Settled）状态白名单：与后端共用 @taskora/shared 的单一来源（ADR 0006）。 */
+/** 已了结（Settled）状态白名单：与后端共用 @taskora/shared 的单一来源（ADR 2026-09-19-task-terminal-state-settled-at）。 */
 const SETTLED_STATUSES = SETTLED_TASK_STATUSES;
 
 const NO_TAG_PARENTS: TagParents = {
@@ -36,8 +36,8 @@ function isSettled(status: TaskStatus): boolean {
  * `params` comes from the query key (taskKeys.list(params)) and may carry
  * undefined values — those are treated as absent, mirroring axios params.
  *
- * tagId 按有效 Tag 判定（ADR 0015）：继承来源取自缓存里的 Project / Area，
- * 缓存里找不到的父级不贡献 Tag；命中该 Tag 的整棵子树（ADR-0016），Tag
+ * tagId 按有效 Tag 判定（ADR 2026-10-01-effective-tags）：继承来源取自缓存里的 Project / Area，
+ * 缓存里找不到的父级不贡献 Tag；命中该 Tag 的整棵子树（ADR 2026-10-06-nested-tags），Tag
  * 树取自缓存里的 Tag 列表。
  */
 export function taskMatchesQuery(
@@ -129,7 +129,7 @@ function taskMatchesView(
         task.trashedAt === null
       );
     case 'anytime':
-      // Today 是 Anytime 的子集（ADR 0024）：计划日期已到的也在
+      // Today 是 Anytime 的子集（ADR 2026-10-11-things-start-model）：计划日期已到的也在
       return (
         task.start === Start.ANYTIME &&
         task.status === TaskStatus.ACTIVE &&

@@ -19,7 +19,7 @@ import {
   UpdateCalendarSubscriptionBody,
 } from './dto/calendar.dto';
 
-/** 日历订阅与日程（ADR 0023）。 */
+/** 日历订阅与日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）。 */
 @UseGuards(JwtAuthGuard)
 @Controller('calendar')
 export class CalendarController {

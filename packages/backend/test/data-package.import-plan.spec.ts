@@ -1,5 +1,5 @@
 /**
- * 导入计划与 format 升级（`.scratch/data-import` issue 02）：纯函数，不碰数据库。
+ * 导入计划与 format 升级：纯函数，不碰数据库。
  */
 import { describe, expect, it } from 'vitest';
 

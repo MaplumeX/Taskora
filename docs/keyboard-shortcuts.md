@@ -1,11 +1,11 @@
 # 键盘快捷键（Things3 对齐方案）
 
 对齐目标：[Things 官方快捷键](https://culturedcode.com/things/support/articles/2785159/)。
-架构决策见 [ADR-0004](../adr/0004-keymap-registry-and-selection-context.md)。
+架构决策见 [global keymap registry](../.agents/ADR/implemented/architecture/2026-09-17-keymap-registry-and-selection-context.md)。
 
 - 桌面端（Tauri）：macOS 用 ⌘，Windows 用 Ctrl，保持 Things 原键位。
 - Web 端：浏览器保留键（Ctrl+N/T/W/数字）无法拦截，降级为 Alt 系。
-- 以下为默认键位；用户可在「设置 → 快捷键」中改绑（仅存本机，不跨设备同步），见 [ADR-0017](./adr/0017-user-customizable-keybindings.md)。系统级 Quick Add 与 Quick Add 卡片内键位同样可改（仅桌面端显示）；⌘Enter 保存、卡片内的 Enter / Esc 与打字唤起不可改绑。
+- 以下为默认键位；用户可在「设置 → 快捷键」中改绑（仅存本机，不跨设备同步），见 [user-customizable keybindings](../.agents/ADR/implemented/feature/2026-10-06-user-customizable-keybindings.md)。系统级 Quick Add 与 Quick Add 卡片内键位同样可改（仅桌面端显示）；⌘Enter 保存、卡片内的 Enter / Esc 与打字唤起不可改绑。
 - 支持 macOS 与 Windows。
 
 ## P0（选择模型 + 导航 + 创建 + 完成/删除）
@@ -74,7 +74,7 @@ Grouped View（今天/随时/某天按项目/区域分组）补充规则：
 
 取消与完成同型：Logbook 中 ⌘K 撤销了结（已完成的撤销完成，已取消的撤销取消）。
 
-Log Completed 只在移入时机为「每天」或「手动」时生效（立即模式下没有留在列表里的已了结条目），作用于整个账号，执行后可用 ⌘Z 撤销；规则见 CONTEXT.md「Log Completed」与 ADR 0022。任务 / 项目右键菜单与 Logbook 页顶部按钮同样提供。Web 的 Ctrl+Shift+Y 被浏览器占用，降级为 Alt 系。
+Log Completed 只在移入时机为「每天」或「手动」时生效（立即模式下没有留在列表里的已了结条目），作用于整个账号，执行后可用 ⌘Z 撤销；规则见 CONTEXT.md「Log Completed」与 [logging mode](../.agents/ADR/implemented/feature/2026-10-10-logging-mode-derived-from-account-watermark.md)。任务 / 项目右键菜单与 Logbook 页顶部按钮同样提供。Web 的 Ctrl+Shift+Y 被浏览器占用，降级为 Alt 系。
 
 ### 标签
 
@@ -98,7 +98,7 @@ Log Completed 只在移入时机为「每天」或「手动」时生效（立即
 |---|---|---|---|
 | 撤销最近一步 | ⌘Z | Ctrl+Z | Ctrl+Z |
 
-直接撤销，不弹确认（对齐 Things Mac；手机端是摇一摇加确认）；可连续撤销更早的步骤，不支持重做。焦点在输入框里时是原生文字撤销；有弹层（卡片、菜单、对话框）打开时不响应。每个窗口 / 标签页各有一份撤销历史。规则见 CONTEXT.md「Undo」与 ADR 0024。Web 的 Ctrl+Z 可以拦截，与桌面同键。
+直接撤销，不弹确认（对齐 Things Mac；手机端是摇一摇加确认）；可连续撤销更早的步骤，不支持重做。焦点在输入框里时是原生文字撤销；有弹层（卡片、菜单、对话框）打开时不响应。每个窗口 / 标签页各有一份撤销历史。规则见 CONTEXT.md「Undo」与 [Engine-boundary undo](../.agents/ADR/implemented/architecture/2026-10-11-undo-recorded-at-engine-writes.md)。Web 的 Ctrl+Z 可以拦截，与桌面同键。
 
 ### 剪贴板
 
@@ -133,7 +133,7 @@ Log Completed 只在移入时机为「每天」或「手动」时生效（立即
 
 打字唤起：没有行被选中、焦点不在输入框、没有弹窗时，敲任意可打印字符（可带 Shift，空格除外）即打开快速查找，并把该字符填入输入框；开着中文输入法时，从首键起就在输入法里组字，上屏后再以上屏的文字打开快速查找（页面空闲时由一个隐藏输入框持有焦点来接住输入法）。有 Selection 时单键属于列表操作，不唤起；触控设备与助手页不生效。
 
-新窗口：仅桌面端（见 `.scratch/multi-window`），输入框里同样生效。Windows 没有独立的 ⌃，Ctrl+Alt+N 已是新建项目，改用 W（Window）。
+新窗口：仅桌面端（见 [desktop secondary windows](../.agents/ADR/implemented/architecture/2026-10-11-desktop-secondary-windows-proxy-main-engine.md)），输入框里同样生效。Windows 没有独立的 ⌃，Ctrl+Alt+N 已是新建项目，改用 W（Window）。
 
 助手面板：仅桌面宽度生效；焦点在面板输入框里时同样可以收起面板（其他输入框里让路）。在全屏助手页（`/agent`）按下等同「收回到面板」：回到上一个页面并在面板中打开同一个对话。Web 的 Ctrl+J 是浏览器下载页，降级为 Alt+J。
 

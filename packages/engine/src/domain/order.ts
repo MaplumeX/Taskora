@@ -1,5 +1,5 @@
 /**
- * 列表顺序（ADR-0007 Position）：web（REST）与设备副本读同一个顺序。
+ * 列表顺序（ADR 2026-09-20-local-first-engine Position）：web（REST）与设备副本读同一个顺序。
  */
 
 import { positionBetween, repositionMinimal } from '../position';

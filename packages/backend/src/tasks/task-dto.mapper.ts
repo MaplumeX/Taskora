@@ -4,7 +4,7 @@ import type { RepeatRule } from '@taskora/shared';
 /**
  * Task / Subtask 行 → 响应 DTO 的字段映射。
  *
- * 物理列 `settledAt`（了结时间，ADR 0006）在 API 形状上仍以既有字段名
+ * 物理列 `settledAt`（了结时间，ADR 2026-09-19-task-terminal-state-settled-at）在 API 形状上仍以既有字段名
  * `completedAt` 下发（前端兼容优先）——该字段承载 Settled At 语义：
  * status 表达"怎么了的结"（COMPLETED / CANCELLED），时间戳只记录"何时了结"。
  */

@@ -11,7 +11,7 @@ import { flatParentOrder } from '@/components/feed/groupedFeedLayout';
 import { needleOf, rankByName } from '../../lib/nameMatch';
 
 /**
- * Quick Find 结果推导（`.scratch/quick-find` spec 第 1 节）：纯函数。
+ * Quick Find 结果推导：纯函数。
  *
  * 导航目标（列表 / 区域与项目 / Heading / 标签）在客户端按名称子串匹配（不区分
  * 大小写），组内名称前缀命中先于包含命中，同档保持视觉顺序（继续搜索

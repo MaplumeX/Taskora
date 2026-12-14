@@ -20,7 +20,7 @@ interface ReliabilityRow {
 }
 
 /**
- * 「提醒可靠性」区（仅 Android，ADR-0014）：展示影响 Reminder 投递的系统
+ * 「提醒可靠性」区（仅 Android，ADR 2026-09-27-android-native-reminder-delivery）：展示影响 Reminder 投递的系统
  * 状态，并提供跳转到对应系统设置页的入口。自启动无法检测，只给入口。
  * 从系统设置返回（focus / visibilitychange）时重新读取状态。
  */

@@ -547,7 +547,7 @@ describe('applyChangeEvents — 稍后项目（spec: later-projects）', () => {
   });
 });
 
-describe('applyChangeEvents — 有效 Tag（ADR 0015）', () => {
+describe('applyChangeEvents — 有效 Tag（ADR 2026-10-01-effective-tags）', () => {
   let queryClient: QueryClient;
   beforeEach(() => {
     queryClient = new QueryClient();

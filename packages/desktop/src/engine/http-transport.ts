@@ -10,7 +10,7 @@ export function createHttpSyncTransport(): SyncTransport {
   return createTransport('desktop');
 }
 
-/** 登录设备注册（ADR-0007）：device id 分配后上报 hub。 */
+/** 登录设备注册（ADR 2026-09-20-local-first-engine）：device id 分配后上报 hub。 */
 export async function registerDevice(deviceId: string): Promise<void> {
   await registerSyncDevice(deviceId, 'desktop');
 }

@@ -18,7 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { codecFor, loadAllRows, wireViewOfRow } from '../sync/entity-codec';
 
 /**
- * 数据包导出（`.scratch/data-import/spec.md`）：全部同步实体（含 Trash 与
+ * 数据包导出：全部同步实体（含 Trash 与
  * 归档任务）的 wire 字段、偏好、日历订阅，以及可选的附件文件，打成一个
  * zip 流。账号凭据、设备、助手配置与会话、同步内部状态不导出。
  */

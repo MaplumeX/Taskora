@@ -47,7 +47,7 @@ const startSchema = Type.Union(
   [Type.Literal('INBOX'), Type.Literal('ANYTIME'), Type.Literal('SOMEDAY')],
   {
     description:
-      'Where the item lives (ADR 0024): INBOX (tasks only, not yet organized), ANYTIME (can be started any time; a scheduledDate makes it Today/Upcoming), SOMEDAY (on hold, clears the date). Setting a scheduledDate implies ANYTIME.',
+      'Where the item lives: INBOX (tasks only, not yet organized), ANYTIME (can be started any time; a scheduledDate makes it Today/Upcoming), SOMEDAY (on hold, clears the date). Setting a scheduledDate implies ANYTIME.',
   },
 );
 

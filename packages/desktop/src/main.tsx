@@ -26,8 +26,8 @@ async function mount() {
 
   const params = new URLSearchParams(window.location.search);
   const kind = params.get('window');
-  // 副窗口（多窗口，.scratch/multi-window）：与主窗口同一套界面，打开时的
-  // 路由由 open_window 带入；数据经主窗口的 Engine 读写（ADR-0025）。
+  // 副窗口（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：与主窗口同一套界面，打开时的
+  // 路由由 open_window 带入；数据经主窗口的 Engine 读写（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）。
   const secondary =
     kind === 'secondary' ? { initialRoute: params.get('route') || '/today' } : undefined;
 
@@ -46,7 +46,7 @@ async function mount() {
     document.documentElement.classList.add('quick-add-window');
     await bootQuickAdd().catch(() => undefined);
     // The Quick Add window is its own webview with its own cache and its
-    // own Event Stream connection (ADR 0005). Entity lists come from the
+    // own Event Stream connection (ADR 2026-09-18-event-stream-push-sync). Entity lists come from the
     // main window's snapshot (quick-add-client), so cached data never goes
     // stale on its own — no background REST refetches.
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -84,7 +84,7 @@ async function mount() {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        // The Event Stream keeps caches fresh via push (ADR 0005); focus
+        // The Event Stream keeps caches fresh via push (ADR 2026-09-18-event-stream-push-sync); focus
         // refetch is superseded by reconnect + gap-triggered refetch.
         // refetchOnReconnect likewise: the WebView fires `online` when it
         // resumes after being backgrounded, which would refetch every
@@ -99,7 +99,7 @@ async function mount() {
   // Event Stream singleton: connects after login, disconnects on logout.
   const { initEventStream, installUndoBoundaries } = await import('@taskora/api');
   initEventStream(queryClient);
-  // ⌘Z 撤销：以用户输入划分撤销步骤（ADR-0024）。
+  // ⌘Z 撤销：以用户输入划分撤销步骤（ADR 2026-10-11-undo-recorded-at-engine-writes）。
   installUndoBoundaries();
 
   if (secondary) {
@@ -109,10 +109,10 @@ async function mount() {
     const { coupleSecondaryWindowSession } = await import('./windows/session');
     coupleSecondaryWindowSession();
   } else {
-    // Local-first Engine（完全体，ADR-0007/V2）：登录后全部实体读写切换到
+    // Local-first Engine（完全体，ADR 2026-09-20-local-first-engine/V2）：登录后全部实体读写切换到
     // 本地副本（Tauri 侧 SQLite），Event Stream 之外的同步走 /sync 推拉。
     // 仅主窗口装配；quick-add 窗口经事件中继、副窗口经窗口通道复用本实例
-    // （单一 Outbox/HLC，ADR-0025）。
+    // （单一 Outbox/HLC，ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）。
     const { initWindowHost } = await import('./windows/engine-host');
     initWindowHost();
     const { initDesktopEngine } = await import('./engine/desktop-engine');
@@ -125,7 +125,7 @@ async function mount() {
   const { installWindowOpener } = await import('./windows/open-window');
   installWindowOpener();
 
-  // 自动更新（ADR-0026）：目标是所连服务器的版本；仅主窗口检查与提示。
+  // 自动更新（ADR 2026-10-12-client-updates-follow-hub-version）：目标是所连服务器的版本；仅主窗口检查与提示。
   // 副窗口没有自己的 Engine，重启前推送 Outbox 只能由主窗口做。
   if (!secondary) {
     const { setUpdateShell, initUpdateChecks } = await import('@taskora/api');
@@ -134,7 +134,7 @@ async function mount() {
     initUpdateChecks();
   }
 
-  // 附件（ADR-0019）：用系统默认程序打开，而不是 webview 里的下载。
+  // 附件（ADR 2026-10-07-task-attachments-and-blob-store）：用系统默认程序打开，而不是 webview 里的下载。
   // 上次没传完的 Blob 只由主窗口续传。
   const { setAttachmentOpener, initBlobUploads } = await import('@taskora/api');
   const { tauriAttachmentOpener } = await import('./tauri-attachment-opener');

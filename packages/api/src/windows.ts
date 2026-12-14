@@ -1,5 +1,5 @@
 /**
- * 多窗口注入点（.scratch/multi-window，对齐 Things 3 Mac）。只有桌面壳注入
+ * 多窗口注入点（对齐 Things 3 Mac，ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）。只有桌面壳注入
  * 实现（新建副窗口并打开该路由）；web / Android 不注入，UI 据此隐藏「在新
  * 窗口中打开」，⌥ + 点击退化为普通导航。
  */

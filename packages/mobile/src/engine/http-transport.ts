@@ -11,7 +11,7 @@ export function createHttpSyncTransport(): SyncTransport {
 }
 
 /**
- * 登录设备注册（ADR-0007）：device id 分配后上报 hub，同时取回后台同步
+ * 登录设备注册（ADR 2026-09-20-local-first-engine）：device id 分配后上报 hub，同时取回后台同步
  * 用的只读凭据（local-first-v3 issue 09）。
  */
 export async function registerDevice(deviceId: string): Promise<string | null> {

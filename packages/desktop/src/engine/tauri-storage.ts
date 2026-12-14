@@ -3,7 +3,7 @@
  *
  * 真正的 SQLite 连接（rusqlite）住在 Rust 侧（见 src-tauri/src/sqlite.rs），
  * 直连应用数据目录下的 taskora.db；webview 通过 invoke 执行 SQL。
- * SQLite 文件即用户数据的可导出载体（数据主权，ADR-0007）。
+ * SQLite 文件即用户数据的可导出载体（数据主权，ADR 2026-09-20-local-first-engine）。
  */
 
 import { invoke } from '@tauri-apps/api/core';

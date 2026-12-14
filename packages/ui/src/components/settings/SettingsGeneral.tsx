@@ -56,7 +56,7 @@ const isDesktopRuntime = () => '__TAURI_INTERNALS__' in globalThis && getClientK
 /** 状态栏常驻通知（android-status-bar）：仅 Android 渲染，且控制器已注册。 */
 const getStatusBar = () => (getClientKind() === 'mobile' ? currentStatusBarController() : null);
 
-/** 提醒可靠性（ADR-0014）：仅实现了投递诊断的通知薄壳（Android）渲染。 */
+/** 提醒可靠性（ADR 2026-09-27-android-native-reminder-delivery）：仅实现了投递诊断的通知薄壳（Android）渲染。 */
 const getReliabilityShell = () => {
   const shell = getNotificationShell();
   return shell?.reliability && shell.openSystemSettings ? shell : null;

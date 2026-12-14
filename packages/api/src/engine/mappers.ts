@@ -2,7 +2,7 @@
  * Replica 行 → DTO 映射（单一事实来源，各域 Engine backend 共用）。
  *
  * 字段口径与 hub 侧 REST 序列化一致（settledAt → completedAt 承载
- * Settled At 语义，ADR 0006）；tagIds 数组经 tag index 解析为 Tag DTO
+ * Settled At 语义，ADR 2026-09-19-task-terminal-state-settled-at）；tagIds 数组经 tag index 解析为 Tag DTO
  * （已删除 Tag 的悬挂 id 被过滤）。
  */
 
@@ -82,7 +82,7 @@ export function taskRowToDto(row: ReplicaRow, tags: Map<string, TagResponseDto>)
     occurrenceDate: (f.occurrenceDate as string | null) ?? null,
     dueDate: (f.dueDate as string | null) ?? null,
     status: (f.status as TaskStatus) ?? TaskStatus.ACTIVE,
-    // DTO 字段名保留 completedAt，承载 Settled At 语义（ADR 0006）。
+    // DTO 字段名保留 completedAt，承载 Settled At 语义（ADR 2026-09-19-task-terminal-state-settled-at）。
     completedAt: (f.settledAt as string | null) ?? null,
     trashedAt: (f.trashedAt as string | null) ?? null,
     position: typeof f.position === 'string' ? f.position : null,

@@ -3,9 +3,8 @@ import type { TagResponseDto } from '@taskora/shared';
 import { tagForest, type TagForest } from './tagTree';
 
 /**
- * 列表 Tag 过滤（`.scratch/tags-things3` issue 05，嵌套 Tag 见
- * `.scratch/tags-things3-v2` issue 04）：按有效 Tag（ADR 0015）判定，选中
- * 一个 Tag 即命中它的整棵子树（ADR-0016）。选中路径从顶层（或 root 的
+ * 列表 Tag 过滤：按有效 Tag（ADR 2026-10-01-effective-tags）判定，选中
+ * 一个 Tag 即命中它的整棵子树（ADR 2026-10-06-nested-tags）。选中路径从顶层（或 root 的
  * 子 Tag）往下，当前过滤是最深的那一个；选中的 Tag 有出现在列表里的子
  * Tag 时，过滤栏再多出一行，用来继续收窄。
  */

@@ -8,7 +8,7 @@ import type {
 
 import { apiClient } from './client';
 
-/** REST 实现（thin-client，web 端在过渡期维持现状，ADR-0007）。 */
+/** REST 实现（thin-client，web 端在过渡期维持现状，ADR 2026-09-20-local-first-engine）。 */
 export function getProjectHeadings(
   projectId: string,
   options?: { includeArchived?: boolean },

@@ -231,7 +231,7 @@ function cloneLayout(layout: LayoutState): LayoutState {
   };
 }
 
-/** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 0018）。 */
+/** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 2026-10-07-single-app-level-dnd-context）。 */
 function isLayoutKey(key: string) {
   return key.startsWith('task:') || key.startsWith('container:') || key.startsWith('heading:');
 }
@@ -490,7 +490,7 @@ function SortableTask({
     disabled: { draggable: expanded || dragDisabled, droppable: false },
   });
   // dnd-kit KeyboardSensor 默认把 Enter/Space 当作「开始拖拽」的启动键，
-  // 而行焦点按 Enter=展开 / Space=下方新建是全局键位（ADR-0004）。
+  // 而行焦点按 Enter=展开 / Space=下方新建是全局键位（ADR 2026-09-17-keymap-registry-and-selection-context）。
   // listeners 铺在整行上时，行内 Enter/Space 会先被拦截成键盘拖拽
   // （isDragging 半透明 + placeholder，且 handleDragStart 会清空
   // selection/expanded），同一事件再冒泡到 window 又触发展开，表现为
@@ -1200,7 +1200,7 @@ export function ProjectTaskLayout({
     return tasks.length > 0 ? { kind: 'tasks', tasks } : null;
   };
 
-  // 共享拖拽上下文里的一个 surface（ADR 0018）。
+  // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）。
   const surface = useDndSurface({
     owns: isLayoutKey,
     // 过滤视图不能整份写回布局（同拖拽），不接收 Magic Plus。

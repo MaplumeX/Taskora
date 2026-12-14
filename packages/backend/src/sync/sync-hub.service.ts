@@ -1,5 +1,5 @@
 /**
- * Sync Hub — 服务端在 local-first 架构中的角色（ADR-0007）。
+ * Sync Hub — 服务端在 local-first 架构中的角色（ADR 2026-09-20-local-first-engine）。
  *
  * 接收各设备推送的 Change Event、按字段级 LWW 合并入 Postgres 副本、
  * 供设备拉取；同时是第 0 号虚拟设备的写入路径：REST 服务（web 与
@@ -133,7 +133,7 @@ export class SyncHubService implements OnModuleInit {
 
   /**
    * 设备推送一批变更：先逐事件按字段级 LWW 合并入 Postgres，再应用
-   * Delete Request（ADR-0008 同序：字段写 → 删除）。单个事件失败时继续
+   * Delete Request（ADR 2026-09-20-device-initiated-delete-requests 同序：字段写 → 删除）。单个事件失败时继续
    * 尝试同批后续事件，但最终让请求失败，使设备保留整批并幂等重试。
    *
    * 本 hub 不认识的实体 / 字段（更新版本的客户端，协议 1）逐条拒绝并在
@@ -357,7 +357,7 @@ export class SyncHubService implements OnModuleInit {
     return { entries };
   }
 
-  /** 设备注册：登录时分配/续期 device id（ADR-0007）。 */
+  /** 设备注册：登录时分配/续期 device id（ADR 2026-09-20-local-first-engine）。 */
   async registerDevice(
     userId: string,
     deviceId: string,
@@ -400,7 +400,7 @@ export class SyncHubService implements OnModuleInit {
     }, HUB_WRITE_TX_OPTIONS);
   }
 
-  // ---------- 设备发起删除（Delete Request，ADR-0008） ----------
+  // ---------- 设备发起删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests） ----------
 
   /**
    * 处理 Delete Request：校验实体归属后物理删除，登记 CompactedEntity
@@ -476,7 +476,7 @@ export class SyncHubService implements OnModuleInit {
     return changes;
   }
 
-  /** 查询某实体 id 是否已被 compact（迟到写丢弃，ADR-0008）。 */
+  /** 查询某实体 id 是否已被 compact（迟到写丢弃，ADR 2026-09-20-device-initiated-delete-requests）。 */
   private async isCompacted(
     client: unknown,
     userId: string,
@@ -814,7 +814,7 @@ export class SyncHubService implements OnModuleInit {
   }
 
   /**
-   * 断环探针（嵌套 Tag，ADR-0016）：只有这次合并写了 Tag 的 parentId 才可能
+   * 断环探针（嵌套 Tag，ADR 2026-10-06-nested-tags）：只有这次合并写了 Tag 的 parentId 才可能
    * 成环，此时读该用户全部 Tag 的父关系（Tag 数量小，一次读完比逐级查省事）。
    */
   private async loadTagParents(

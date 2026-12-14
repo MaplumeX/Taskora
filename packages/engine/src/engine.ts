@@ -84,7 +84,7 @@ export interface Engine {
   /** 批量更新同一实体的多行：一个事务、一次变更通知（重排等多行写）。 */
   updateMany(entity: SyncEntity, patches: Array<{ id: string; patch: WireRow }>): Promise<void>;
   /**
-   * 设备发起的物理删除（Delete Request，ADR-0008）：立即从副本移除
+   * 设备发起的物理删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）：立即从副本移除
    * （级联 Subtask、清理引用），并把删除请求排进 Outbox；flush 推给
    * hub，hub 校验归属后删除并广播 Compact Event。幂等可重放。
    */
@@ -92,7 +92,7 @@ export interface Engine {
   /** Outbox 未同步条数（诊断/测试）。 */
   pendingCount(): Promise<number>;
   /**
-   * 该 id 是否已被 compact（ADR-0008；Repeat 派生的死 id 检测）。异步：
+   * 该 id 是否已被 compact（ADR 2026-09-20-device-initiated-delete-requests；Repeat 派生的死 id 检测）。异步：
    * web 的非 leader 标签页经 leader 代理 Engine（local-first-v3 issue 05）。
    */
   isCompacted(entity: SyncEntity, id: string): Promise<boolean>;
@@ -191,7 +191,7 @@ export async function openEngine(options: EngineOptions): Promise<Engine> {
       throw new SyncUpgradeRequiredError(response.minProtocolVersion);
     }
     hubProtocol = response.protocolVersion ?? 0;
-    // 对称的另一侧（ADR-0026）：在应用响应之前拦下，旧 hub 的数据不进副本；
+    // 对称的另一侧（ADR 2026-10-12-client-updates-follow-hub-version）：在应用响应之前拦下，旧 hub 的数据不进副本；
     // 已送达的 push 只是旧 hub 认识的部分，未删出 Outbox 的条目下次重推。
     if (hubProtocol < minHubProtocol) {
       throw new SyncHubTooOldError(hubProtocol, minHubProtocol);
@@ -352,7 +352,7 @@ export async function openEngine(options: EngineOptions): Promise<Engine> {
   };
 
   /**
-   * Position re-balance（ADR-0007）：出现超长键（反复插队的痕迹）时，
+   * Position re-balance（ADR 2026-09-20-local-first-engine）：出现超长键（反复插队的痕迹）时，
    * 只重排膨胀键所在的那一段，作为普通字段写入（走 LWW，推送 hub）。
    * 每次同步都会跑：先在 SQLite 里计数，平时不传输任何行；真有膨胀时
    * 也只取 id / position 两列。

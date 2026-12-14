@@ -9,7 +9,6 @@ export default tseslint.config(
       '**/src-tauri/target/**',
       '**/src-tauri/gen/**',
       '.pi/**',
-      '.trellis/**',
       '.codex/**',
       '.agents/**',
     ],

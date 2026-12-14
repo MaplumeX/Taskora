@@ -7,7 +7,7 @@ import { SyncHubService } from '../sync/sync-hub.service';
 import { CreateAttachmentDto, UpdateAttachmentDto } from './dto/attachments.dto';
 
 /**
- * Attachment 元数据的 REST 写路径（ADR-0019）：写入经 Sync Hub 的合并器
+ * Attachment 元数据的 REST 写路径（ADR 2026-10-07-task-attachments-and-blob-store）：写入经 Sync Hub 的合并器
  * （虚拟设备 0）。Blob 走独立的 Blob 通道，这里不碰文件内容。
  */
 @Injectable()

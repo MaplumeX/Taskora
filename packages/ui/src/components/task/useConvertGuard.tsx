@@ -14,8 +14,8 @@ import {
 } from '@/components/ui/dialog';
 
 /**
- * 「转换为项目」前的二次确认：转换会物理删除原任务、无法撤销（ADR-0024）。
- * 任务有附件时文案提示附件随之删除（ADR-0019，Project 不能带附件）。列表行
+ * 「转换为项目」前的二次确认：转换会物理删除原任务、无法撤销（ADR 2026-10-11-undo-recorded-at-engine-writes）。
+ * 任务有附件时文案提示附件随之删除（ADR 2026-10-07-task-attachments-and-blob-store，Project 不能带附件）。列表行
  * 上的 DTO 不一定带附件，所以先读一次任务详情。
  */
 export function useConvertGuard() {

@@ -92,7 +92,7 @@ describe('视图契约（纯函数）', () => {
   });
 });
 
-describe('有效 Tag（ADR 0015）', () => {
+describe('有效 Tag（ADR 2026-10-01-effective-tags）', () => {
   const parents = tagParentsFrom(
     new Map([
       ['p-1', { areaId: 'area-1', tagIds: ['work'] }],
@@ -152,7 +152,7 @@ describe('有效 Tag（ADR 0015）', () => {
   });
 });
 
-describe('嵌套 Tag 树（ADR-0016）', () => {
+describe('嵌套 Tag 树（ADR 2026-10-06-nested-tags）', () => {
   it('子树、祖先、子 Tag 保持输入顺序', () => {
     const tree = buildTagTree([
       { id: 'work', parentId: null },

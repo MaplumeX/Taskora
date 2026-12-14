@@ -183,7 +183,7 @@ export function TaskList({
     return tasks.length > 0 ? { kind: 'tasks', tasks } : null;
   };
 
-  // 共享拖拽上下文里的一个 surface（ADR 0018）；不可排序时不认领任何拖拽。
+  // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）；不可排序时不认领任何拖拽。
   const surface = useDndSurface({
     owns: (id) => draggable && ownIds.has(id),
     sidebarPayload,

@@ -36,7 +36,7 @@ export interface UserPreferences {
    * 写入的回顾间隔；缺省为每周 / 每月。
    */
   defaultReviewIntervals?: ReviewIntervalDefaults;
-  /** 移入时机（Logging Mode，ADR 0022）；缺省为立即。LWW。 */
+  /** 移入时机（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）；缺省为立即。LWW。 */
   loggingMode?: LoggingMode;
   /**
    * 移入水位线（ISO 时刻）：在它及之前了结的条目已移入 Logbook。Log Completed

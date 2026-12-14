@@ -345,7 +345,7 @@ describe('SyncHubService（合并器集成）', () => {
     });
   });
 
-  describe('Delete Request（ADR-0008：设备发起删除）', () => {
+  describe('Delete Request（ADR 2026-09-20-device-initiated-delete-requests：设备发起删除）', () => {
     it('归属校验通过：物理删除 + 级联删除 Subtask / Attachment + 登记 + 广播', async () => {
       mockPrisma.task.findMany.mockResolvedValue([
         { id: 'task-1', userId: USER },

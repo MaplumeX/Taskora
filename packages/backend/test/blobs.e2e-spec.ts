@@ -1,5 +1,5 @@
 /**
- * Blob 通道（ADR-0019，真实 Postgres + 临时目录里的文件系统存储）：
+ * Blob 通道（ADR 2026-10-07-task-attachments-and-blob-store，真实 Postgres + 临时目录里的文件系统存储）：
  * 上传校验 hash、幂等、按用户隔离、Range、安全响应头；GC 宽限期。
  */
 import { createHash } from 'node:crypto';

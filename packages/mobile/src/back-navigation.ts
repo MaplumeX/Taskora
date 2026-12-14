@@ -1,5 +1,5 @@
 /**
- * Android 返回手势级联（issue 05 / ADR-0010）。
+ * Android 返回手势级联（issue 05 / ADR 2026-09-22-tauri-v2-mobile-android）。
  *
  * Tauri v2 在 Android 上把返回键/返回手势桥接为 `app.onBackButtonPress`
  * 事件（@tauri-apps/api ≥ 2.5，注册监听后默认的 webview goBack 行为被

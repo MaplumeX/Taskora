@@ -43,7 +43,7 @@ function channel(
   });
 }
 
-describe('BlobChannel（ADR-0019）', () => {
+describe('BlobChannel（ADR 2026-10-07-task-attachments-and-blob-store）', () => {
   it('add：算 sha256、入缓存与队列、后台上传；本机读取不走网络', async () => {
     const hub = fakeHub();
     const device = channel(hub);

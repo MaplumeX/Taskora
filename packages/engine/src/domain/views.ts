@@ -45,7 +45,7 @@ export type ListView =
 /** 视图判定用到的字段（两端存储形态：日期可为 Date 或字符串）。 */
 export interface ViewFields {
   status: unknown;
-  /** 开始状态（ADR 0024）。 */
+  /** 开始状态（ADR 2026-10-11-things-start-model）。 */
   start: unknown;
   scheduledDate: unknown;
   /** 截止日期 ≤ 今天的未了结条目也进 Today（对齐 Things 3）。 */
@@ -54,7 +54,7 @@ export interface ViewFields {
   /** Repeating 收录带 Repeat Rule 的条目；其余视图不看它。 */
   repeatRule?: unknown;
   /**
-   * 了结时间，判定是否已移入 Logbook（Logging Mode，ADR 0022）。Task 行是
+   * 了结时间，判定是否已移入 Logbook（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）。Task 行是
    * settledAt，Project 行与 DTO 是 completedAt，两者取其一。
    */
   settledAt?: unknown;
@@ -125,7 +125,7 @@ function inToday(fields: ViewFields, context: CalendarContext): boolean {
 
 /**
  * Deadlines / Repeating 只列未了结条目；其余排期 / 收纳视图还留着尚未移入 Logbook 的
- * 已了结条目，Logbook 只收已移入的（Logging Mode，ADR 0022）。
+ * 已了结条目，Logbook 只收已移入的（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）。
  */
 export function taskMatchesView(
   task: TaskViewFields,
@@ -245,8 +245,8 @@ function includesText(value: unknown, needle: string): boolean {
  * - q：标题或备注包含（不区分大小写）；与 view 可叠加。
  * - view：按视图判定，忽略其余条件。
  * - 否则按归属 / 标签 / 有计划日期过滤；状态默认只含未了结与 Unlogged Item，completed
- *   时含已了结（搜索时为 ACTIVE + 已了结三值，ADR 0006）。均不含 Trash。
- * - tagId 按有效 Tag 判定（ADR 0015），命中该 Tag 的整棵子树（ADR-0016），
+ *   时含已了结（搜索时为 ACTIVE + 已了结三值，ADR 2026-09-19-task-terminal-state-settled-at）。均不含 Trash。
+ * - tagId 按有效 Tag 判定（ADR 2026-10-01-effective-tags），命中该 Tag 的整棵子树（ADR 2026-10-06-nested-tags），
  *   此时必须传入 parents。
  */
 export function taskMatchesQuery(
@@ -335,7 +335,7 @@ export interface CountedTaskFields {
 
 /**
  * 项目进度：项目下所有非 Trash 任务的总数 / 已了结数（完成 + 取消，
- * 与 Logbook 口径一致，ADR 0006）。不受视图过滤影响。
+ * 与 Logbook 口径一致，ADR 2026-09-19-task-terminal-state-settled-at）。不受视图过滤影响。
  */
 export function countProjectTasks(
   projectIds: readonly string[],

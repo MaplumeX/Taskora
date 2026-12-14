@@ -17,9 +17,9 @@ export interface SubtaskResponseDto {
   id: string;
   title: string;
   status: TaskStatus;
-  /** 了结时间（Settled At，ADR 0006）：status 为 COMPLETED/CANCELLED 时的了结时刻；字段名保留 completedAt 以兼容前端。 */
+  /** 了结时间（Settled At，ADR 2026-09-19-task-terminal-state-settled-at）：status 为 COMPLETED/CANCELLED 时的了结时刻；字段名保留 completedAt 以兼容前端。 */
   completedAt: string | null;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；列表顺序只看它。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；列表顺序只看它。 */
   position?: string | null;
   taskId: string;
   createdAt: string;

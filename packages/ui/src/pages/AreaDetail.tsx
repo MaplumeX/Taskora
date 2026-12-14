@@ -151,7 +151,7 @@ export default function AreaDetail() {
     reorderProjects.mutate(mergeVisibleProjectOrder(allProjects, reordered));
   };
 
-  // 活跃项目行的排序是共享拖拽上下文里的一个 surface（ADR 0018），可拖到侧边栏。
+  // 活跃项目行的排序是共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context），可拖到侧边栏。
   const projectSurface = useDndSurface({
     owns: (dndId) => projectIds.has(dndId),
     sidebarPayload: (dndId) => {

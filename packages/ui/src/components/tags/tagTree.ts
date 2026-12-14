@@ -2,7 +2,7 @@ import { buildTagTree, type TagTree } from '@taskora/api';
 import type { TagResponseDto } from '@taskora/shared';
 
 /**
- * 嵌套 Tag 的树（ADR-0016）：选择器、过滤栏、详情页与管理页共用。tags 需按
+ * 嵌套 Tag 的树（ADR 2026-10-06-nested-tags）：选择器、过滤栏、详情页与管理页共用。tags 需按
  * Position 排好（useTagsQuery 的顺序），同级保持这个顺序。
  */
 export interface TagForest {

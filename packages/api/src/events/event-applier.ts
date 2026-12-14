@@ -128,7 +128,7 @@ export function applyChangeEvents(queryClient: QueryClient, batch: ChangeEvent[]
         }
         // Task/project/area/feed DTOs carry tag chips — invalidate
         // everything that embeds tags (this also covers tagId task lists,
-        // whose subtree changes when a tag moves, ADR-0016).
+        // whose subtree changes when a tag moves, ADR 2026-10-06-nested-tags).
         invalidate.add('tasks');
         invalidate.add('projects');
         invalidate.add('areas');
@@ -218,7 +218,7 @@ function upsertTaskLists(queryClient: QueryClient, task: TaskResponseDto): void 
   }
 }
 
-/** 有效 Tag 的继承来源（ADR 0015）与 Tag 树（ADR-0016）：从缓存的列表里查。 */
+/** 有效 Tag 的继承来源（ADR 2026-10-01-effective-tags）与 Tag 树（ADR 2026-10-06-nested-tags）：从缓存的列表里查。 */
 function cachedTagParents(queryClient: QueryClient): TagParents {
   const find = <T extends { id: string }>(root: string, id: string): T | undefined => {
     for (const cache of listCaches(queryClient, root)) {
@@ -243,7 +243,7 @@ function cachedTagParents(queryClient: QueryClient): TagParents {
   };
 }
 
-/** Project / Area 的 Tag 或归属变化会改变其下任务在 tagId 列表中的去留（ADR 0015）。 */
+/** Project / Area 的 Tag 或归属变化会改变其下任务在 tagId 列表中的去留（ADR 2026-10-01-effective-tags）。 */
 function invalidateTagTaskLists(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({
     predicate: (query) =>

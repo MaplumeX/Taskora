@@ -31,7 +31,7 @@ data class IncomingReminder(
 data class LiveReminder(val key: String, val fireAt: Long)
 
 /**
- * 提醒的调度与投递（ADR-0014）。
+ * 提醒的调度与投递（ADR 2026-09-27-android-native-reminder-delivery）。
  *
  * - sync：JS 交付完整期望集，与持久化计划比对；消失的未来项注销闹钟，
  *   新增/变化项写入，然后按最近优先设置闹钟窗口。

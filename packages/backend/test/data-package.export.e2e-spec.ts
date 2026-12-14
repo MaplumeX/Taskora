@@ -1,5 +1,5 @@
 /**
- * 数据包导出（`.scratch/data-import` issue 01，真实 Postgres + 临时目录里的
+ * 数据包导出（真实 Postgres + 临时目录里的
  * Blob 存储）：zip 结构、wire 字段、附件文件、排除项、按用户隔离。
  */
 import { createHash } from 'node:crypto';

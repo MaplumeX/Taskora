@@ -51,7 +51,7 @@ export function assertSyncProtocol(
 }
 
 /**
- * 同步端点（ADR-0007）：对外公共面收敛为 push batch / pull since cursor /
+ * 同步端点（ADR 2026-09-20-local-first-engine）：对外公共面收敛为 push batch / pull since cursor /
  * bootstrap snapshot；设备身份注册。
  */
 @UseGuards(JwtAuthGuard)
@@ -65,7 +65,7 @@ export class SyncController {
   }
 
   // 每个响应都回报 serverTime：设备据此校准 HLC 墙钟，以 hub 时间为
-  // 共同基准（与 hub 以虚拟设备 0 合成的时钟可比，ADR-0007）；以及
+  // 共同基准（与 hub 以虚拟设备 0 合成的时钟可比，ADR 2026-09-20-local-first-engine）；以及
   // hub 的协议版本与最低版本（issue 03）。
 
   @Post('push')
@@ -121,7 +121,7 @@ export class SyncController {
   }
 }
 
-/** 同步响应的版本信封：服务器时间与协议范围（设备据此校时、判断兼容，ADR-0026）。 */
+/** 同步响应的版本信封：服务器时间与协议范围（设备据此校时、判断兼容，ADR 2026-10-12-client-updates-follow-hub-version）。 */
 export function withHubInfo<T extends object>(
   response: T,
 ): T & { serverTime: number; protocolVersion: number; minProtocolVersion: number } {

@@ -7,7 +7,7 @@ import {
 } from '@/stores/selection.store';
 
 /**
- * 列表组件向全局 Selection registry 注册当前可见行（ADR-0004）。
+ * 列表组件向全局 Selection registry 注册当前可见行（ADR 2026-09-17-keymap-registry-and-selection-context）。
  *
  * key 在组件生命周期内稳定；rows 变化时仅更新行内容（保持注册顺序，
  * 即 DOM 渲染顺序），组件卸载时注销。多个列表（如 Area 详情页的项目

@@ -42,7 +42,7 @@ export function useCalendarDay(): string {
 /** Mounted once by the shared app shell; does not remount editors. */
 export function useCalendarQueryRefresh(): void {
   const day = useCalendarDay();
-  // 移入时机（ADR 0022）同样决定视图里有哪些已了结条目
+  // 移入时机（ADR 2026-10-10-logging-mode-derived-from-account-watermark）同样决定视图里有哪些已了结条目
   const logging = usePreferencesStore((state) => `${state.loggingMode}:${state.loggedThrough}`);
   const key = `${day}|${logging}`;
   const cache = useQueryCache();

@@ -23,7 +23,7 @@ interface TagFilterBarProps {
 }
 
 /**
- * 列表页的 Tag 过滤（`.scratch/tags-things3` issue 05）：返回过滤后的条目
+ * 列表页的 Tag 过滤：返回过滤后的条目
  * 与过滤栏的 props。状态只属于当前页面（路由变化即失效），选中的 Tag
  * 不再出现在列表里时自动失效。root 给定时（Tag 详情页）第一行只列它的
  * 子 Tag。

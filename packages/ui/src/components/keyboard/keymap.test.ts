@@ -366,7 +366,7 @@ describe('shortcutLabel — 按钮 hint 键位文案', () => {
   });
 });
 
-describe('自定义键位（ADR-0017）', () => {
+describe('自定义键位（ADR 2026-10-06-user-customizable-keybindings）', () => {
   it('chordFromEvent 规范化：修饰键固定顺序、字母大写、空格为 Space', () => {
     expect(chordFromEvent(key('t', { metaKey: true, shiftKey: true }))).toBe('Shift+Meta+T');
     expect(chordFromEvent(key('k', { ctrlKey: true, altKey: true }))).toBe('Ctrl+Alt+K');

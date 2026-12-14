@@ -36,7 +36,7 @@ interface CacheEntry {
 }
 
 /**
- * 日历订阅（ADR 0023）：订阅存在 hub，日程由 hub 拉取 ICS、按订阅缓存
+ * 日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：订阅存在 hub，日程由 hub 拉取 ICS、按订阅缓存
  * 解析结果，查询时按账号时区展开到区间。不是同步实体，不经 merger。
  */
 @Injectable()

@@ -25,7 +25,7 @@ export type TaskView =
   | 'deadlines'
   | 'repeating';
 
-/** 已了结（Settled）状态白名单（ADR 0006）：单一来源在 @taskora/shared，前后端共用。 */
+/** 已了结（Settled）状态白名单（ADR 2026-09-19-task-terminal-state-settled-at）：单一来源在 @taskora/shared，前后端共用。 */
 export const SETTLED_STATUSES = SETTLED_TASK_STATUSES;
 
 /** 含已了结项的查询白名单：搜索 / Agent list_tasks 等含 completed=true 语义的路径。 */
@@ -40,7 +40,7 @@ export const WITH_SETTLED_STATUSES = WITH_SETTLED_TASK_STATUSES;
  */
 export function buildTaskViewWhere(view: TaskView, keepsSettled = false): Prisma.TaskWhereInput {
   const where: Prisma.TaskWhereInput = {};
-  // 非立即模式下这些视图还留着尚未移入 Logbook 的已了结任务（ADR 0022）
+  // 非立即模式下这些视图还留着尚未移入 Logbook 的已了结任务（ADR 2026-10-10-logging-mode-derived-from-account-watermark）
   const listed = keepsSettled ? undefined : TaskStatus.ACTIVE;
   switch (view) {
     case 'inbox':

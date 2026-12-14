@@ -1,11 +1,13 @@
 # Taskora
 
-## Agent skills
+## Domain glossary
 
-### Issue tracker
+Read `CONTEXT.md` at the repo root before exploring or proposing changes, and use its defined domain vocabulary rather than inventing synonyms.
 
-Issues are tracked as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+<!-- BEGIN: decision-records -->
+## Decision records
 
-### Domain docs
-
-Single-context: one root `CONTEXT.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+Decisions live in `.agents/ADR/`, one file per decision, path-encoded as
+`{proposed|implemented|rejected|archived}/{architecture|feature|bug-fix|design|process}/yyyy-mm-dd-title.md`.
+Read `.agents/ADR/AGENTS.md` before writing or changing one.
+<!-- END: decision-records -->

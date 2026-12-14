@@ -1,5 +1,5 @@
 /**
- * 移动端通知薄壳（Reminders spec，ADR-0014）：仓库内 reminders 插件的
+ * 移动端通知薄壳（Reminders spec，ADR 2026-09-27-android-native-reminder-delivery）：仓库内 reminders 插件的
  * 适配层。
  *
  * 移动走 system 模式：ReminderCoordinator 每次重算把完整期望集交给

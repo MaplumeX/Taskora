@@ -30,7 +30,7 @@ export interface QuickAddSnapshot {
   requestId: string;
   projects: ProjectResponseDto[];
   areas: AreaResponseDto[];
-  /** 含 parentId：Tag Picker 按 Tag 树缩进（嵌套 Tag，ADR-0016）。 */
+  /** 含 parentId：Tag Picker 按 Tag 树缩进（嵌套 Tag，ADR 2026-10-06-nested-tags）。 */
   tags: TagResponseDto[];
 }
 

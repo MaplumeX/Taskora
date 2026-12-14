@@ -162,7 +162,7 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
     }
   };
 
-  // 取消与完成对称：终态可直接改写（ADR 0006），随当前状态切换文案。
+  // 取消与完成对称：终态可直接改写（ADR 2026-09-19-task-terminal-state-settled-at），随当前状态切换文案。
   const handleToggleCancel = () => {
     closeMenu();
     const rows = selectionRowsById();

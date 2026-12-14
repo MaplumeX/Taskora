@@ -27,7 +27,7 @@ export interface AreaResponseDto {
   id: string;
   title: string;
   notes: string | null;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；列表顺序只看它。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；列表顺序只看它。 */
   position?: string | null;
   /** 回顾间隔；null 为存量或不合法数据，按该对象类型的账号默认回顾间隔计算。 */
   reviewInterval?: ReviewInterval | null;

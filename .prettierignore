@@ -3,6 +3,5 @@ dist/
 coverage/
 .turbo/
 .pi/
-.trellis/
 .codex/
 .agents/
