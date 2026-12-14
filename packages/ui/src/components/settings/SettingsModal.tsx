@@ -2,6 +2,7 @@ import { settingsLoaders } from '../../lib/page-loaders';
 import { Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Blocks,
   SunMedium,
   User,
   Download,
@@ -28,6 +29,7 @@ import { MobileSettingsContent } from './MobileSettings';
 const SettingsAppearance = lazy(settingsLoaders.appearance);
 const SettingsShortcuts = lazy(settingsLoaders.shortcuts);
 const SettingsGeneral = lazy(settingsLoaders.general);
+const SettingsFeatures = lazy(settingsLoaders.features);
 const SettingsAccount = lazy(settingsLoaders.account);
 const SettingsData = lazy(settingsLoaders.data);
 const SettingsAbout = lazy(settingsLoaders.about);
@@ -42,6 +44,7 @@ interface SettingsNavItem {
 
 const settingsNav: SettingsNavItem[] = [
   { tab: 'general', labelKey: 'settings:general', icon: SlidersHorizontal },
+  { tab: 'features', labelKey: 'settings:features', icon: Blocks },
   { tab: 'appearance', labelKey: 'settings:appearance', icon: SunMedium },
   { tab: 'shortcuts', labelKey: 'settings:shortcuts', icon: Keyboard },
   { tab: 'calendars', labelKey: 'settings:calendars', icon: CalendarDays },
@@ -71,6 +74,8 @@ export function SettingsModal() {
     switch (settingsTab) {
       case 'general':
         return <SettingsGeneral />;
+      case 'features':
+        return <SettingsFeatures />;
       case 'appearance':
         return <SettingsAppearance />;
       case 'shortcuts':

@@ -20,6 +20,8 @@ export interface CreateTaskDto {
   start?: Start;
   dueDate?: string; // ISO 8601（截止日期，默认 null）
   projectId?: string;
+  /** 所属项目分组标题（仅在带 projectId 时生效）。 */
+  headingId?: string;
   areaId?: string;
   tagIds?: string[];
 }

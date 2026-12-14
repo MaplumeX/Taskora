@@ -21,6 +21,7 @@ import {
   useMarkProjectReviewed,
   useProjectsQuery,
   useReviewQueueQuery,
+  useUiInteractionStore,
   useUpdateArea,
   useUpdateProject,
 } from '@taskora/api';
@@ -70,6 +71,7 @@ export default function Review() {
   const { mutate: updateProject } = useUpdateProject();
   const { mutate: updateArea } = useUpdateArea();
   const [postponeOpen, setPostponeOpen] = useState(false);
+  const boardCanvas = useUiInteractionStore((s) => s.boardCanvasActive);
 
   // 从列表进入时压入一条历史，之后步进都是替换：退出（含系统返回）回到
   // 列表。直接打开某个对象（刷新、深链）时列表不在身后，替换过去。
@@ -168,16 +170,18 @@ export default function Review() {
 
   return (
     <ReviewModeContext.Provider value>
-      <div className="flex flex-col gap-4">
-        <ReviewBar
-          session={session}
-          target={target ? { ...target, kind: current.kind } : null}
-          projects={projects}
-          areas={areas}
-          postponeOpen={postponeOpen}
-          onPostponeOpenChange={setPostponeOpen}
-          onExit={exit}
-        />
+      <div className={cn('flex flex-col gap-4', boardCanvas && 'md:min-h-0 md:flex-1')}>
+        <div className={cn(boardCanvas && 'mx-auto w-full max-w-3xl shrink-0 px-4 md:px-12')}>
+          <ReviewBar
+            session={session}
+            target={target ? { ...target, kind: current.kind } : null}
+            projects={projects}
+            areas={areas}
+            postponeOpen={postponeOpen}
+            onPostponeOpenChange={setPostponeOpen}
+            onExit={exit}
+          />
+        </div>
         <Routes>
           <Route path="project/:id" element={<ReviewStep kind="project" />} />
           <Route path="area/:id" element={<ReviewStep kind="area" />} />

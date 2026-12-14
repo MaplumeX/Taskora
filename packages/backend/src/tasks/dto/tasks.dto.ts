@@ -80,6 +80,10 @@ export class CreateTaskDto {
 
   @IsOptional()
   @IsString()
+  headingId?: string;
+
+  @IsOptional()
+  @IsString()
   areaId?: string;
 
   @IsOptional()

@@ -8,10 +8,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { Start, type SettleRemainingTasks } from '@taskora/shared';
+import { ProjectViewMode, Start, type SettleRemainingTasks } from '@taskora/shared';
 
 /** 项目的 start 只有 ANYTIME / SOMEDAY（ADR 2026-10-11-things-start-model）。 */
 const PROJECT_STARTS = [Start.ANYTIME, Start.SOMEDAY];
+const PROJECT_VIEW_MODES = Object.values(ProjectViewMode);
 
 import { ReviewIntervalDto } from '../../common/review-interval.dto';
 import { RepeatRuleDto } from '../../tasks/dto/tasks.dto';
@@ -55,6 +56,11 @@ export class CreateProjectDto {
   @IsOptional()
   @IsDateString()
   nextReviewDate?: string;
+
+  /** 视图模式（LIST / BOARD）。 */
+  @IsOptional()
+  @IsIn(PROJECT_VIEW_MODES)
+  viewMode?: ProjectViewMode;
 }
 
 export class UpdateProjectDto {
@@ -108,6 +114,11 @@ export class UpdateProjectDto {
   @IsOptional()
   @IsBoolean()
   hideLaterItems?: boolean;
+
+  /** 视图模式（LIST / BOARD）。 */
+  @IsOptional()
+  @IsIn(PROJECT_VIEW_MODES)
+  viewMode?: ProjectViewMode;
 }
 
 /** 完成项目：settleRemaining 给出时一并了结剩余任务（recurring-projects spec）。 */

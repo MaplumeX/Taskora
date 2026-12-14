@@ -70,7 +70,7 @@ export function planTaskCreate(input: CreateTaskDto, zones: CalendarZones): Task
     settledAt: null,
     trashedAt: null,
     projectId: input.projectId ?? null,
-    headingId: null,
+    headingId: input.projectId ? (input.headingId ?? null) : null,
     areaId: input.areaId ?? null,
     tagIds: input.tagIds ?? [],
   };

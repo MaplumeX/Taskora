@@ -6,7 +6,7 @@
  * （已删除 Tag 的悬挂 id 被过滤）。
  */
 
-import type { Positioned, ReplicaRow } from '@taskora/engine';
+import { resolveProjectViewMode, type Positioned, type ReplicaRow } from '@taskora/engine';
 import {
   HeadingStatus,
   normalizeReviewInterval,
@@ -162,6 +162,7 @@ export function projectRowToDto(
     repeatSourceId: (f.repeatSourceId as string | null) ?? null,
     occurrenceDate: (f.occurrenceDate as string | null) ?? null,
     ...reviewFieldsOf(f),
+    viewMode: resolveProjectViewMode(f.viewMode),
     completedAt: (f.completedAt as string | null) ?? null,
     trashedAt: (f.trashedAt as string | null) ?? null,
     tags: tagIds.map((id) => tags.get(id)).filter((t): t is TagResponseDto => t !== undefined),

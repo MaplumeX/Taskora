@@ -6,6 +6,7 @@ export * from './review';
 export * from './new-in-today';
 export * from './quick-add';
 export * from './logging';
+export * from './features';
 export * from './data-package';
 export * from './enums/task.enum';
 export * from './enums/project.enum';

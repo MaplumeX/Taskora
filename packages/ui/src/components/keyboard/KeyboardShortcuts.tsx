@@ -17,6 +17,7 @@ import {
   undoHistory,
   useAssistantUiStore,
   useKeybindingsStore,
+  usePreferencesStore,
   useSelectionStore,
   useSidebarUiStore,
   useUpdateProject,
@@ -29,7 +30,13 @@ import {
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import type { CreateTaskDto, UpdateProjectDto, UpdateTaskDto } from '@taskora/shared';
+import {
+  ProjectViewMode,
+  resolveFeatureEnabled,
+  type CreateTaskDto,
+  type UpdateProjectDto,
+  type UpdateTaskDto,
+} from '@taskora/shared';
 import {
   useCancelTask,
   useCompleteTask,
@@ -53,6 +60,10 @@ import {
   type KeyPlatform,
 } from './keymap';
 import { runReviewCommand, type ReviewCommand } from '@/components/review/reviewCommands';
+import {
+  createTaskInSelectedBoardColumn,
+  moveBoardSelection,
+} from './boardNavigation';
 import {
   KeyboardFieldPicker,
   fieldPickerApplies,
@@ -375,6 +386,32 @@ export function KeyboardShortcuts({ platform }: Props) {
       // 输入法在隐藏输入框里组字：按键全归输入法，上屏后由 sink 唤起 Quick Find。
       if (isTypeToFindSink(e.target) && (e.isComposing || e.keyCode === 229)) return;
 
+      // 看板态二维导航：无修饰 ← / → 在相邻列间移动 Selection（不占用全局可改绑键位）。
+      // See ADR 2026-12-14-project-board-view.
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      ) {
+        const nextId = moveBoardSelection(
+          e.key === 'ArrowLeft' ? 'left' : 'right',
+          useSelectionStore.getState().selectedIds.at(-1) ?? null,
+        );
+        if (nextId) {
+          e.preventDefault();
+          useSelectionStore.getState().setSelection([nextId]);
+          useUiInteractionStore.getState().setExpandedId(null);
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>(`[data-selection-row="${nextId}"]`)
+              ?.focus({ preventScroll: true });
+          });
+          return;
+        }
+      }
+
       if (!action) return;
 
       // 打字唤起 Quick Find：只在「没有行被选中」时（有 Selection 时单键属于
@@ -431,6 +468,26 @@ export function KeyboardShortcuts({ platform }: Props) {
         } else if (area) {
           e.preventDefault();
           updateArea.mutate({ id: area.id, data: { hideLaterItems: !area.hideLaterItems } });
+        }
+        return;
+      }
+      // ⇧⌘B 切换列表 / 看板视图：仅在启用可选功能 projectBoard 且处于项目页 / 回顾项目页时生效。
+      // See ADR 2026-12-14-optional-feature-registry & ADR 2026-12-14-project-board-view.
+      if (action.type === 'toggleProjectViewMode') {
+        if (!resolveFeatureEnabled(usePreferencesStore.getState().features, 'projectBoard')) {
+          return;
+        }
+        const projectId =
+          /^\/projects\/([^/]+)$/.exec(pathname)?.[1] ??
+          /^\/review\/project\/([^/]+)$/.exec(pathname)?.[1];
+        const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
+        if (project) {
+          e.preventDefault();
+          const nextMode =
+            project.viewMode === ProjectViewMode.BOARD
+              ? ProjectViewMode.LIST
+              : ProjectViewMode.BOARD;
+          updateProject.mutate({ id: project.id, data: { viewMode: nextMode } });
         }
         return;
       }
@@ -567,6 +624,16 @@ export function KeyboardShortcuts({ platform }: Props) {
         }
         case 'moveUp':
         case 'moveDown': {
+          const boardNext = moveBoardSelection(
+            action.type === 'moveUp' ? 'up' : 'down',
+            selection.selectedIds.at(-1) ?? null,
+          );
+          if (boardNext) {
+            useSelectionStore.getState().setSelection([boardNext]);
+            useUiInteractionStore.getState().setExpandedId(null);
+            focusSelectionRow(boardNext);
+            return;
+          }
           if (navigationRows.length === 0) return;
           const delta = action.type === 'moveUp' ? -1 : 1;
           const current = selection.selectedIds.at(-1);
@@ -752,6 +819,7 @@ export function KeyboardShortcuts({ platform }: Props) {
           return;
         }
         case 'newTask': {
+          if (createTaskInSelectedBoardColumn(selection.selectedIds.at(-1) ?? null)) return;
           if (showAddTask) handleAddTask();
           return;
         }

@@ -19,6 +19,7 @@ import {
   HeadingStatus,
   normalizeReviewInterval,
   ProjectStatus,
+  ProjectViewMode,
   Start,
   TaskStatus,
 } from '@taskora/shared';
@@ -97,6 +98,7 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
     enumFields: {
       status: new Set(Object.values(ProjectStatus)),
       start: new Set(Object.values(Start)),
+      viewMode: new Set(Object.values(ProjectViewMode)),
     },
     jsonFields: new Set(['repeatRule', 'reviewInterval']),
     jsonNormalizers: { reviewInterval: normalizeReviewInterval },

@@ -50,9 +50,16 @@ interface Props {
   /** 键盘 Selection 停留在该 Heading 行时高亮（⌘K/⌫ 对其无效）。 */
   selected?: boolean;
   dragHandleProps?: React.ButtonHTMLAttributes<HTMLButtonElement>;
+  /** 看板列头形态：无底线，标题用 text-foreground 满足 bg-sidebar 上 >= 4.5:1 对比度（See ADR 2026-12-14-project-board-surface-contract）。 */
+  variant?: 'list' | 'board';
 }
 
-export function ProjectHeadingRow({ heading, selected = false, dragHandleProps }: Props) {
+export function ProjectHeadingRow({
+  heading,
+  selected = false,
+  dragHandleProps,
+  variant = 'list',
+}: Props) {
   const { t } = useTranslation();
   const pendingAutoEditId = useUiInteractionStore((state) => state.pendingAutoEditId);
   const clearPendingAutoEditId = useUiInteractionStore((state) => state.clearPendingAutoEditId);
@@ -195,10 +202,15 @@ export function ProjectHeadingRow({ heading, selected = false, dragHandleProps }
         data-selection-row={heading.id}
         tabIndex={selected ? 0 : -1}
         className={cn(
-          // Project Heading（Things 3）：蓝色小节标题 + 下方 1px 细线。
-          // 细线用 ::after 独立绘制并左右内缩，不占用行的边框，选中背景才能保持四角圆角。
-          'group relative flex h-9 items-center gap-1.5 rounded-md pt-1 max-md:h-11',
-          "after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-px after:bg-border after:content-['']",
+          'group relative flex items-center gap-1.5 rounded-md',
+          variant === 'board'
+            ? 'min-h-8 px-1 py-0.5'
+            : [
+                // Project Heading（Things 3）：蓝色小节标题 + 下方 1px 细线。
+                // 细线用 ::after 独立绘制并左右内缩，不占用行的边框，选中背景才能保持四角圆角。
+                'h-9 pt-1 max-md:h-11',
+                "after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-px after:bg-border after:content-['']",
+              ],
           'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40',
           selected && 'bg-selection after:opacity-0 focus-visible:ring-0',
         )}
@@ -231,13 +243,19 @@ export function ProjectHeadingRow({ heading, selected = false, dragHandleProps }
                 setEditing(false);
               }
             }}
-            className="min-w-0 flex-1 border-0 bg-transparent text-section font-bold text-primary outline-none placeholder:text-muted-foreground"
+            className={cn(
+              'min-w-0 flex-1 border-0 bg-transparent text-section outline-none placeholder:text-muted-foreground',
+              variant === 'board' ? 'font-semibold text-foreground' : 'font-bold text-primary',
+            )}
           />
         ) : (
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="min-w-0 flex-1 truncate text-left text-section font-bold text-primary"
+            className={cn(
+              'min-w-0 flex-1 truncate text-left text-section',
+              variant === 'board' ? 'font-semibold text-foreground' : 'font-bold text-primary',
+            )}
           >
             {heading.title || t('project:headingPlaceholder')}
           </button>

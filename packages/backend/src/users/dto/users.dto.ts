@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsISO8601,
+  IsObject,
   IsTimeZone,
   IsIn,
   IsOptional,
@@ -12,14 +13,17 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ReviewIntervalDefaultsDto } from '../../common/review-interval.dto';
 import {
+  isFeatureId,
   LOGGING_MODES,
   TODAY_SEEN_KEY_PATTERN,
   TODAY_SEEN_KEYS_MAX,
+  type FeatureFlags,
   type LoggingMode,
 } from '@taskora/shared';
 import type {
@@ -100,6 +104,26 @@ export class UpdatePreferencesDto implements IUpdatePreferencesDto {
   @IsOptional()
   @IsBoolean()
   hideLaterItemsInMovePicker?: boolean;
+
+  // 只允许注册表内的 FeatureId 且值为布尔，避免任意键污染 User.preferences。
+  // See ADR 2026-12-14-optional-feature-registry.
+  @IsOptional()
+  @IsObject()
+  @ValidateBy({
+    name: 'isFeatureFlags',
+    validator: {
+      validate(value: unknown) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+        return Object.entries(value as Record<string, unknown>).every(
+          ([k, v]) => isFeatureId(k) && typeof v === 'boolean',
+        );
+      },
+      defaultMessage() {
+        return 'features must be a map of known feature ids to booleans';
+      },
+    },
+  })
+  features?: FeatureFlags;
 }
 
 export class DeleteAccountDto implements IDeleteAccountDto {

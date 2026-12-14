@@ -577,6 +577,22 @@ describe('副本 schema 版本', () => {
     expect((await engine.get('project', 'p1'))?.fields.occurrenceDate).toBe('2026-10-05');
     await engine.close();
   });
+
+  it('17 → 18：project 增加 viewMode，存量行读出空，可读写 BOARD / LIST', async () => {
+    const storage = await createNodeSqliteStorage(':memory:');
+    for (const statement of schemaDdl()) await storage.exec(statement);
+    await storage.exec('ALTER TABLE project DROP COLUMN viewMode');
+    await storage.run("INSERT INTO project (id, title, clocks) VALUES ('p1', 'p', '{}')");
+    await storage.exec('PRAGMA user_version = 17');
+
+    const engine = await open(storage);
+
+    expect(await readSchemaVersion(storage)).toBe(REPLICA_SCHEMA_VERSION);
+    expect((await engine.get('project', 'p1'))?.fields.viewMode).toBeNull();
+    await engine.update('project', 'p1', { viewMode: 'BOARD' });
+    expect((await engine.get('project', 'p1'))?.fields.viewMode).toBe('BOARD');
+    await engine.close();
+  });
 });
 
 describe('同步协议版本', () => {

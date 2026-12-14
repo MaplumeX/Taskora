@@ -400,6 +400,8 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
       await addColumnIfMissing(storage, table, 'occurrenceDate', 'TEXT');
     }
   },
+  // 17 → 18：project 增加 viewMode（看板视图，ADR 2026-12-14-project-board-view）；存量为空即 LIST。
+  (storage) => addColumnIfMissing(storage, 'project', 'viewMode', 'TEXT'),
 ];
 
 /** 当前代码的副本 schema 版本。 */

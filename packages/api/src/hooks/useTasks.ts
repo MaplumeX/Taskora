@@ -375,7 +375,7 @@ export function useCreateTask() {
         completedAt: null,
         trashedAt: null,
         projectId: data.projectId ?? null,
-        headingId: null,
+        headingId: data.projectId ? (data.headingId ?? null) : null,
         areaId: data.areaId ?? null,
         tags: [],
         subtasks: [],

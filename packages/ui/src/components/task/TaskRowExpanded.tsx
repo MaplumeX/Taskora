@@ -34,9 +34,11 @@ function carriesFiles(event: React.DragEvent): boolean {
 interface Props {
   task: TaskResponseDto;
   current: TaskResponseDto;
+  /** 看板窄列（~312px）下收紧左缩进以留出编辑宽度。 */
+  compact?: boolean;
 }
 
-export function TaskRowExpanded({ task, current }: Props) {
+export function TaskRowExpanded({ task, current, compact = false }: Props) {
   const { t } = useTranslation();
   const updateTask = useUpdateTask();
 
@@ -91,7 +93,8 @@ export function TaskRowExpanded({ task, current }: Props) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 rounded-md px-2 pb-2 pl-[2.375rem] pt-1 max-md:pl-2',
+        'flex flex-col gap-3 rounded-md px-2 pb-2 pt-1',
+        compact ? 'px-2.5 pb-2.5' : 'pl-[2.375rem] max-md:pl-2',
         fileOver && 'bg-accent/40 ring-1 ring-inset ring-primary/40',
       )}
       onClick={(e) => e.stopPropagation()}
@@ -125,7 +128,7 @@ export function TaskRowExpanded({ task, current }: Props) {
 
       <TaskAttachmentList taskId={task.id} attachments={attachments} />
 
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         {/* 已设值字段纵向排列，一行一个（Things 3）。 */}
         <div className="-ml-1.5 flex min-w-0 flex-col items-start gap-0.5">
           {tagsSlot === 'row' && (

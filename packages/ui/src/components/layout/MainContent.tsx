@@ -62,6 +62,7 @@ export function MainContent() {
   const { pathname } = useLocation();
   const canvas = isCanvasRoute(pathname);
   const fullBleed = isFullBleedRoute(pathname);
+  const boardCanvas = useUiInteractionStore((s) => s.boardCanvasActive);
   const mainRef = useRef<HTMLElement>(null);
   // 多选模式中下拉不打开搜索（工具栏动作针对当前列表）
   const multiSelectActive = useMultiSelectStore((s) => s.active);
@@ -74,8 +75,13 @@ export function MainContent() {
       ref={mainRef}
       className={cn(
         'flex-1 bg-background scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-        // Full-bleed pages own their scrolling; others scroll the main pane.
-        fullBleed ? 'overflow-hidden' : 'overflow-y-auto',
+        // Full-bleed pages own their scrolling; board canvas owns desktop vertical scrolling per column
+        // (See ADR 2026-12-14-project-board-surface-contract); others scroll the main pane.
+        fullBleed
+          ? 'overflow-hidden'
+          : boardCanvas
+            ? 'overflow-y-auto md:overflow-hidden'
+            : 'overflow-y-auto',
       )}
     >
       {pull.distance > 0 && (
@@ -99,12 +105,15 @@ export function MainContent() {
           'relative z-10 mx-auto w-full',
           fullBleed
             ? 'h-full max-md:pb-[var(--safe-area-bottom)]'
-            : canvas
-              ? 'h-full pt-2 md:px-6 md:pt-4 max-md:pb-[var(--safe-area-bottom)]'
-              : // 桌面自绘外壳的拖拽带（--titlebar-h）已在主列顶部留白，从 pt-10
-                // 里扣掉，标题与窗口顶的距离与 web 端一致。
-                // 手机端底部留出悬浮工具栏 / FAB 与手势条的高度，最后一行展开后也能滚到栏上方。
-                'max-w-3xl px-4 pb-[calc(7.5rem+var(--safe-area-bottom))] pt-2 md:px-12 md:pb-12 md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]',
+            : boardCanvas
+              ? // 与普通列表页保持完全相同的顶部间距（pt-2 / md:pt-10），让列表 ↔ 看板切换时页头位置纹丝不动。
+                'pt-2 max-md:pb-[var(--safe-area-bottom)] md:flex md:h-full md:flex-col md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]'
+              : canvas
+                ? 'h-full pt-2 md:px-6 md:pt-4 max-md:pb-[var(--safe-area-bottom)]'
+                : // 桌面自绘外壳的拖拽带（--titlebar-h）已在主列顶部留白，从 pt-10
+                  // 里扣掉，标题与窗口顶的距离与 web 端一致。
+                  // 手机端底部留出悬浮工具栏 / FAB 与手势条的高度，最后一行展开后也能滚到栏上方。
+                  'max-w-3xl px-4 pb-[calc(7.5rem+var(--safe-area-bottom))] pt-2 md:px-12 md:pb-12 md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]',
         )}
       >
         <Suspense

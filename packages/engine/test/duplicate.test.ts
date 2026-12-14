@@ -172,6 +172,11 @@ describe('复制项目', () => {
     });
   });
 
+  it('看板项目复制时沿用 viewMode=BOARD', () => {
+    const plan = planProjectDuplicate({ ...project, viewMode: 'BOARD' }, UTC, REVIEW);
+    expect(plan.project.viewMode).toBe('BOARD');
+  });
+
   it('内容整份复制、日期不平移、已了结的任务重置，Trash 中的任务不复制', () => {
     const task = (id: string, overrides: Record<string, unknown> = {}) => ({
       id,

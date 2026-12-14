@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
+  Blocks,
   Bot,
   CalendarDays,
   Download,
@@ -34,6 +35,7 @@ import {
 const SettingsAppearance = lazy(settingsLoaders.appearance);
 const SettingsShortcuts = lazy(settingsLoaders.shortcuts);
 const SettingsGeneral = lazy(settingsLoaders.general);
+const SettingsFeatures = lazy(settingsLoaders.features);
 const SettingsAccount = lazy(settingsLoaders.account);
 const SettingsData = lazy(settingsLoaders.data);
 const SettingsAbout = lazy(settingsLoaders.about);
@@ -42,6 +44,7 @@ const SettingsCalendars = lazy(settingsLoaders.calendars);
 
 const TAB_TITLE_KEY: Record<SettingsTab, string> = {
   general: 'settings:general',
+  features: 'settings:features',
   appearance: 'settings:appearance',
   shortcuts: 'settings:shortcuts',
   account: 'settings:account',
@@ -55,6 +58,8 @@ function renderTab(tab: SettingsTab): ReactNode {
   switch (tab) {
     case 'general':
       return <SettingsGeneral />;
+    case 'features':
+      return <SettingsFeatures />;
     case 'appearance':
       return <SettingsAppearance />;
     case 'shortcuts':
@@ -114,6 +119,11 @@ function SettingsRoot({ open }: { open: (tab: SettingsTab) => void }) {
           onClick={() => open('general')}
           leading={<SettingsIcon icon={SlidersHorizontal} />}
           label={t('settings:general')}
+        />
+        <SettingsRow
+          onClick={() => open('features')}
+          leading={<SettingsIcon icon={Blocks} />}
+          label={t('settings:features')}
         />
         <SettingsRow
           onClick={() => open('appearance')}

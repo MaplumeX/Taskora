@@ -84,3 +84,22 @@ describe('UpdatePreferencesDto defaultReviewIntervals validation', () => {
     }
   });
 });
+
+describe('UpdatePreferencesDto features validation', () => {
+  async function validateDto(payload: Record<string, unknown>) {
+    const dto = plainToInstance(UpdatePreferencesDto, payload);
+    const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+    return errors.map((e) => e.property);
+  }
+
+  it('accepts known boolean feature flags', async () => {
+    expect(await validateDto({ features: { projectBoard: true } })).toEqual([]);
+    expect(await validateDto({ features: { projectBoard: false } })).toEqual([]);
+  });
+
+  it('rejects unknown feature ids, non-boolean values, or non-object payloads', async () => {
+    expect(await validateDto({ features: { unknownFlag: true } })).toEqual(['features']);
+    expect(await validateDto({ features: { projectBoard: 'yes' } })).toEqual(['features']);
+    expect(await validateDto({ features: ['projectBoard'] })).toEqual(['features']);
+  });
+});

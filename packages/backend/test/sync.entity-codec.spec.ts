@@ -157,4 +157,20 @@ describe('toPrismaData', () => {
       {},
     );
   });
+
+  it('Project.viewMode 枚举：合法值透传，非法值剔除，null 交给列默认 LIST', () => {
+    const project = codecFor('project');
+    const rejected: string[] = [];
+    expect(toPrismaData(project, { viewMode: 'BOARD' }, ['viewMode'])).toEqual({
+      viewMode: 'BOARD',
+    });
+    expect(toPrismaData(project, { viewMode: 'LIST' }, ['viewMode'])).toEqual({
+      viewMode: 'LIST',
+    });
+    expect(
+      toPrismaData(project, { viewMode: 'KANBAN' }, ['viewMode'], 'update', rejected),
+    ).toEqual({});
+    expect(rejected).toEqual(['viewMode']);
+    expect(toPrismaData(project, { viewMode: null }, ['viewMode'])).toEqual({});
+  });
 });

@@ -112,6 +112,7 @@ export {
   projectCompletePatch,
   projectReopenPatch,
   projectUpdatePutsBack,
+  resolveProjectViewMode,
   type ProjectCompleteTask,
   type ProjectFields,
   type ProjectPatch,

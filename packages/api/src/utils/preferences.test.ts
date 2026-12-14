@@ -39,6 +39,7 @@ describe('normalizePreferences', () => {
       loggingMode: 'IMMEDIATE',
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
     });
   });
 
@@ -68,6 +69,7 @@ describe('normalizePreferences', () => {
       loggingMode: 'IMMEDIATE',
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
     });
   });
 
@@ -85,6 +87,7 @@ describe('normalizePreferences', () => {
         loggingMode: 'IMMEDIATE',
         loggedThrough: null,
         hideLaterItemsInMovePicker: false,
+        features: {},
       });
     }
   });
@@ -102,6 +105,7 @@ describe('normalizePreferences', () => {
       loggingMode: 'IMMEDIATE',
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
     });
     expect(normalizePreferences({ language: 'zh' }, defaults)).toEqual({
       timeZone: 'UTC',
@@ -115,6 +119,7 @@ describe('normalizePreferences', () => {
       loggingMode: 'IMMEDIATE',
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
     });
   });
 
@@ -132,7 +137,21 @@ describe('normalizePreferences', () => {
       loggingMode: 'IMMEDIATE',
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
     });
+  });
+
+  it('normalizes optional feature flags and preserves defaults for omitted keys', () => {
+    expect(
+      normalizePreferences(
+        { features: { projectBoard: true, bogus: true } },
+        { ...defaults, features: { projectBoard: false } },
+      ).features,
+    ).toEqual({ projectBoard: true });
+    expect(
+      normalizePreferences({ features: 'invalid' }, { ...defaults, features: { projectBoard: true } })
+        .features,
+    ).toEqual({ projectBoard: true });
   });
 
   it('keeps the later todayReviewedOn of payload and default; ignores dirty values', () => {

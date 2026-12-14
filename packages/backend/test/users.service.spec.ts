@@ -141,6 +141,29 @@ describe('UsersService', () => {
         }),
       );
     });
+
+    it('merges features map while preserving existing preferences and filtering unknown keys', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        preferences: {
+          theme: 'dark',
+          features: { projectBoard: false, staleKey: true },
+        },
+      });
+      mockPrisma.user.update.mockResolvedValue(baseUser);
+
+      await service.updatePreferences(userId, { features: { projectBoard: true } });
+
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            preferences: {
+              theme: 'dark',
+              features: { projectBoard: true },
+            },
+          },
+        }),
+      );
+    });
     it('merges dto fields into existing preferences', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         preferences: { theme: 'dark' },

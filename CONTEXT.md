@@ -258,6 +258,14 @@ _Avoid_: 清空废纸篓
 用户登录并在各设备上访问同一份任务数据的身份，账号偏好跨设备统一。
 _Avoid_: 账户、帐号
 
+**Optional Feature（可选功能）**:
+默认不打扰核心界面、由用户在「设置 → 功能」中按需启闭的扩展能力（由 `@taskora/shared` 集中注册表驱动，开关状态存于账号偏好 `UserPreferences.features`，跨设备同步）。关闭时仅隐藏对应入口与快捷键并回退核心形态，不改写或删除已产生的实体数据。
+_Avoid_: 实验功能（若非不稳定实验）、本地开关（它是跨端同步的账号偏好）
+
+**Board View（看板视图）**:
+`Project` 的一种可选展示形态（受 `projectBoard` 可选功能门控，项目级普通同步字段 `Project.viewMode` 取值 `LIST` / `BOARD`，默认 `LIST`，走字段级 LWW）：将项目内未归档的 `Project Heading` 投影为横向列，列顺序即 Heading 的 `Position`，跨列拖拽改写任务的 `headingId` 与 `Position`，与列表视图同源互切。最左侧常驻不可排序的「未分组」列承接无分组任务（仅在 Tag 过滤且无命中时隐藏）。`Duplicate` 与 `Repeat Project Instance` 沿用 `viewMode`；`Review Mode` 跟随项目自身 `viewMode`。
+_Avoid_: 独立看板列、状态列（列即 `Project Heading`，不引入并行分组实体或状态模板）
+
 ### 界面交互
 
 **Selection**:

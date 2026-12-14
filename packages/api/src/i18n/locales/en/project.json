@@ -49,5 +49,10 @@
   "completeRemainingGroupDescription_other": "These projects still have {{count}} open tasks. What should happen to them?",
   "completeRemaining": "Mark All as Completed",
   "cancelRemaining": "Mark All as Canceled",
-  "repeatInstanceHint": "Repeating project"
+  "repeatInstanceHint": "Repeating project",
+  "viewModeList": "List view",
+  "viewModeBoard": "Board view",
+  "viewModeSwitch": "Switch project view",
+  "boardUngrouped": "Ungrouped",
+  "boardSettledTasks": "Settled tasks"
 }

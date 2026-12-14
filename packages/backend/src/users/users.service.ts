@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/co
 import {
   accountTimeZone,
   mergeTodaySeenKeys,
+  normalizeFeatureFlags,
   normalizeReviewIntervalDefaults,
   REVIEW_DEFAULT_KINDS,
   type ReviewIntervalDefaults,
@@ -87,7 +88,13 @@ export class UsersService {
     const current = (user.preferences ?? {}) as Record<string, unknown>;
     // Legacy ISO dates must not move when the user changes the account zone.
     const legacyDateTimeZone = current.legacyDateTimeZone ?? accountTimeZone(current);
-    const { defaultReviewIntervals, ...rest } = dto;
+    const { defaultReviewIntervals, features, ...rest } = dto;
+    // 浅合并可选功能开关，避免单次切换覆盖其他功能的已保存状态。
+    // See ADR 2026-12-14-optional-feature-registry.
+    const mergedFeatures =
+      features !== undefined
+        ? { ...normalizeFeatureFlags(current.features), ...normalizeFeatureFlags(features) }
+        : undefined;
     const merged = {
       ...current,
       ...rest,
@@ -96,6 +103,7 @@ export class UsersService {
       ...(defaultReviewIntervals
         ? { defaultReviewIntervals: plainReviewIntervalDefaults(defaultReviewIntervals) }
         : {}),
+      ...(mergedFeatures !== undefined ? { features: mergedFeatures } : {}),
     };
     // New in Today 的已确认日期只进不退：迟到的旧设备写入不回拨。
     if (
