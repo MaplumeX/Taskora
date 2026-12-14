@@ -66,6 +66,11 @@ interface Props {
   plainSettledTitle?: boolean;
   /** New in Today 新到条目：行首左侧黄点。 */
   newInToday?: boolean;
+  /**
+   * 展示形态：默认 list 行；board 为看板静音白卡（两层自适应结构、禁用左右滑手势、
+   * 展开态窄列紧凑编排，See ADR 2026-12-14-project-board-surface-contract）。
+   */
+  variant?: 'list' | 'board';
 }
 
 /**
@@ -84,7 +89,9 @@ export const TaskItem = React.memo(function TaskItem({
   settledDateBadge,
   plainSettledTitle = false,
   newInToday = false,
+  variant = 'list',
 }: Props) {
+  const board = variant === 'board';
   useCalendarDay();
   const { t } = useTranslation();
   const { data: liveTask } = useTaskQuery(task.id);
@@ -145,11 +152,12 @@ export const TaskItem = React.memo(function TaskItem({
       multiSelect.enter(task.id);
     },
     {
-      enabled: multiSelectEnabled && !expanded,
+      // 看板态关闭行级左右滑手势，把水平手势留给横向切列（See ADR 2026-12-14-project-board-view）。
+      enabled: !board && multiSelectEnabled && !expanded,
       // 右滑弹出计划卡片（对齐 Things 3 iPhone 的右滑 When）；多选模式中、
-      // 展开态与 Trash 中的行不响应。
+      // 展开态、看板态与 Trash 中的行不响应。
       onSwipeRight:
-        expanded || selectMode || current.trashedAt != null
+        board || expanded || selectMode || current.trashedAt != null
           ? undefined
           : () => useUiInteractionStore.getState().setSwipeWhenTaskId(task.id),
     },
@@ -239,10 +247,25 @@ export const TaskItem = React.memo(function TaskItem({
   });
 
   const tag = projectTitle ?? areaTitle;
+  const hasFutureScheduledDate = Boolean(current.scheduledDate) && !scheduledOnOrBeforeToday;
+  const hasBoardMeta =
+    board &&
+    !expanded &&
+    ((!settled &&
+      ((showScheduledBadge === true && scheduledOnOrBeforeToday) ||
+        (Boolean(showScheduledBadge) && hasFutureScheduledDate) ||
+        Boolean(current.repeatRule))) ||
+      Boolean(current.dueDate) ||
+      Boolean(current.notes?.trim()) ||
+      (current.subtasks?.length ?? 0) > 0 ||
+      (current.attachments?.length ?? 0) > 0 ||
+      Boolean(current.reminderTime) ||
+      (current.tags?.length ?? 0) > 0);
 
   return (
     <div
       data-task-item
+      data-task-variant={variant}
       aria-selected={
         selectionState === 'selected' || selectionState === 'expanded' ? true : undefined
       }
@@ -253,9 +276,9 @@ export const TaskItem = React.memo(function TaskItem({
         'group grid rounded-md transition-[grid-template-rows,opacity,margin] ease-expand',
         exiting ? 'duration-base' : 'duration-expand',
         exiting ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
-        selectionState === 'selected' && 'bg-selection',
+        !board && selectionState === 'selected' && 'bg-selection',
         // 外层包含卡片与外侧归属入口，一起推开相邻行；背景/阴影只属于内层卡片。
-        expanded && 'my-3',
+        expanded && (board ? 'my-1.5' : 'my-3'),
       )}
       onKeyDown={(e) => {
         if (!expanded || e.key !== 'Escape' || !onRowClick) return;
@@ -280,7 +303,11 @@ export const TaskItem = React.memo(function TaskItem({
             'min-w-0 rounded-md transition-shadow duration-expand ease-expand',
             // 手机端底部悬浮工具栏（bottom 2.75rem + 高 3.5rem）之上再留一点空隙。
             'scroll-mt-3 scroll-mb-3 max-md:scroll-mb-[calc(7rem+var(--safe-area-bottom))]',
-            expanded && 'rounded-[10px] bg-card shadow-row-lift',
+            board &&
+              !expanded &&
+              'border border-border/60 bg-card hover:border-border',
+            board && selectionState === 'selected' && 'border-primary/30 bg-selection',
+            expanded && 'rounded-[10px] border border-transparent bg-card shadow-row-lift',
           )}
         >
           <TaskContextMenu
@@ -331,17 +358,23 @@ export const TaskItem = React.memo(function TaskItem({
                 data-selection-row={task.id}
                 tabIndex={onRowClick ? (selectionState !== 'idle' ? 0 : -1) : undefined}
                 className={cn(
-                  'relative flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1 transition-colors',
+                  board
+                    ? 'relative flex min-w-0 flex-col rounded-md px-2.5 py-2 transition-colors'
+                    : 'relative flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1 transition-colors',
                   // 无归属任务保持单行紧凑高度；有归属时由标题行 + 归属小字行
                   // 自然撑高（参考 Things 3 的两段式任务行）。
-                  (!tag || expanded) && 'h-8 max-md:h-11',
+                  !board && (!tag || expanded) && 'h-8 max-md:h-11',
                   // 选中态已有 bg-accent 指示，抑制原生 outline；
                   // 仅聚焦但未选中（如 Tab 聚焦）时显示细 ring 保持键盘可访问性。
                   'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40',
                   selectionState !== 'idle' && 'focus-visible:ring-0',
-                  !expanded && selectionState === 'idle' && !selectMode && 'hover:bg-accent/60',
-                  // 横向手势交给左滑 / 右滑，纵向仍由浏览器滚动列表。
-                  'touch-pan-y',
+                  !board &&
+                    !expanded &&
+                    selectionState === 'idle' &&
+                    !selectMode &&
+                    'hover:bg-accent/60',
+                  // 横向手势交给左滑 / 右滑，纵向仍由浏览器滚动列表；看板态保留自由横滚。
+                  !board && 'touch-pan-y',
                   multiSelected && 'bg-selection',
                   swipe.offset === 0 && 'transition-[background-color,transform] duration-fast',
                 )}
@@ -367,129 +400,234 @@ export const TaskItem = React.memo(function TaskItem({
                 }}
                 role={onRowClick ? 'button' : undefined}
               >
-                {newInToday && !expanded && !settled && <NewInTodayDot />}
-                {/* 复选框放入 20px 固定槽位，与项目行/组头的进度环（20px）同宽，
-            保证混合列表中任务与项目的标题起始位置对齐。 */}
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                  <TaskCheckbox
-                    checked={completed || pendingComplete}
-                    cancelled={cancelled}
-                    someday={task.start === Start.SOMEDAY}
-                    onToggle={handleToggle}
-                  />
-                </span>
-
-                {/* 行首日期标记 + 重复图标:参考 Things 3 的 [chip][↻] 标题 结构。
-            ≤ 今天 → 黄星；未来日期 → 灰色短日期 chip（两者互斥）。
-            已了结任务（Logbook）不适用：行首改显示了结时间。
-            展开时这些信息改由卡片底栏的字段 chip 呈现，行内不重复。 */}
-                {expanded ? null : settled ? (
-                  settledDateBadge
-                ) : (
+                {board ? (
                   <>
-                    {showScheduledBadge === true && scheduledOnOrBeforeToday && (
-                      <TaskTodayBadge className="shrink-0" />
-                    )}
-                    {showScheduledBadge && (
-                      <TaskDateBadge scheduledDate={current.scheduledDate} className="shrink-0" />
-                    )}
-                    <TaskRepeatBadge repeatRule={current.repeatRule} className="shrink-0" />
-                  </>
-                )}
-
-                {/* 标题区：备注/子任务徽标紧贴标题文本（参考 Things 3），
-            而非被 flex-1 的标题推到行尾。有归属时归属小字在标题下方
-            自成一行（参考 Things 3），行高随之增加。 */}
-                <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    {expanded ? (
-                      <Input
-                        ref={titleInputRef}
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        onBlur={commitTitle}
-                        placeholder={t('task:newTaskPlaceholder')}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            // Enter（含 ⌘Enter/Ctrl+Enter）：先 blur 触发提交，再收起，
-                            // 避免出现「退出编辑」与「收起」拆成两次按键的中间态。
-                            e.currentTarget.blur();
-                            rowRef.current?.focus();
-                            onRowClick?.();
-                          } else if (e.key === ' ') {
-                            e.stopPropagation();
-                          } else if (e.key === 'Escape') {
-                            setTitle(current.title);
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        className={cn(
-                          'min-w-0 flex-1 border-0 bg-transparent px-0 text-body font-normal shadow-none focus-visible:ring-0 focus-visible:ring-offset-0',
-                          settled &&
-                            (plainSettledTitle
-                              ? cancelled
-                                ? 'text-foreground line-through'
-                                : 'text-foreground'
-                              : cancelled
-                                ? 'text-muted-foreground line-through'
-                                : 'text-muted-foreground'),
-                        )}
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          'truncate text-left text-body transition-colors',
-                          settled
-                            ? plainSettledTitle
-                              ? cancelled
-                                ? 'text-foreground line-through'
-                                : 'text-foreground'
-                              : cancelled
-                                ? 'text-muted-foreground line-through'
-                                : 'text-muted-foreground'
-                            : current.title
-                              ? 'text-foreground'
-                              : 'text-muted-foreground',
-                        )}
-                      >
-                        {current.title || t('task:newTaskPlaceholder')}
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
+                        <TaskCheckbox
+                          checked={completed || pendingComplete}
+                          cancelled={cancelled}
+                          someday={task.start === Start.SOMEDAY}
+                          onToggle={handleToggle}
+                        />
                       </span>
-                    )}
-                    {/* 备注/子任务徽标：有备注、有子任务的任务一眼可见。展开时备注编辑器
-                与子任务列表已直接可见，行内不再重复这两个徽标。 */}
-                    {!expanded && (
-                      <>
-                        <TaskNotesBadge notes={current.notes} className="shrink-0" />
+                      {expanded ? (
+                        <Input
+                          ref={titleInputRef}
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          onBlur={commitTitle}
+                          placeholder={t('task:newTaskPlaceholder')}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                              rowRef.current?.focus();
+                              onRowClick?.();
+                            } else if (e.key === ' ') {
+                              e.stopPropagation();
+                            } else if (e.key === 'Escape') {
+                              setTitle(current.title);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className={cn(
+                            'h-auto min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-body font-normal shadow-none focus-visible:ring-0 focus-visible:ring-offset-0',
+                            settled &&
+                              (plainSettledTitle
+                                ? cancelled
+                                  ? 'text-foreground line-through'
+                                  : 'text-foreground'
+                                : cancelled
+                                  ? 'text-muted-foreground line-through'
+                                  : 'text-muted-foreground'),
+                          )}
+                        />
+                      ) : (
+                        <span
+                          className={cn(
+                            'line-clamp-2 min-w-0 flex-1 break-words text-left text-body leading-5 transition-colors',
+                            settled
+                              ? plainSettledTitle
+                                ? cancelled
+                                  ? 'text-foreground line-through'
+                                  : 'text-foreground'
+                                : cancelled
+                                  ? 'text-muted-foreground line-through'
+                                  : 'text-muted-foreground'
+                              : current.title
+                                ? 'text-foreground'
+                                : 'text-muted-foreground',
+                          )}
+                        >
+                          {current.title || t('task:newTaskPlaceholder')}
+                        </span>
+                      )}
+                    </div>
+                    {hasBoardMeta && (
+                      <div
+                        data-board-meta=""
+                        className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-7 text-meta"
+                      >
+                        {!settled && showScheduledBadge === true && scheduledOnOrBeforeToday && (
+                          <TaskTodayBadge className="shrink-0" />
+                        )}
+                        {!settled && showScheduledBadge && (
+                          <TaskDateBadge
+                            scheduledDate={current.scheduledDate}
+                            className="shrink-0"
+                          />
+                        )}
+                        {!settled && (
+                          <TaskRepeatBadge repeatRule={current.repeatRule} className="shrink-0" />
+                        )}
+                        <TaskDueDateBadge dueDate={current.dueDate} className="shrink-0" />
                         <TaskSubtasksBadge subtasks={current.subtasks} className="shrink-0" />
+                        <TaskNotesBadge notes={current.notes} className="shrink-0" />
                         <TaskAttachmentsBadge
                           attachments={current.attachments}
                           className="shrink-0"
                         />
+                        <TaskReminderBadge
+                          reminderTime={current.reminderTime}
+                          className="shrink-0"
+                        />
+                        <TaskTagCapsules tags={current.tags} />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {newInToday && !expanded && !settled && <NewInTodayDot />}
+                    {/* 复选框放入 20px 固定槽位，与项目行/组头的进度环（20px）同宽，
+            保证混合列表中任务与项目的标题起始位置对齐。 */}
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                      <TaskCheckbox
+                        checked={completed || pendingComplete}
+                        cancelled={cancelled}
+                        someday={task.start === Start.SOMEDAY}
+                        onToggle={handleToggle}
+                      />
+                    </span>
+
+                    {/* 行首日期标记 + 重复图标:参考 Things 3 的 [chip][↻] 标题 结构。
+            ≤ 今天 → 黄星；未来日期 → 灰色短日期 chip（两者互斥）。
+            已了结任务（Logbook）不适用：行首改显示了结时间。
+            展开时这些信息改由卡片底栏的字段 chip 呈现，行内不重复。 */}
+                    {expanded ? null : settled ? (
+                      settledDateBadge
+                    ) : (
+                      <>
+                        {showScheduledBadge === true && scheduledOnOrBeforeToday && (
+                          <TaskTodayBadge className="shrink-0" />
+                        )}
+                        {showScheduledBadge && (
+                          <TaskDateBadge
+                            scheduledDate={current.scheduledDate}
+                            className="shrink-0"
+                          />
+                        )}
+                        <TaskRepeatBadge repeatRule={current.repeatRule} className="shrink-0" />
                       </>
                     )}
-                  </div>
-                  {/* 归属上下文：标题下方一行灰色小字，只显示直接父级一层
+
+                    {/* 标题区：备注/子任务徽标紧贴标题文本（参考 Things 3），
+            而非被 flex-1 的标题推到行尾。有归属时归属小字在标题下方
+            自成一行（参考 Things 3），行高随之增加。 */}
+                    <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {expanded ? (
+                          <Input
+                            ref={titleInputRef}
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                            onBlur={commitTitle}
+                            placeholder={t('task:newTaskPlaceholder')}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                // Enter（含 ⌘Enter/Ctrl+Enter）：先 blur 触发提交，再收起，
+                                // 避免出现「退出编辑」与「收起」拆成两次按键的中间态。
+                                e.currentTarget.blur();
+                                rowRef.current?.focus();
+                                onRowClick?.();
+                              } else if (e.key === ' ') {
+                                e.stopPropagation();
+                              } else if (e.key === 'Escape') {
+                                setTitle(current.title);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            className={cn(
+                              'min-w-0 flex-1 border-0 bg-transparent px-0 text-body font-normal shadow-none focus-visible:ring-0 focus-visible:ring-offset-0',
+                              settled &&
+                                (plainSettledTitle
+                                  ? cancelled
+                                    ? 'text-foreground line-through'
+                                    : 'text-foreground'
+                                  : cancelled
+                                    ? 'text-muted-foreground line-through'
+                                    : 'text-muted-foreground'),
+                            )}
+                          />
+                        ) : (
+                          <span
+                            className={cn(
+                              'truncate text-left text-body transition-colors',
+                              settled
+                                ? plainSettledTitle
+                                  ? cancelled
+                                    ? 'text-foreground line-through'
+                                    : 'text-foreground'
+                                  : cancelled
+                                    ? 'text-muted-foreground line-through'
+                                    : 'text-muted-foreground'
+                                : current.title
+                                  ? 'text-foreground'
+                                  : 'text-muted-foreground',
+                            )}
+                          >
+                            {current.title || t('task:newTaskPlaceholder')}
+                          </span>
+                        )}
+                        {/* 备注/子任务徽标：有备注、有子任务的任务一眼可见。展开时备注编辑器
+                与子任务列表已直接可见，行内不再重复这两个徽标。 */}
+                        {!expanded && (
+                          <>
+                            <TaskNotesBadge notes={current.notes} className="shrink-0" />
+                            <TaskSubtasksBadge subtasks={current.subtasks} className="shrink-0" />
+                            <TaskAttachmentsBadge
+                              attachments={current.attachments}
+                              className="shrink-0"
+                            />
+                          </>
+                        )}
+                      </div>
+                      {/* 归属上下文：标题下方一行灰色小字，只显示直接父级一层
               （projectTitle 优先，否则 areaTitle），参考 Things 3。
               移动端同样显示；分组视图内由组头承担归属、不传入。 */}
-                  {!expanded && tag && (
-                    <span className="truncate text-meta text-muted-foreground">{tag}</span>
-                  )}
-                </div>
+                      {!expanded && tag && (
+                        <span className="truncate text-meta text-muted-foreground">{tag}</span>
+                      )}
+                    </div>
 
-                <div
-                  data-row-trailing=""
-                  className={cn('flex min-w-0 shrink items-center gap-2', expanded && 'hidden')}
-                >
-                  <TaskTagCapsules tags={current.tags} />
-                  {/* 提醒徽标不受 showScheduledBadge 限制：Today/Scheduled 等视图
+                    <div
+                      data-row-trailing=""
+                      className={cn('flex min-w-0 shrink items-center gap-2', expanded && 'hidden')}
+                    >
+                      <TaskTagCapsules tags={current.tags} />
+                      {/* 提醒徽标不受 showScheduledBadge 限制：Today/Scheduled 等视图
               不展示日期徽标时仍能看到提醒时刻（reminders spec）。 */}
-                  <TaskReminderBadge reminderTime={current.reminderTime} className="shrink-0" />
-                  {/* 截止徽标在行尾右对齐（参考 Things 3 的旗帜 + 日期）。 */}
-                  <TaskDueDateBadge dueDate={current.dueDate} className="shrink-0" />
-                </div>
+                      <TaskReminderBadge reminderTime={current.reminderTime} className="shrink-0" />
+                      {/* 截止徽标在行尾右对齐（参考 Things 3 的旗帜 + 日期）。 */}
+                      <TaskDueDateBadge dueDate={current.dueDate} className="shrink-0" />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </TaskContextMenu>
@@ -501,7 +639,7 @@ export const TaskItem = React.memo(function TaskItem({
             )}
           >
             <div className="min-h-0 overflow-hidden">
-              {detailsMounted && <TaskRowExpanded task={task} current={current} />}
+              {detailsMounted && <TaskRowExpanded task={task} current={current} compact={board} />}
             </div>
           </div>
         </div>

@@ -9,7 +9,7 @@
  * 设备与 REST 共用。
  */
 
-import { ProjectStatus, Start, TaskStatus, type RepeatRule } from '@taskora/shared';
+import { ProjectStatus, ProjectViewMode, Start, TaskStatus, type RepeatRule } from '@taskora/shared';
 
 import { deriveAttachmentId, deriveSubtaskId } from '../repeat';
 import { resolveProjectStart, resolveTaskStart } from './start';
@@ -115,6 +115,8 @@ export interface DuplicateProjectSource {
   repeatRule: RepeatRule | null;
   /** 来源的回顾间隔（存储原值，空值按账号默认）。 */
   reviewInterval: unknown;
+  /** 视图模式（LIST / BOARD）：复制时沿用。 */
+  viewMode?: unknown;
   areaId: string | null;
   tagIds: readonly string[];
 }
@@ -145,6 +147,7 @@ export function planProjectDuplicate(
       repeatSourceId: null,
       occurrenceDate: scheduledDate != null ? dateKeyOf(source.occurrenceDate, zones) : null,
       ...planReviewSchedule(review, 'project', { reviewInterval: source.reviewInterval }),
+      ...(source.viewMode === ProjectViewMode.BOARD ? { viewMode: ProjectViewMode.BOARD } : {}),
       status: ProjectStatus.ACTIVE,
       completedAt: null,
       trashedAt: null,

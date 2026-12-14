@@ -12,7 +12,6 @@ import {
   type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -20,11 +19,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { HeadingStatus } from '@taskora/shared';
-import type {
-  ProjectHeadingResponseDto,
-  ReorderProjectHeadingLayoutDto,
-  TaskResponseDto,
-} from '@taskora/shared';
+import type { ProjectHeadingResponseDto, TaskResponseDto } from '@taskora/shared';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -58,7 +53,6 @@ import {
   dragGroupOf,
   dragSelectionIds,
   dragOverlayWrapperClass,
-  expandDragGroup,
   flipId,
   noLayoutAnimation,
   noopSortingStrategy,
@@ -68,21 +62,48 @@ import {
 import { useLingeringExpanded } from '../../lib/useLingeringExpanded';
 import { ProjectHeadingRow } from './ProjectHeadingRow';
 import { DragCountBadge } from '@/components/common/DragCountBadge';
+import {
+  UNGROUPED,
+  applyLayoutDrag,
+  cloneLayout,
+  containerId,
+  filterLayout,
+  findTaskContainer,
+  headingId,
+  isLayoutKey,
+  layoutFromRowOrder,
+  layoutWithHeadingFromTasks,
+  layoutsEqual,
+  mergeHiddenTasks,
+  moveTaskToPlacement,
+  normalizeLayout,
+  orderedTaskIds,
+  placeTask,
+  renameHeading,
+  resolveTaskPlacement,
+  serializeLayout,
+  splitAtTask,
+  taskId,
+  withDragGroup,
+  withoutTasks,
+  type ContainerId,
+  type LayoutState,
+  type TaskPlacement,
+  type TaskPlacementEdge,
+} from './projectLayout';
 
-const UNGROUPED = 'ungrouped';
-export type ContainerId = typeof UNGROUPED | string;
-
-export type TaskPlacementEdge = 'before' | 'after';
-
-export interface TaskPlacement {
-  containerId: ContainerId;
-  index: number;
-}
-
-export interface LayoutState {
-  headingIds: string[];
-  containers: Record<ContainerId, string[]>;
-}
+export {
+  layoutFromRowOrder,
+  layoutWithHeadingFromTasks,
+  moveTaskToPlacement,
+  placeTask,
+  resolveTaskPlacement,
+  splitAtTask,
+  type ContainerId,
+  type LayoutState,
+  type TaskPlacement,
+  type TaskPlacementEdge,
+};
 
 interface Props {
   projectId: string;
@@ -103,301 +124,6 @@ interface Props {
   hiddenTaskIds?: ReadonlySet<string> | null;
 }
 
-function normalizeLayout(
-  tasks: TaskResponseDto[],
-  headings: ProjectHeadingResponseDto[],
-): LayoutState {
-  const headingIds = headings.map((heading) => heading.id);
-  const knownHeadings = new Set(headingIds);
-  const containers: Record<string, string[]> = { [UNGROUPED]: [] };
-  headingIds.forEach((id) => {
-    containers[id] = [];
-  });
-  tasks.forEach((task) => {
-    const container =
-      task.headingId && knownHeadings.has(task.headingId) ? task.headingId : UNGROUPED;
-    containers[container].push(task.id);
-  });
-  return { headingIds, containers };
-}
-
-/** 过滤后的显示布局：容器只留可见任务，没有可见任务的 Heading 去掉。 */
-function filterLayout(layout: LayoutState, visible: ReadonlySet<string>): LayoutState {
-  const containers = Object.fromEntries(
-    Object.entries(layout.containers).map(([id, ids]) => [id, ids.filter((t) => visible.has(t))]),
-  );
-  return {
-    headingIds: layout.headingIds.filter((id) => (containers[id] ?? []).length > 0),
-    containers,
-  };
-}
-
-/**
- * 把只含可见任务的布局合并回全量布局（Hide Later Items）：Heading 顺序取
- * `visible`；每个容器里隐藏任务（`full` 有、`visible` 没有的）留在原槽位，
- * 可见任务按新顺序依次填回可见槽位，多出的接在末尾。
- */
-function mergeHiddenTasks(full: LayoutState, visible: LayoutState): LayoutState {
-  const shown = new Set(Object.values(visible.containers).flat());
-  const containers: Record<ContainerId, string[]> = {};
-  for (const id of [UNGROUPED, ...visible.headingIds]) {
-    const queue = [...(visible.containers[id] ?? [])];
-    const merged: string[] = [];
-    for (const taskId of full.containers[id] ?? []) {
-      if (!shown.has(taskId)) merged.push(taskId);
-      else if (queue.length > 0) merged.push(queue.shift()!);
-    }
-    containers[id] = [...merged, ...queue];
-  }
-  return { headingIds: visible.headingIds, containers };
-}
-
-function serializeLayout(projectId: string, layout: LayoutState): ReorderProjectHeadingLayoutDto {
-  return {
-    projectId,
-    ungroupedTaskIds: layout.containers[UNGROUPED] ?? [],
-    groups: layout.headingIds.map((headingId) => ({
-      headingId,
-      taskIds: layout.containers[headingId] ?? [],
-    })),
-  };
-}
-
-function taskId(id: string) {
-  return `task:${id}`;
-}
-
-function headingId(id: string) {
-  return `heading:${id}`;
-}
-
-function containerId(id: ContainerId) {
-  return `container:${id}`;
-}
-
-function findTaskContainer(layout: LayoutState, id: string) {
-  return Object.keys(layout.containers).find((container) =>
-    layout.containers[container].includes(id),
-  );
-}
-
-/** 键盘重排后的布局：按新行序（Heading 行 + 任务行）重新分配各容器。 */
-export function layoutFromRowOrder(layout: LayoutState, rowIds: readonly string[]): LayoutState {
-  const known = new Set(layout.headingIds);
-  const containers: Record<string, string[]> = { [UNGROUPED]: [] };
-  layout.headingIds.forEach((id) => {
-    containers[id] = [];
-  });
-  const headingIds: string[] = [];
-  let current: ContainerId = UNGROUPED;
-  for (const id of rowIds) {
-    if (known.has(id)) {
-      headingIds.push(id);
-      current = id;
-    } else {
-      containers[current].push(id);
-    }
-  }
-  return { headingIds, containers };
-}
-
-/**
- * 用选中任务新建 Heading（⌥⇧⌘N）：新 Heading 插在首个选中任务所在分组之后
- * （选中任务在无 Heading 部分时成为第一个 Heading），选中任务按显示顺序归入。
- */
-export function layoutWithHeadingFromTasks(
-  layout: LayoutState,
-  headingId: string,
-  taskIds: readonly string[],
-): LayoutState {
-  const moved = new Set(taskIds);
-  const origin = findTaskContainer(layout, taskIds[0]) ?? UNGROUPED;
-  const containers = Object.fromEntries(
-    Object.entries(layout.containers).map(([id, ids]) => [id, ids.filter((t) => !moved.has(t))]),
-  );
-  containers[headingId] = [...taskIds];
-  const headingIds = layout.headingIds.filter((id) => id !== headingId);
-  const at = origin === UNGROUPED ? 0 : headingIds.indexOf(origin) + 1;
-  headingIds.splice(at, 0, headingId);
-  return { headingIds, containers };
-}
-
-function cloneLayout(layout: LayoutState): LayoutState {
-  return {
-    headingIds: [...layout.headingIds],
-    containers: Object.fromEntries(
-      Object.entries(layout.containers).map(([id, ids]) => [id, [...ids]]),
-    ),
-  };
-}
-
-/** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 2026-10-07-single-app-level-dnd-context）。 */
-function isLayoutKey(key: string) {
-  return key.startsWith('task:') || key.startsWith('container:') || key.startsWith('heading:');
-}
-
-/** 布局中任务的显示顺序：无 Heading 区，其后各 Heading 下的任务。 */
-function orderedTaskIds(layout: LayoutState): string[] {
-  return [
-    ...(layout.containers[UNGROUPED] ?? []),
-    ...layout.headingIds.flatMap((id) => layout.containers[id] ?? []),
-  ];
-}
-
-/** 从布局中去掉这些任务。 */
-function withoutTasks(layout: LayoutState, ids: ReadonlySet<string>): LayoutState {
-  return {
-    ...layout,
-    containers: Object.fromEntries(
-      Object.entries(layout.containers).map(([id, tasks]) => [
-        id,
-        tasks.filter((task) => !ids.has(task)),
-      ]),
-    ),
-  };
-}
-
-/**
- * 多项拖拽松手：组内其余任务从原 Heading 取走，整组按原显示顺序落在被拖任务的
- * 位置（随它进入目标 Heading）。
- */
-function withDragGroup(layout: LayoutState, activeId: string, group: string[]): LayoutState {
-  const rest = withoutTasks(layout, new Set(group.filter((id) => id !== activeId)));
-  const container = findTaskContainer(rest, activeId);
-  if (!container) return layout;
-  return {
-    ...rest,
-    containers: {
-      ...rest.containers,
-      [container]: expandDragGroup(rest.containers[container], activeId, group, (id) => id),
-    },
-  };
-}
-
-function layoutsEqual(left: LayoutState, right: LayoutState) {
-  if (left.headingIds.length !== right.headingIds.length) return false;
-  if (left.headingIds.some((id, index) => id !== right.headingIds[index])) return false;
-  const containerIds = Object.keys(left.containers);
-  if (containerIds.length !== Object.keys(right.containers).length) return false;
-  return containerIds.every((id) => {
-    const leftIds = left.containers[id];
-    const rightIds = right.containers[id];
-    return (
-      rightIds !== undefined &&
-      leftIds.length === rightIds.length &&
-      leftIds.every((task, index) => task === rightIds[index])
-    );
-  });
-}
-
-export function resolveTaskPlacement(
-  layout: LayoutState,
-  overKey: string,
-  edge: TaskPlacementEdge,
-): TaskPlacement | null {
-  if (overKey.startsWith('task:')) {
-    const overTask = overKey.slice('task:'.length);
-    const target = findTaskContainer(layout, overTask);
-    if (!target) return null;
-    const overIndex = layout.containers[target].indexOf(overTask);
-    if (overIndex < 0) return null;
-    return {
-      containerId: target,
-      index: overIndex + (edge === 'after' ? 1 : 0),
-    };
-  }
-
-  if (overKey.startsWith('heading:')) {
-    const target = overKey.slice('heading:'.length);
-    if (!layout.containers[target]) return null;
-    return { containerId: target, index: 0 };
-  }
-
-  if (overKey.startsWith('container:')) {
-    const target = overKey.slice('container:'.length);
-    const targetIds = layout.containers[target];
-    if (!targetIds) return null;
-    return { containerId: target, index: targetIds.length };
-  }
-
-  return null;
-}
-
-export function moveTaskToPlacement(
-  layout: LayoutState,
-  activeTaskId: string,
-  placement: TaskPlacement,
-): LayoutState | null {
-  const source = findTaskContainer(layout, activeTaskId);
-  const targetIds = layout.containers[placement.containerId];
-  if (!source || !targetIds) return null;
-
-  const sourceIndex = layout.containers[source].indexOf(activeTaskId);
-  let insertionIndex = Math.max(0, Math.min(placement.index, targetIds.length));
-  if (source === placement.containerId && sourceIndex < insertionIndex) {
-    insertionIndex -= 1;
-  }
-  const maxIndexAfterRemoval =
-    source === placement.containerId ? targetIds.length - 1 : targetIds.length;
-  insertionIndex = Math.min(insertionIndex, maxIndexAfterRemoval);
-  if (source === placement.containerId && sourceIndex === insertionIndex) return null;
-
-  const containers = Object.fromEntries(
-    Object.entries(layout.containers).map(([id, ids]) => [id, [...ids]]),
-  );
-  containers[source].splice(sourceIndex, 1);
-  containers[placement.containerId].splice(insertionIndex, 0, activeTaskId);
-  return { ...layout, containers };
-}
-
-/**
- * 拖拽预览 / 松手的落位：任务已在布局里则移动；尚不在（Magic Plus 草稿第一次
- * 进入列表）则插入到 placement。
- */
-export function placeTask(
-  layout: LayoutState,
-  id: string,
-  placement: TaskPlacement,
-): LayoutState | null {
-  if (findTaskContainer(layout, id)) return moveTaskToPlacement(layout, id, placement);
-  const targetIds = layout.containers[placement.containerId];
-  if (!targetIds) return null;
-  const index = Math.max(0, Math.min(placement.index, targetIds.length));
-  return {
-    ...layout,
-    containers: {
-      ...layout.containers,
-      [placement.containerId]: [...targetIds.slice(0, index), id, ...targetIds.slice(index)],
-    },
-  };
-}
-
-/**
- * 在任务 taskId 所在处新建 Heading（Magic Plus 拖到左边缘）：去掉该任务，
- * 所在组从它的位置切开，其后的任务归入紧跟该组之后的新 Heading（在无
- * Heading 部分则成为第一个 Heading）。taskId 不在布局里返回 null。
- */
-export function splitAtTask(
-  layout: LayoutState,
-  newHeadingId: string,
-  taskId: string,
-): LayoutState | null {
-  const container = findTaskContainer(layout, taskId);
-  if (!container) return null;
-  const ids = layout.containers[container];
-  const index = ids.indexOf(taskId);
-  const headingIds = [...layout.headingIds];
-  headingIds.splice(container === UNGROUPED ? 0 : headingIds.indexOf(container) + 1, 0, newHeadingId);
-  return {
-    headingIds,
-    containers: {
-      ...layout.containers,
-      [container]: ids.slice(0, index),
-      [newHeadingId]: ids.slice(index + 1),
-    },
-  };
-}
-
 /** Magic Plus 草稿 Heading（只用于占位渲染）。 */
 function draftHeadingOf(projectId: string): ProjectHeadingResponseDto {
   const now = new Date(0).toISOString();
@@ -410,50 +136,6 @@ function draftHeadingOf(projectId: string): ProjectHeadingResponseDto {
     createdAt: now,
     updatedAt: now,
   };
-}
-
-/** 布局里的 Heading 改 id（草稿 Heading → 新建好的 Heading）。 */
-function renameHeading(layout: LayoutState, from: string, to: string): LayoutState {
-  const { [from]: ids = [], ...containers } = layout.containers;
-  return {
-    headingIds: layout.headingIds.map((id) => (id === from ? to : id)),
-    containers: { ...containers, [to]: ids },
-  };
-}
-
-function applyLayoutDrag(
-  layout: LayoutState,
-  activeKey: string,
-  overKey: string,
-): LayoutState | null {
-  if (activeKey === overKey) return null;
-
-  if (activeKey.startsWith('heading:')) {
-    const activeHeading = activeKey.slice('heading:'.length);
-    let overHeading: string | undefined;
-    if (overKey.startsWith('heading:')) {
-      overHeading = overKey.slice('heading:'.length);
-    } else if (overKey.startsWith('container:')) {
-      const candidate = overKey.slice('container:'.length);
-      if (candidate !== UNGROUPED) overHeading = candidate;
-    } else if (overKey.startsWith('task:')) {
-      const candidate = findTaskContainer(layout, overKey.slice('task:'.length));
-      if (candidate && candidate !== UNGROUPED) overHeading = candidate;
-    }
-    if (!overHeading) return null;
-    const oldIndex = layout.headingIds.indexOf(activeHeading);
-    const newIndex = layout.headingIds.indexOf(overHeading);
-    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return null;
-    return {
-      ...layout,
-      headingIds: arrayMove(layout.headingIds, oldIndex, newIndex),
-    };
-  }
-
-  if (!activeKey.startsWith('task:')) return null;
-  const activeTask = activeKey.slice('task:'.length);
-  const placement = resolveTaskPlacement(layout, overKey, 'before');
-  return placement ? moveTaskToPlacement(layout, activeTask, placement) : null;
 }
 
 interface SortableTaskProps {

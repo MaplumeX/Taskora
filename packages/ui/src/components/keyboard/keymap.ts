@@ -78,6 +78,8 @@ export type KeyAction =
   | { type: 'toggleSidebar' }
   /** ⇧⌘E：当前项目页 / 区域页显示或隐藏稍后项（Hide Later Items）。 */
   | { type: 'toggleLaterItems' }
+  /** ⇧⌘B：当前项目页切换列表 / 看板视图（仅在启用可选功能 projectBoard 时生效）。 */
+  | { type: 'toggleProjectViewMode' }
   /** ⌘Z / Ctrl+Z：撤销最近一步（撤销历史）；输入框里是原生文字撤销。 */
   | { type: 'undo' }
   /** ⌘C：复制选中的任务 / 项目（无条目选中时让给原生复制）。 */
@@ -227,6 +229,7 @@ export type ShortcutId =
   | 'search'
   | 'toggleSidebar'
   | 'toggleLaterItems'
+  | 'toggleProjectViewMode'
   | 'toggleAssistantPanel'
   | 'newWindow'
   | 'reviewMarkNext'
@@ -613,6 +616,12 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   appDef('toggleSidebar', 'global', { type: 'toggleSidebar' }, primaryDefaults('/')),
   appDef('toggleLaterItems', 'global', { type: 'toggleLaterItems' }, shiftAltOnWebDefaults('E')),
+  appDef(
+    'toggleProjectViewMode',
+    'global',
+    { type: 'toggleProjectViewMode' },
+    shiftAltOnWebDefaults('B'),
+  ),
   // Web 的 Ctrl+J 是浏览器下载页。
   {
     id: 'toggleAssistantPanel',

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ProjectStatus } from '@taskora/shared';
+import { Kanban, List } from 'lucide-react';
+import { ProjectStatus, ProjectViewMode } from '@taskora/shared';
 
 import {
   markNewInTodaySeen,
+  useFeatureEnabled,
   useLaterTaskKind,
   useProjectQuery,
   useProjectsQuery,
@@ -14,6 +16,8 @@ import { useUiInteractionStore } from '@taskora/api';
 import { useEffectiveTags, useTasksQuery } from '@taskora/api';
 import { useProjectHeadingsQuery } from '@taskora/api';
 import { ProjectTaskLayout } from '@/components/project/ProjectTaskLayout';
+import { ProjectBoardLayout } from '@/components/project/ProjectBoardLayout';
+import { ProjectSettledDrawer } from '@/components/project/ProjectSettledDrawer';
 import { ProjectMetaRow } from '@/components/project/ProjectMetaRow';
 import { ProjectSettledTasks } from '@/components/project/ProjectSettledTasks';
 import { InlineTitleEdit } from '@/components/common/InlineTitleEdit';
@@ -23,6 +27,8 @@ import { useProjectCompletion } from '@/components/project/useProjectCompletion'
 import { MarkdownNotesEditor } from '@/components/common/MarkdownNotesEditor';
 import { LaterItemsToggle } from '@/components/common/LaterItemsToggle';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
+import { Hint } from '@/components/ui/hint';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export default function ProjectDetail() {
@@ -98,40 +104,101 @@ export default function ProjectDetail() {
   const isCompletedProject = project?.status === ProjectStatus.COMPLETED;
   const hideEmptyHint = isCompletedProject && (project?.taskCompletedCount ?? 0) > 0;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {project ? (
-            <ProjectProgressRing
-              total={project.taskTotalCount}
-              completed={project.taskCompletedCount}
-              projectStatus={project.status}
-              start={project.start}
-              onToggle={() => completion.toggle(project)}
-            />
-          ) : null}
-          {project ? (
-            <InlineTitleEdit
-              value={project.title}
-              placeholder={t('project:newItemPlaceholder')}
-              autoFocusAndSelect={autoEdit}
-              onSubmit={(next) => {
-                if (!project) return;
-                updateProject.mutate(
-                  { id: project.id, data: { title: next } },
-                  {
-                    onError: () => toast.error(t('common:saveFailed')),
-                  },
-                );
-              }}
-            />
-          ) : detailError && !detailLoading ? (
-            <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
-          ) : (
-            <h1 className="text-title-1">{t('project:defaultTitle')}</h1>
-          )}
-        </div>
+  // 可选功能开关：关闭时不改写 Project.viewMode，仅隐藏切换入口并回退列表渲染。
+  // See ADR 2026-12-14-optional-feature-registry & ADR 2026-12-14-project-board-view.
+  const boardFeatureEnabled = useFeatureEnabled('projectBoard');
+  const isBoardView = boardFeatureEnabled && project?.viewMode === ProjectViewMode.BOARD;
+
+  useLayoutEffect(() => {
+    useUiInteractionStore.getState().setBoardCanvasActive(isBoardView);
+    return () => useUiInteractionStore.getState().setBoardCanvasActive(false);
+  }, [isBoardView]);
+
+  const setViewMode = (mode: ProjectViewMode) => {
+    if (!project || project.viewMode === mode) return;
+    updateProject.mutate(
+      { id: project.id, data: { viewMode: mode } },
+      { onError: () => toast.error(t('common:saveFailed')) },
+    );
+  };
+
+  const viewSwitcher =
+    project && boardFeatureEnabled ? (
+      <div
+        role="group"
+        aria-label={t('project:viewModeSwitch')}
+        className="flex items-center rounded-md bg-muted/80 p-0.5"
+      >
+        <Hint label={t('project:viewModeList')}>
+          <button
+            type="button"
+            aria-label={t('project:viewModeList')}
+            aria-pressed={!isBoardView}
+            onClick={() => setViewMode(ProjectViewMode.LIST)}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !isBoardView
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <List className="h-4 w-4" />
+          </button>
+        </Hint>
+        <Hint label={t('project:viewModeBoard')}>
+          <button
+            type="button"
+            aria-label={t('project:viewModeBoard')}
+            aria-pressed={isBoardView}
+            onClick={() => setViewMode(ProjectViewMode.BOARD)}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              isBoardView
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <Kanban className="h-4 w-4" />
+          </button>
+        </Hint>
+      </div>
+    ) : null;
+
+  const headerRow = (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {project ? (
+          <ProjectProgressRing
+            total={project.taskTotalCount}
+            completed={project.taskCompletedCount}
+            projectStatus={project.status}
+            start={project.start}
+            onToggle={() => completion.toggle(project)}
+          />
+        ) : null}
+        {project ? (
+          <InlineTitleEdit
+            value={project.title}
+            placeholder={t('project:newItemPlaceholder')}
+            autoFocusAndSelect={autoEdit}
+            onSubmit={(next) => {
+              if (!project) return;
+              updateProject.mutate(
+                { id: project.id, data: { title: next } },
+                {
+                  onError: () => toast.error(t('common:saveFailed')),
+                },
+              );
+            }}
+          />
+        ) : detailError && !detailLoading ? (
+          <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
+        ) : (
+          <h1 className="text-title-1">{t('project:defaultTitle')}</h1>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        {viewSwitcher}
         {project && (
           <ProjectMoreMenu
             project={project}
@@ -140,6 +207,68 @@ export default function ProjectDetail() {
           />
         )}
       </div>
+    </div>
+  );
+
+  if (isBoardView) {
+    return (
+      <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
+        {/* 页头沿用与列表视图完全一致的居中 max-w-3xl 宽度与间距，切换 List ↔ Board 时标题与切换按钮位置不变，仅下方看板列铺满全宽。See ADR 2026-12-14-project-board-surface-contract. */}
+        <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-4 px-4 md:px-12">
+          {headerRow}
+          {project ? <ProjectMetaRow project={project} /> : null}
+          {project ? (
+            <div className="max-h-28 overflow-y-auto">
+              <MarkdownNotesEditor
+                value={notes}
+                onChange={setNotes}
+                onBlurCommit={commitNotes}
+                placeholder={t('project:notePlaceholder')}
+              />
+            </div>
+          ) : null}
+          {!isLoading && !isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <TagFilterBar {...bar} />
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {project ? (
+                  <LaterItemsToggle
+                    count={laterCount}
+                    hidden={hideLater}
+                    onToggle={toggleLaterItems}
+                    className="h-7 py-0 text-meta"
+                  />
+                ) : null}
+                <ProjectSettledDrawer projectId={id ?? ''} defaultOpen={isCompletedProject} />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {isLoading || headingsLoading ? null : isError || headingsError ? (
+          <p className="mx-auto max-w-3xl py-8 text-center text-sm text-destructive">
+            {t('common:loadFailed')}
+          </p>
+        ) : (
+          <ProjectBoardLayout
+            projectId={id ?? ''}
+            tasks={tasks}
+            headings={headings}
+            visibleTaskIds={visibleTaskIds}
+            filteredEmptyHint={t('tag:filterEmpty')}
+            hiddenTaskIds={hideLater ? laterTaskIds : null}
+          />
+        )}
+        {completion.dialog}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {headerRow}
 
       {project ? <ProjectMetaRow project={project} /> : null}
 

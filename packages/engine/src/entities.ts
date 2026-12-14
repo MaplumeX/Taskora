@@ -105,6 +105,9 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('lastReviewedOn'),
       // Hide Later Items（隐藏稍后项）：项目页的显示状态。
       f('hideLaterItems', { sql: 'INTEGER', bool: true }),
+      // Board View（看板视图）：项目页的视图模式（LIST / BOARD），空值按 LIST 对待。
+      // See ADR 2026-12-14-project-board-view.
+      f('viewMode'),
       f('completedAt'),
       f('trashedAt'),
       f('position'),

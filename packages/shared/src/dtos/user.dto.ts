@@ -1,3 +1,4 @@
+import type { FeatureFlags } from '../features';
 import type { LoggingMode } from '../logging';
 import type { ReviewIntervalDefaults } from '../review';
 
@@ -45,6 +46,8 @@ export interface UserPreferences {
   loggedThrough?: string | null;
   /** Move 选择器是否隐藏稍后项目（Hide Later Items）；缺省显示。LWW。 */
   hideLaterItemsInMovePicker?: boolean;
+  /** 可选功能开关映射（未设置的键按注册表默认值解析）。 */
+  features?: FeatureFlags;
 }
 
 export interface UpdatePreferencesDto {
@@ -59,6 +62,7 @@ export interface UpdatePreferencesDto {
   loggingMode?: LoggingMode;
   loggedThrough?: string | null;
   hideLaterItemsInMovePicker?: boolean;
+  features?: FeatureFlags;
 }
 
 export interface DeleteAccountDto {

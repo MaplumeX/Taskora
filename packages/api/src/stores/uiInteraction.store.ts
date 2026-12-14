@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type SettingsTab =
   | 'general'
+  | 'features'
   | 'appearance'
   | 'shortcuts'
   | 'account'
@@ -39,9 +40,12 @@ interface UiInteractionState {
   searchOpen: boolean;
   /** 打字唤起 Quick Find 时带入输入框的首字符；打开时取用一次。 */
   searchSeed: string | null;
+  /** 当前页面是否处于项目看板全宽工作台模式（由 ProjectDetail 同步，供 MainContent / Review 适配布局）。 */
+  boardCanvasActive: boolean;
   setSearchOpen: (open: boolean) => void;
   openSearch: (seed?: string) => void;
   takeSearchSeed: () => string | null;
+  setBoardCanvasActive: (active: boolean) => void;
   setExpandedId: (id: string | null) => void;
   setRevealId: (id: string | null) => void;
   setPendingAutoEditId: (id: string | null) => void;
@@ -66,6 +70,7 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
   settingsEntryTab: null,
   searchOpen: false,
   searchSeed: null,
+  boardCanvasActive: false,
   setSearchOpen: (open) =>
     set(open ? { searchOpen: true } : { searchOpen: false, searchSeed: null }),
   openSearch: (seed) => set({ searchOpen: true, searchSeed: seed || null }),
@@ -74,6 +79,7 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
     if (seed !== null) set({ searchSeed: null });
     return seed;
   },
+  setBoardCanvasActive: (active) => set({ boardCanvasActive: active }),
   setExpandedId: (id) => set({ expandedId: id }),
   setRevealId: (id) => set({ revealId: id }),
   setPendingAutoEditId: (id) => set({ pendingAutoEditId: id }),

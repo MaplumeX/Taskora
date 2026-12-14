@@ -973,4 +973,14 @@ describe('Logbook 已完成项目折叠与父级联动重开（Things 3 语义�
       }),
     ).toEqual({ project: null, heading: null });
   });
+
+  it('planTaskCreate 携带 projectId 时保留 headingId，无 projectId 时忽略 headingId', () => {
+    expect(
+      planTaskCreate({ title: 'In column', projectId: 'p1', headingId: 'h1' }, UTC),
+    ).toMatchObject({ projectId: 'p1', headingId: 'h1' });
+    expect(planTaskCreate({ title: 'No project', headingId: 'h1' }, UTC)).toMatchObject({
+      projectId: null,
+      headingId: null,
+    });
+  });
 });

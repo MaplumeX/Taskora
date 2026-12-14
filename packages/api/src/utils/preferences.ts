@@ -4,7 +4,9 @@ import {
   isLoggingMode,
   isValidTimeZone,
   mergeTodaySeenKeys,
+  normalizeFeatureFlags,
   normalizeReviewIntervalDefaults,
+  type FeatureFlags,
   type LoggingMode,
   type ReviewIntervalDefaults,
 } from '@taskora/shared';
@@ -25,6 +27,7 @@ export interface ValidPreferences {
   loggingMode: LoggingMode;
   loggedThrough: string | null;
   hideLaterItemsInMovePicker: boolean;
+  features: FeatureFlags;
 }
 
 export interface PreferencesDefaults {
@@ -39,6 +42,7 @@ export interface PreferencesDefaults {
   loggingMode?: LoggingMode;
   loggedThrough?: string | null;
   hideLaterItemsInMovePicker?: boolean;
+  features?: FeatureFlags;
 }
 
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
@@ -114,6 +118,11 @@ export function normalizePreferences(
     typeof obj.hideLaterItemsInMovePicker === 'boolean'
       ? obj.hideLaterItemsInMovePicker
       : (defaults.hideLaterItemsInMovePicker ?? false);
+  // 可选功能开关：未出现在载荷中的键保留本地默认，过滤非法键值。
+  const features: FeatureFlags = {
+    ...normalizeFeatureFlags(defaults.features),
+    ...normalizeFeatureFlags(obj.features),
+  };
   return {
     theme,
     language,
@@ -126,6 +135,7 @@ export function normalizePreferences(
     loggingMode,
     loggedThrough,
     hideLaterItemsInMovePicker,
+    features,
   };
 }
 

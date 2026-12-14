@@ -41,6 +41,7 @@ export const shellLoaders = {
 
 export const settingsLoaders = {
   general: moduleLoader(() => import('../components/settings/SettingsGeneral')),
+  features: moduleLoader(() => import('../components/settings/SettingsFeatures')),
   appearance: moduleLoader(() => import('../components/settings/SettingsAppearance')),
   shortcuts: moduleLoader(() => import('../components/settings/SettingsShortcuts')),
   account: moduleLoader(() => import('../components/settings/SettingsAccount')),

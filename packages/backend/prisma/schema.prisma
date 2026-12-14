@@ -80,6 +80,12 @@ enum ProjectStatus {
   COMPLETED
 }
 
+/// Board View（ADR 2026-12-14-project-board-view）：项目视图模式（列表 / 看板）。
+enum ProjectViewMode {
+  LIST
+  BOARD
+}
+
 model Project {
   id        String           @id @default(uuid())
   title     String
@@ -111,7 +117,9 @@ model Project {
   /// Last Reviewed Date（上次回顾日）：日历日（UTC 零点编码）；为空即从未回顾。
   lastReviewedOn DateTime?
   /// Hide Later Items（隐藏稍后项）：列表页是否隐藏稍后项；默认显示。
-  hideLaterItems Boolean       @default(false)
+  hideLaterItems Boolean         @default(false)
+  /// Board View（ADR 2026-12-14-project-board-view）：项目视图模式；默认 LIST。
+  viewMode       ProjectViewMode @default(LIST)
   completedAt    DateTime?
   trashedAt      DateTime?
 

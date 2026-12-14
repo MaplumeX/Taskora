@@ -7,6 +7,8 @@ import {
   deviceTimeZone,
   isValidTimeZone,
   mergeTodaySeenKeys,
+  type FeatureFlags,
+  type FeatureId,
   type LoggingMode,
   type LoggingPreferences,
   type ReviewIntervalDefaults,
@@ -93,6 +95,8 @@ interface PreferencesState {
   loggedThrough: string | null;
   /** Move 选择器隐藏稍后项目（Hide Later Items），默认显示。 */
   hideLaterItemsInMovePicker: boolean;
+  /** 可选功能开关映射（未设置的键按注册表默认值解析）。 */
+  features: FeatureFlags;
   resolved: 'light' | 'dark';
   setTheme: (m: ThemeMode) => void;
   setLanguage: (l: Language) => void;
@@ -102,6 +106,8 @@ interface PreferencesState {
   /** 原样写入移入时机与水位线（规则在 useLogging，这里不推导）。 */
   setLogging: (v: LoggingPreferences) => void;
   setHideLaterItems: (v: Partial<Pick<UserPreferences, 'hideLaterItemsInMovePicker'>>) => void;
+  setFeature: (id: FeatureId, enabled: boolean) => void;
+  setFeatures: (features: FeatureFlags) => void;
   /** 记下已确认 Today 新到（只进不退，同时剔除被覆盖的单条已读）；返回是否推进了基线。 */
   markTodayReviewed: (dateKey: string) => boolean;
   /** 记下单条已读；返回是否有新增。 */
@@ -174,6 +180,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       loggingMode: DEFAULT_LOGGING_MODE,
       loggedThrough: null,
       hideLaterItemsInMovePicker: false,
+      features: {},
       resolved: resolveTheme('system'),
       setTheme: (m) => {
         applyTheme(m);
@@ -188,6 +195,11 @@ export const usePreferencesStore = create<PreferencesState>()(
       setDefaultReviewIntervals: (v) => set({ defaultReviewIntervals: v }),
       setLogging: (v) => set({ loggingMode: v.mode, loggedThrough: v.loggedThrough }),
       setHideLaterItems: (v) => set(v),
+      setFeature: (id, enabled) =>
+        set((state) => ({
+          features: { ...state.features, [id]: enabled },
+        })),
+      setFeatures: (features) => set({ features }),
       markTodayReviewed: (dateKey) => {
         const current = get().todayReviewedOn;
         if (laterDateKey(current, dateKey) === current) return false;
@@ -228,6 +240,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode,
           loggedThrough,
           hideLaterItemsInMovePicker,
+          features,
         } = normalizePreferences(prefs, {
           timeZone: get().timeZone,
           theme: get().theme,
@@ -240,6 +253,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode: get().loggingMode,
           loggedThrough: get().loggedThrough,
           hideLaterItemsInMovePicker: get().hideLaterItemsInMovePicker,
+          features: get().features,
         });
         applyTheme(theme);
         applyLanguageSideEffect(language);
@@ -259,6 +273,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode,
           loggedThrough,
           hideLaterItemsInMovePicker,
+          features,
           timeZone,
           legacyDateTimeZone: legacyZone,
           resolved: resolveTheme(theme),
@@ -280,6 +295,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         loggingMode: state.loggingMode,
         loggedThrough: state.loggedThrough,
         hideLaterItemsInMovePicker: state.hideLaterItemsInMovePicker,
+        features: state.features,
       }),
       merge: (persisted, current) => {
         // When the unified key is absent (first load after upgrade), fall back
@@ -297,6 +313,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode,
           loggedThrough,
           hideLaterItemsInMovePicker,
+          features,
         } = normalizePreferences(raw, {
           timeZone: current.timeZone,
           theme: current.theme,
@@ -309,6 +326,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode: current.loggingMode,
           loggedThrough: current.loggedThrough,
           hideLaterItemsInMovePicker: current.hideLaterItemsInMovePicker,
+          features: current.features,
         });
         return {
           ...current,
@@ -326,6 +344,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           loggingMode,
           loggedThrough,
           hideLaterItemsInMovePicker,
+          features,
           resolved: resolveTheme(theme),
         };
       },

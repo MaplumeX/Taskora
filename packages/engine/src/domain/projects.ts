@@ -4,6 +4,7 @@
 
 import {
   ProjectStatus,
+  ProjectViewMode,
   Start,
   TaskStatus,
   type CreateProjectDto,
@@ -45,6 +46,8 @@ export interface ProjectFields {
   lastReviewedOn: string | null;
   /** Hide Later Items：项目页是否隐藏稍后项；新建不写（空即显示）。 */
   hideLaterItems?: boolean;
+  /** Board View：项目视图模式（LIST / BOARD）；新建不写或为 LIST（空即 LIST）。 */
+  viewMode?: ProjectViewMode;
   status: ProjectStatus;
   completedAt: string | null;
   trashedAt: string | null;
@@ -53,6 +56,11 @@ export interface ProjectFields {
 }
 
 export type ProjectPatch = Partial<ProjectFields>;
+
+/** 将任意读取值规范化为 ProjectViewMode；空或非法值回退 LIST。 */
+export function resolveProjectViewMode(value: unknown): ProjectViewMode {
+  return value === ProjectViewMode.BOARD ? ProjectViewMode.BOARD : ProjectViewMode.LIST;
+}
 
 export function planProjectCreate(
   input: CreateProjectDto,
@@ -70,6 +78,7 @@ export function planProjectCreate(
     repeatSourceId: null,
     occurrenceDate: null,
     ...planReviewSchedule(review, 'project', input, zones),
+    ...(input.viewMode !== undefined ? { viewMode: resolveProjectViewMode(input.viewMode) } : {}),
     status: ProjectStatus.ACTIVE,
     completedAt: null,
     trashedAt: null,
@@ -129,6 +138,7 @@ export function planProjectUpdate(
   if (input.areaId !== undefined) patch.areaId = input.areaId;
   if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
   if (input.hideLaterItems !== undefined) patch.hideLaterItems = input.hideLaterItems;
+  if (input.viewMode !== undefined) patch.viewMode = resolveProjectViewMode(input.viewMode);
   Object.assign(patch, planReviewUpdate(existing, input, 'project', review, zones));
   return patch;
 }

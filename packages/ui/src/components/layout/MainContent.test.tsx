@@ -67,6 +67,13 @@ describe('MainContent — 下拉打开 Quick Find', () => {
     pullDown(renderAt('/today'));
     expect(useUiInteractionStore.getState().searchOpen).toBe(false);
   });
+
+  it('看板画布激活时突破 max-w-3xl 限宽，退出后恢复', () => {
+    useUiInteractionStore.setState({ boardCanvasActive: true });
+    const main = renderAt('/projects/p1');
+    expect(main.firstElementChild?.className).not.toContain('max-w-3xl');
+    act(() => useUiInteractionStore.setState({ boardCanvasActive: false }));
+  });
 });
 
 describe('isPullToFindRoute', () => {

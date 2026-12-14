@@ -5,7 +5,14 @@
  * 确定性 id 与字段，两端并发派生经 LWW 收敛（ADR 2026-09-23-deterministic-repeat-instance-ids）。
  */
 
-import { HeadingStatus, ProjectStatus, Start, TaskStatus, type RepeatRule } from '@taskora/shared';
+import {
+  HeadingStatus,
+  ProjectStatus,
+  ProjectViewMode,
+  Start,
+  TaskStatus,
+  type RepeatRule,
+} from '@taskora/shared';
 
 import { deriveRepeatCopyId, deriveRepeatProjectId, nextOccurrenceDate } from '../repeat';
 import { resolveTaskStart } from './start';
@@ -37,6 +44,8 @@ export interface RepeatProjectParent {
   repeatRule: RepeatRule | null;
   /** 来源的回顾间隔（存储原值，空值按账号默认）。 */
   reviewInterval: unknown;
+  /** 视图模式（LIST / BOARD）：派生下一轮时沿用。 */
+  viewMode?: unknown;
   areaId: string | null;
   tagIds: readonly string[];
 }
@@ -167,6 +176,7 @@ export function planRepeatProjectInstance(
       occurrenceDate: null,
       // 沿用来源的回顾间隔，排期从派生日（今天）重新计，从未回顾
       ...planReviewSchedule(review, 'project', { reviewInterval: parent.reviewInterval }),
+      ...(parent.viewMode === ProjectViewMode.BOARD ? { viewMode: ProjectViewMode.BOARD } : {}),
       status: ProjectStatus.ACTIVE,
       completedAt: null,
       trashedAt: null,

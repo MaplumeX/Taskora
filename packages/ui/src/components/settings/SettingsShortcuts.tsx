@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getClientKind, useKeybindingsStore } from '@taskora/api';
+import { getClientKind, useFeatureEnabled, useKeybindingsStore } from '@taskora/api';
 
 import { cn } from '@/lib/utils';
 import {
@@ -241,10 +241,14 @@ export default function SettingsShortcuts({ platform: platformProp, desktopShell
 
   const hasOverrides = Object.keys(overrides).length > 0 || globalCustomized;
   const mac = platform === 'mac' || (platform === 'web' && isAppleOS());
+  const projectBoardEnabled = useFeatureEnabled('projectBoard');
 
   const shortcutRows = (group: ShortcutGroup) =>
     SHORTCUTS.filter(
-      (def) => def.group === group && (desktop || !DESKTOP_ONLY_SHORTCUTS.has(def.id)),
+      (def) =>
+        def.group === group &&
+        (desktop || !DESKTOP_ONLY_SHORTCUTS.has(def.id)) &&
+        (projectBoardEnabled || def.id !== 'toggleProjectViewMode'),
     ).map((def) => (
       <ShortcutRow
         key={def.id}

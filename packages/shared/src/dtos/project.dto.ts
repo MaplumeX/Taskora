@@ -2,7 +2,7 @@ import type { RepeatRule } from './repeat-rule.dto';
 import type { ReviewInterval } from '../review';
 import type { TagResponseDto } from './tag.dto';
 import { Start } from '../enums/task.enum';
-import { ProjectStatus } from '../enums/project.enum';
+import { ProjectStatus, ProjectViewMode } from '../enums/project.enum';
 
 export interface CreateProjectDto {
   title: string;
@@ -17,6 +17,8 @@ export interface CreateProjectDto {
   reviewInterval?: ReviewInterval;
   /** 下次回顾日（YYYY-MM-DD）；缺省为今天加生效回顾间隔。 */
   nextReviewDate?: string;
+  /** 视图模式（LIST / BOARD）；缺省 LIST。 */
+  viewMode?: ProjectViewMode;
 }
 
 export interface UpdateProjectDto {
@@ -35,6 +37,8 @@ export interface UpdateProjectDto {
   nextReviewDate?: string;
   /** Hide Later Items：是否隐藏稍后项（列表页的显示状态）。 */
   hideLaterItems?: boolean;
+  /** 视图模式（LIST / BOARD）。 */
+  viewMode?: ProjectViewMode;
 }
 
 /** 完成项目时一并了结剩余（未了结、未进 Trash）任务的方式；缺省不动任务。 */
@@ -69,6 +73,8 @@ export interface ProjectResponseDto {
   lastReviewedOn?: string | null;
   /** Hide Later Items：是否隐藏稍后项；缺省为显示。 */
   hideLaterItems?: boolean;
+  /** 视图模式（LIST / BOARD）；缺省 LIST。 */
+  viewMode?: ProjectViewMode;
   completedAt: string | null;
   trashedAt: string | null;
   tags?: TagResponseDto[];

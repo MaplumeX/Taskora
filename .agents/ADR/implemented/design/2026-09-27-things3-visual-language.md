@@ -50,4 +50,4 @@ Taskora 定位为 Things 风格任务管理器，但早期视觉语言存在以�
 
 - `packages/frontend`、`packages/desktop`、`packages/mobile` 的 `tailwind.config.js` 均继承 `@taskora/ui/tailwind.preset`，壳层 `index.css` 只 `@import` 共享样式并追加壳专属变量（如移动端的 `--kb-inset`、`.ptr-indicator`）。
 - 桌面端与移动端离线启动时不再受 Google Fonts 加载失败导致的排版跳动影响。
-- 后续涉及 UI 视觉与组件契约的新增/调整均以此 ADR（及桌面窗口外壳决策 [desktop unified window chrome](2026-10-09-desktop-unified-window-chrome.md)）作为基准约束。
+- 后续涉及 UI 视觉与组件契约的新增/调整均以此 ADR（及桌面窗口外壳决策 [desktop unified window chrome](2026-10-09-desktop-unified-window-chrome.md)）作为基准约束；项目看板画布的表面与对比度延伸见 [project board surface contract](2026-12-14-project-board-surface-contract.md)。
