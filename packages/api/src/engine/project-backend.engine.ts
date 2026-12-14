@@ -30,6 +30,7 @@ import {
   repeatDerivationTarget,
   RepeatSkipBlockedError,
   repositionMinimal,
+  topologicalTaskOrder,
   type ProjectContentsSource,
   type RepeatProjectCopy,
 } from '@taskora/engine';
@@ -43,7 +44,13 @@ import type {
 } from '@taskora/shared';
 
 import type { ProjectBackend } from '../api/project-backend';
-import { attachmentSources, positionedRows, projectRowToDto, tagIndexFor } from './mappers';
+import {
+  attachmentSources,
+  blockedByIdsOf,
+  positionedRows,
+  projectRowToDto,
+  tagIndexFor,
+} from './mappers';
 
 function zones(): CalendarZones {
   return { timeZone: currentTimeZone(), legacyDateTimeZone: currentLegacyDateTimeZone() };
@@ -183,6 +190,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
           headingId: (t.headingId as string | null) ?? null,
           areaId: (t.areaId as string | null) ?? null,
           tagIds: tagIdsOf(tasks[index]),
+          blockedByIds: blockedByIdsOf(tasks[index]),
         };
       }),
       subtasks: positionedRows(subtasks).map((subtask, index) => ({
@@ -196,7 +204,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
 
   async function writeProjectCopy(copy: RepeatProjectCopy): Promise<void> {
     for (const heading of copy.headings) await engine.create('project-heading', { ...heading });
-    for (const task of copy.tasks) await engine.create('task', { ...task });
+    for (const task of topologicalTaskOrder(copy.tasks)) await engine.create('task', { ...task });
     for (const subtask of copy.subtasks) await engine.create('subtask', { ...subtask });
     for (const attachment of copy.attachments) {
       await engine.create('attachment', { ...attachment });

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Kanban, List } from 'lucide-react';
-import { ProjectStatus, ProjectViewMode } from '@taskora/shared';
+import { isTaskBlocked, ProjectStatus, ProjectViewMode } from '@taskora/shared';
 
 import {
   markNewInTodaySeen,
@@ -25,6 +25,7 @@ import { ProjectProgressRing } from '@/components/project/ProjectProgressRing';
 import { ProjectMoreMenu } from '@/components/project/ProjectContextMenu';
 import { useProjectCompletion } from '@/components/project/useProjectCompletion';
 import { MarkdownNotesEditor } from '@/components/common/MarkdownNotesEditor';
+import { BlockedItemsToggle } from '@/components/common/BlockedItemsToggle';
 import { LaterItemsToggle } from '@/components/common/LaterItemsToggle';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
 import { Hint } from '@/components/ui/hint';
@@ -87,6 +88,39 @@ export default function ProjectDetail() {
       { onError: () => toast.error(t('common:saveFailed')) },
     );
   };
+
+  // Hide Blocked Items（可选功能 taskDependencies）：同步字段 project.hideBlockedItems。
+  // See ADR 2026-12-14-task-dependencies.
+  const depsEnabled = useFeatureEnabled('taskDependencies');
+  const blockedTaskIds = useMemo(
+    () =>
+      depsEnabled
+        ? new Set(tasks.filter((task) => isTaskBlocked(task)).map((task) => task.id))
+        : new Set<string>(),
+    [depsEnabled, tasks],
+  );
+  const blockedCount = useMemo(
+    () =>
+      depsEnabled
+        ? (filtering ? visible : tasks).filter((task) => blockedTaskIds.has(task.id)).length
+        : 0,
+    [depsEnabled, filtering, visible, tasks, blockedTaskIds],
+  );
+  const hideBlocked = depsEnabled && project?.hideBlockedItems === true;
+  const toggleBlockedItems = () => {
+    if (!project) return;
+    updateProject.mutate(
+      { id: project.id, data: { hideBlockedItems: !hideBlocked } },
+      { onError: () => toast.error(t('common:saveFailed')) },
+    );
+  };
+  const hiddenTaskIds = useMemo(() => {
+    if (!hideLater && !hideBlocked) return null;
+    const merged = new Set<string>();
+    if (hideLater) for (const taskId of laterTaskIds) merged.add(taskId);
+    if (hideBlocked) for (const taskId of blockedTaskIds) merged.add(taskId);
+    return merged;
+  }, [hideLater, hideBlocked, laterTaskIds, blockedTaskIds]);
 
   const [notes, setNotes] = useState(project?.notes ?? '');
   useEffect(() => setNotes(project?.notes ?? ''), [project?.notes]);
@@ -241,6 +275,14 @@ export default function ProjectDetail() {
                     className="h-7 py-0 text-meta"
                   />
                 ) : null}
+                {project && depsEnabled ? (
+                  <BlockedItemsToggle
+                    count={blockedCount}
+                    hidden={hideBlocked}
+                    onToggle={toggleBlockedItems}
+                    className="h-7 py-0 text-meta"
+                  />
+                ) : null}
                 <ProjectSettledDrawer projectId={id ?? ''} defaultOpen={isCompletedProject} />
               </div>
             </div>
@@ -258,7 +300,7 @@ export default function ProjectDetail() {
             headings={headings}
             visibleTaskIds={visibleTaskIds}
             filteredEmptyHint={t('tag:filterEmpty')}
-            hiddenTaskIds={hideLater ? laterTaskIds : null}
+            hiddenTaskIds={hiddenTaskIds}
           />
         )}
         {completion.dialog}
@@ -293,12 +335,21 @@ export default function ProjectDetail() {
           emptyHint={hideEmptyHint ? null : t('project:noTasks')}
           visibleTaskIds={visibleTaskIds}
           filteredEmptyHint={t('tag:filterEmpty')}
-          hiddenTaskIds={hideLater ? laterTaskIds : null}
+          hiddenTaskIds={hiddenTaskIds}
         />
       )}
 
       {project && !isLoading && !isError ? (
-        <LaterItemsToggle count={laterCount} hidden={hideLater} onToggle={toggleLaterItems} />
+        <div className="flex flex-wrap items-center gap-2">
+          <LaterItemsToggle count={laterCount} hidden={hideLater} onToggle={toggleLaterItems} />
+          {depsEnabled && (
+            <BlockedItemsToggle
+              count={blockedCount}
+              hidden={hideBlocked}
+              onToggle={toggleBlockedItems}
+            />
+          )}
+        </div>
       ) : null}
 
       <ProjectSettledTasks projectId={id ?? ''} defaultExpanded={isCompletedProject} />

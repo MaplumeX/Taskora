@@ -83,5 +83,8 @@
   "openInNewWindow": "Open in New Window",
   "hideLaterItems": "Hide Later Items",
   "showLaterItems_one": "Show {{count}} Later Item",
-  "showLaterItems_other": "Show {{count}} Later Items"
+  "showLaterItems_other": "Show {{count}} Later Items",
+  "hideBlockedItems": "Hide Blocked Tasks",
+  "showBlockedItems_one": "Show {{count}} Blocked Task",
+  "showBlockedItems_other": "Show {{count}} Blocked Tasks"
 }

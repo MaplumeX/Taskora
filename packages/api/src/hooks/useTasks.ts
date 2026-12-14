@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QueryCacheFacade } from '../engine/live-queries';
 import {
   hidesTasksInLoggedProjects,
+  planSequentialChain,
   resolveTaskStart,
   taskUpdatePutsBack,
 } from '@taskora/engine';
@@ -58,6 +59,7 @@ import {
 } from './cache-patches';
 import { useDebouncedValue } from './useDebouncedValue';
 import { useLiveQueryMode, useReplicaQuery } from './useEngineQuery';
+import { useFeatureEnabled } from './useFeatureEnabled';
 import { markNewInTodaySeen } from './useNewInToday';
 
 export const taskKeys = {
@@ -122,10 +124,16 @@ export function useTaskSearchQuery(
 }
 
 export function useTaskQuery(id: string) {
+  const depsEnabled = useFeatureEnabled('taskDependencies');
   return useReplicaQuery({
     queryKey: taskKeys.detail(id),
     queryFn: () => getTask(id),
-    dependsOn: [{ entity: 'task', ids: [id] }, 'subtask', 'attachment', 'tag'],
+    // When taskDependencies is enabled, another task's status or blockedByIds can change this
+    // task's blockedBy/blocks list; keep row-scoped precision when the optional feature is off.
+    // See ADR 2026-12-14-task-dependencies.
+    dependsOn: depsEnabled
+      ? ['task', 'subtask', 'attachment', 'tag']
+      : [{ entity: 'task', ids: [id] }, 'subtask', 'attachment', 'tag'],
     enabled: !!id,
   });
 }
@@ -1172,5 +1180,66 @@ export function useReorderSubtasks() {
       }
     },
     onSettled: () => refreshSubtaskWrites(),
+  });
+}
+
+/**
+ * 按当前给定顺序将多条任务串联为依赖链（[0] → [1] → ... → [n-1]）。
+ * 所有写操作发生在同一次用户动作内，天然归入单步 Undo。
+ * See ADR 2026-12-14-task-dependencies.
+ */
+export function useChainTasks() {
+  const queryClient = useQueryCache();
+  return useMutation({
+    mutationFn: async (
+      orderedTasks: ReadonlyArray<{ id: string; blockedByIds?: readonly string[] }>,
+    ) => {
+      if (orderedTasks.length < 2) return 0;
+      const allKnown = await getTasks({ completed: true });
+      const byId = new Map<string, string[]>(
+        allKnown.map((task) => [task.id, task.blockedByIds ?? []]),
+      );
+      const patches = planSequentialChain(orderedTasks, (id) => byId.get(id));
+      for (const patch of patches) {
+        await updateTask(patch.id, { blockedByIds: patch.blockedByIds });
+      }
+      return patches.length;
+    },
+    onSettled: () => {
+      for (const root of [...TASK_LIST_ROOTS, 'task']) {
+        refreshAfterWrite(queryClient, { queryKey: [root] });
+      }
+    },
+  });
+}
+
+/**
+ * 新建一条以来源任务为前置的后续任务，继承来源任务的项目 / 分组 / 区域归属。
+ * See ADR 2026-12-14-task-dependencies.
+ */
+export function useCreateSuccessorTask() {
+  const queryClient = useQueryCache();
+  return useMutation({
+    mutationFn: async ({
+      source,
+      title,
+    }: {
+      source: Pick<TaskResponseDto, 'id' | 'projectId' | 'headingId' | 'areaId'>;
+      title: string;
+    }) => {
+      return createTask({
+        title,
+        projectId: source.projectId ?? undefined,
+        headingId: source.projectId ? (source.headingId ?? undefined) : undefined,
+        areaId: source.projectId ? undefined : (source.areaId ?? undefined),
+        start: Start.ANYTIME,
+        blockedByIds: [source.id],
+      });
+    },
+    onSettled: () => {
+      for (const root of [...TASK_LIST_ROOTS, 'task', 'projects', 'project']) {
+        refreshAfterWrite(queryClient, { queryKey: [root] });
+      }
+    },
   });
 }

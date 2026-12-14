@@ -82,5 +82,7 @@
   "newWindowHint": "新窗口（按住 ⌥ / Alt 点击：在新窗口打开当前列表）",
   "openInNewWindow": "在新窗口中打开",
   "hideLaterItems": "隐藏稍后项",
-  "showLaterItems": "显示 {{count}} 个稍后项"
+  "showLaterItems": "显示 {{count}} 个稍后项",
+  "hideBlockedItems": "隐藏被阻塞任务",
+  "showBlockedItems": "显示 {{count}} 个被阻塞任务"
 }

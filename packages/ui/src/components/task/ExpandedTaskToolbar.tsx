@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
+  ArrowRight,
   Copy,
   FolderInput,
   FolderTree,
@@ -19,7 +20,9 @@ import type { UpdateTaskDto } from '@taskora/shared';
 import { TaskStatus } from '@taskora/shared';
 import {
   useConvertTaskToProject,
+  useCreateSuccessorTask,
   useDeleteTask,
+  useFeatureEnabled,
   useRestoreTask,
   useSelectionStore,
   useTaskQuery,
@@ -80,6 +83,8 @@ export function ExpandedTaskToolbar({ variant }: Props) {
   const deleteTask = useDeleteTask();
   const restoreTask = useRestoreTask();
   const convertToProject = useConvertTaskToProject();
+  const createSuccessor = useCreateSuccessorTask();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
   const convertGuard = useConvertGuard();
   const duplicate = useDuplicate();
 
@@ -120,6 +125,21 @@ export function ExpandedTaskToolbar({ variant }: Props) {
   // 已了结的副本是未完成的，会落回原列表：不改选中（同右键菜单）。
   const handleDuplicate = () => {
     void duplicate([{ id: task.id, kind: 'task' }], { selectCopies: !settled });
+  };
+
+  const handleCreateSuccessor = () => {
+    createSuccessor.mutate(
+      { source: task, title: '' },
+      {
+        onSuccess: (created) => {
+          const ui = useUiInteractionStore.getState();
+          ui.setExpandedId(created.id);
+          ui.setPendingAutoEditId(created.id);
+          useSelectionStore.getState().setSelection([created.id]);
+        },
+        onError: () => toast.error(t('common:saveFailed')),
+      },
+    );
   };
 
   const handleConvertToProject = () => {
@@ -173,6 +193,9 @@ export function ExpandedTaskToolbar({ variant }: Props) {
 
   const moreItems: MoreItem[] = [
     ...(!trashed ? [{ icon: Copy, label: t('task:duplicate'), onSelect: handleDuplicate }] : []),
+    ...(!trashed && depsEnabled
+      ? [{ icon: ArrowRight, label: t('task:createSuccessor'), onSelect: handleCreateSuccessor }]
+      : []),
     ...repeatItems.map((item, index) =>
       index === 0 && !trashed ? { ...item, separated: true } : item,
     ),

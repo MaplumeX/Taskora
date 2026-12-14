@@ -12,6 +12,7 @@ import {
   CalendarClock,
   CalendarDays,
   FolderTree,
+  Link2,
   Repeat,
   Tag,
   FolderInput,
@@ -21,7 +22,7 @@ import {
   CalendarPlus,
 } from 'lucide-react';
 
-import type { TaskResponseDto, UpdateTaskDto } from '@taskora/shared';
+import { isTaskBlocked, type TaskResponseDto, type UpdateTaskDto } from '@taskora/shared';
 
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { MenuRow } from '@/components/common/MenuRow';
@@ -32,11 +33,15 @@ import {
   flattenSelectionRows,
   getClientKind,
   useCancelTask,
+  useChainTasks,
   useCompleteTask,
   useConvertTaskToProject,
+  useCreateSuccessorTask,
   useDeleteTask,
+  useFeatureEnabled,
   useRestoreTask,
   useSelectionStore,
+  useUiInteractionStore,
   useUncancelTask,
   useUncompleteTask,
   useUpdateTask,
@@ -117,6 +122,9 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
   const deleteTask = useDeleteTask();
   const restoreTask = useRestoreTask();
   const convertToProjectTask = useConvertTaskToProject();
+  const chainTasks = useChainTasks();
+  const createSuccessor = useCreateSuccessorTask();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
   const convertGuard = useConvertGuard();
   const duplicate = useDuplicate();
   const logCompleted = useLogCompleted();
@@ -153,12 +161,32 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
 
   const closeMenu = () => setMenuOpen(false);
 
+  const isTargetBlocked = (id: string, rows: ReturnType<typeof selectionRowsById>) => {
+    if (!depsEnabled) return false;
+    if (!group) return isTaskBlocked(current);
+    const row = rows.get(id);
+    if (row?.item) return isTaskBlocked(row.item);
+    return id === task.id ? isTaskBlocked(current) : false;
+  };
+
+  const rowsSnapshot = menuOpen ? selectionRowsById() : null;
+  const completeDisabled =
+    !completed &&
+    depsEnabled &&
+    (group
+      ? targets.every(
+          (id) => rowsSnapshot?.get(id)?.completed || isTargetBlocked(id, rowsSnapshot ?? new Map()),
+        )
+      : isTaskBlocked(current));
+
   const handleToggleComplete = () => {
     closeMenu();
     const rows = selectionRowsById();
     for (const id of targets) {
       if (completed) uncompleteTask.mutate(id, { onError });
-      else if (!group || !rows.get(id)?.completed) completeTask.mutate(id, { onError });
+      else if ((!group || !rows.get(id)?.completed) && !isTargetBlocked(id, rows)) {
+        completeTask.mutate(id, { onError });
+      }
     }
   };
 
@@ -213,6 +241,46 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
       convertToProjectTask.mutate(task.id, {
         onError: () => toast.error(t('convertFailed')),
       }),
+    );
+  };
+
+  const handleCreateSuccessor = () => {
+    closeMenu();
+    createSuccessor.mutate(
+      { source: current, title: '' },
+      {
+        onSuccess: (created) => {
+          const ui = useUiInteractionStore.getState();
+          ui.setExpandedId(created.id);
+          ui.setPendingAutoEditId(created.id);
+          useSelectionStore.getState().setSelection([created.id]);
+        },
+        onError,
+      },
+    );
+  };
+
+  const handleChainTasks = () => {
+    closeMenu();
+    if (!group || group.length < 2) return;
+    // 按当前列表视觉顺序串联，而非点击先后。
+    const orderedIds = flattenSelectionRows(useSelectionStore.getState())
+      .map((row) => row.id)
+      .filter((id) => group.includes(id));
+    const sequence = orderedIds.length >= 2 ? orderedIds : group;
+    chainTasks.mutate(
+      sequence.map((id) => ({ id })),
+      {
+        onSuccess: (count) => {
+          toast.success(
+            count > 0 ? t('chainTasksDone', { count }) : t('chainTasksAlreadyLinked'),
+          );
+        },
+        onError: (err) => {
+          const msg = err instanceof Error ? err.message : '';
+          toast.error(/cycle/i.test(msg) ? t('dependencyCycleError') : tc('saveFailed'));
+        },
+      },
     );
   };
 
@@ -275,6 +343,8 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
           <MenuRow
             ref={firstItemRef}
             icon={completed ? Circle : Check}
+            disabled={completeDisabled}
+            title={completeDisabled ? t('blockedCannotComplete') : undefined}
             onClick={handleToggleComplete}
           >
             {completed ? t('markIncomplete') : t('markComplete')}
@@ -310,6 +380,16 @@ export function TaskContextMenu({ task, current, children, variant = 'default' }
           {variant === 'default' && (
             <MenuRow icon={Copy} onClick={handleDuplicate}>
               {t('duplicate')}
+            </MenuRow>
+          )}
+          {depsEnabled && variant === 'default' && !group && (
+            <MenuRow icon={ArrowRight} onClick={handleCreateSuccessor}>
+              {t('createSuccessor')}
+            </MenuRow>
+          )}
+          {depsEnabled && variant === 'default' && group && group.length >= 2 && (
+            <MenuRow icon={Link2} onClick={handleChainTasks}>
+              {t('chainTasks')}
             </MenuRow>
           )}
           {/* 重复相关单独成组：规则入口仅 DATE 型任务（规则需要计划日期作锚点），

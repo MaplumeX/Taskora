@@ -19,6 +19,7 @@ import {
   projectReopenPatch,
   projectUpdatePutsBack,
   repeatDerivationTarget,
+  topologicalTaskOrder,
   type ProjectContentsSource,
   type RepeatProjectCopy,
 } from '@taskora/engine';
@@ -218,7 +219,7 @@ export class ProjectsService {
     }
     const tasks = await this.prisma.task.findMany({
       where: { projectId: id, userId },
-      include: { tags: true },
+      include: { tags: true, blockedBy: { select: { dependsOnTaskId: true } } },
     });
     const completedAt = new Date().toISOString();
     const plan = planProjectComplete(existing.status, completedAt, tasks, dto.settleRemaining);
@@ -242,7 +243,11 @@ export class ProjectsService {
     batch: HubWriteBatch,
     userId: string,
     parent: ProjectRowWithTags,
-    tasks: ReadonlyArray<Prisma.TaskGetPayload<{ include: { tags: true } }>>,
+    tasks: ReadonlyArray<
+      Prisma.TaskGetPayload<{
+        include: { tags: true; blockedBy: { select: { dependsOnTaskId: true } } };
+      }>
+    >,
     completedAt: string | null,
   ): Promise<string | null> {
     const repeatRule = parseRepeatRule(parent.repeatRule);
@@ -319,7 +324,11 @@ export class ProjectsService {
   private async writeProjectCopy(
     batch: HubWriteBatch,
     sourceId: string,
-    tasks: ReadonlyArray<Prisma.TaskGetPayload<{ include: { tags: true } }>>,
+    tasks: ReadonlyArray<
+      Prisma.TaskGetPayload<{
+        include: { tags: true; blockedBy: { select: { dependsOnTaskId: true } } };
+      }>
+    >,
     copy: (children: ProjectContentsSource) => RepeatProjectCopy,
   ): Promise<void> {
     const taskIds = { in: tasks.map((task) => task.id) };
@@ -334,6 +343,7 @@ export class ProjectsService {
         ...task,
         repeatRule: parseRepeatRule(task.repeatRule),
         tagIds: task.tags.map((tt) => tt.tagId),
+        blockedByIds: task.blockedBy.map((edge) => edge.dependsOnTaskId),
       })),
       subtasks,
       attachments,
@@ -341,7 +351,11 @@ export class ProjectsService {
     for (const { id, ...heading } of result.headings) {
       await batch.write('project-heading', id, heading);
     }
-    for (const { id, ...task } of result.tasks) await batch.write('task', id, toWireFields(task));
+    // 前置任务先于后续任务写入，确保同事务内 TaskDependency 外键约束满足。
+    // See ADR 2026-12-14-task-dependencies.
+    for (const { id, ...task } of topologicalTaskOrder(result.tasks)) {
+      await batch.write('task', id, toWireFields(task));
+    }
     for (const { id, ...subtask } of result.subtasks) await batch.write('subtask', id, subtask);
     for (const { id, ...attachment } of result.attachments) {
       await batch.write('attachment', id, attachment);
@@ -373,7 +387,7 @@ export class ProjectsService {
     );
     const tasks = await this.prisma.task.findMany({
       where: { projectId: id, userId },
-      include: { tags: true },
+      include: { tags: true, blockedBy: { select: { dependsOnTaskId: true } } },
     });
     const copyId = randomUUID();
     await this.hub.writeAsHub(userId, async (batch) => {
@@ -438,7 +452,10 @@ export class ProjectsService {
         where: { userId, repeatSourceId: id, trashedAt: null },
         select: { id: true },
       }),
-      this.prisma.task.findMany({ where: { projectId: id, userId }, include: { tags: true } }),
+      this.prisma.task.findMany({
+        where: { projectId: id, userId },
+        include: { tags: true, blockedBy: { select: { dependsOnTaskId: true } } },
+      }),
     ]);
     const now = new Date().toISOString();
     const zones = await userCalendarZones(this.prisma, userId);

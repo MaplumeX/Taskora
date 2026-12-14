@@ -242,13 +242,15 @@ export default function SettingsShortcuts({ platform: platformProp, desktopShell
   const hasOverrides = Object.keys(overrides).length > 0 || globalCustomized;
   const mac = platform === 'mac' || (platform === 'web' && isAppleOS());
   const projectBoardEnabled = useFeatureEnabled('projectBoard');
+  const taskDependenciesEnabled = useFeatureEnabled('taskDependencies');
 
   const shortcutRows = (group: ShortcutGroup) =>
     SHORTCUTS.filter(
       (def) =>
         def.group === group &&
         (desktop || !DESKTOP_ONLY_SHORTCUTS.has(def.id)) &&
-        (projectBoardEnabled || def.id !== 'toggleProjectViewMode'),
+        (projectBoardEnabled || def.id !== 'toggleProjectViewMode') &&
+        (taskDependenciesEnabled || def.id !== 'toggleBlockedItems'),
     ).map((def) => (
       <ShortcutRow
         key={def.id}

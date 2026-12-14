@@ -21,6 +21,7 @@ export interface UpdateAreaDto {
   nextReviewDate?: string;
   /** Hide Later Items：是否隐藏稍后项（列表页的显示状态）。 */
   hideLaterItems?: boolean;
+  hideBlockedItems?: boolean;
 }
 
 export interface AreaResponseDto {
@@ -37,6 +38,7 @@ export interface AreaResponseDto {
   lastReviewedOn?: string | null;
   /** Hide Later Items：是否隐藏稍后项；缺省为显示。 */
   hideLaterItems?: boolean;
+  hideBlockedItems?: boolean;
   tags?: TagResponseDto[];
   createdAt: string;
   updatedAt: string;

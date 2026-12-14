@@ -137,7 +137,9 @@ class ChangedRows {
  * （时钟持平、保留本地）下不会留下两端口径分叉。
  */
 function normalizeWriteValue(field: FieldDef, value: unknown): unknown {
-  if (field.name === 'tagIds' && Array.isArray(value)) return [...value].sort();
+  if ((field.name === 'tagIds' || field.name === 'blockedByIds') && Array.isArray(value)) {
+    return [...new Set(value.filter((item): item is string => typeof item === 'string'))].sort();
+  }
   return value;
 }
 
@@ -489,8 +491,9 @@ export class LocalReplica {
       if (provided !== undefined) {
         fields[field.name] = normalizeWriteValue(field, provided);
       } else if (field.json) {
-        // tagIds 缺省 []（关系数组）；其余 JSON 字段（repeatRule 规则对象）缺省 null
-        fields[field.name] = field.name === 'tagIds' ? [] : null;
+        // tagIds / blockedByIds 缺省 []（关系数组）；其余 JSON 字段（repeatRule 规则对象）缺省 null
+        fields[field.name] =
+          field.name === 'tagIds' || field.name === 'blockedByIds' ? [] : null;
       } else if (field.name === 'createdAt' || field.name === 'updatedAt') {
         fields[field.name] = nowIso;
       } else {
@@ -671,6 +674,32 @@ export class LocalReplica {
             ]);
             affected.add(refEntity);
           }
+        }
+      }
+    }
+    // blockedByIds 数组清理：物理删除 Task 后从其他 Task 的前置依赖数组剔除
+    // （对齐 hub 侧 TaskDependency.dependsOnTaskId onDelete: Cascade），不携时钟不进 Outbox。
+    // See ADR 2026-12-14-task-dependencies.
+    if (entity === 'task') {
+      for (const id of ids) {
+        const rows = await this.storage.all<{ id: string; blockedByIds: string | null }>(
+          'SELECT id, blockedByIds FROM task WHERE blockedByIds LIKE ?',
+          [`%"${id}"%`],
+        );
+        for (const row of rows) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(row.blockedByIds ?? '[]');
+          } catch {
+            continue;
+          }
+          if (!Array.isArray(parsed) || !parsed.includes(id)) continue;
+          const next = parsed.filter((value) => value !== id);
+          await this.storage.run('UPDATE task SET blockedByIds = ? WHERE id = ?', [
+            JSON.stringify(next),
+            row.id,
+          ]);
+          affected.add('task');
         }
       }
     }

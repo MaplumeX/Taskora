@@ -24,6 +24,7 @@ export interface CreateTaskDto {
   headingId?: string;
   areaId?: string;
   tagIds?: string[];
+  blockedByIds?: string[];
 }
 
 export interface UpdateTaskDto {
@@ -47,6 +48,16 @@ export interface UpdateTaskDto {
   projectId?: string | null;
   areaId?: string | null;
   tagIds?: string[];
+  blockedByIds?: string[];
+}
+
+export interface TaskDependencyRef {
+  id: string;
+  title: string;
+  status: TaskStatus;
+  trashedAt: string | null;
+  projectId: string | null;
+  areaId: string | null;
 }
 
 export interface TaskResponseDto {
@@ -77,6 +88,9 @@ export interface TaskResponseDto {
   subtasks?: SubtaskResponseDto[];
   /** 附件（ADR 2026-10-07-task-attachments-and-blob-store），按位次排序；只在任务详情里下发。 */
   attachments?: AttachmentResponseDto[];
+  blockedByIds?: string[];
+  blockedBy?: TaskDependencyRef[];
+  blocks?: TaskDependencyRef[];
   createdAt: string;
   updatedAt: string;
 }

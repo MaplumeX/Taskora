@@ -90,6 +90,11 @@ export class CreateTaskDto {
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  blockedByIds?: string[];
 }
 
 export class UpdateTaskDto {
@@ -137,6 +142,11 @@ export class UpdateTaskDto {
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  blockedByIds?: string[];
 }
 
 export class TaskQueryDto {

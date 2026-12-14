@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import {
+  isTaskBlocked,
   ProjectViewMode,
   resolveFeatureEnabled,
   type CreateTaskDto,
@@ -471,6 +472,32 @@ export function KeyboardShortcuts({ platform }: Props) {
         }
         return;
       }
+      // ⇧⌘U 显示 / 隐藏被阻塞项：仅在启用可选功能 taskDependencies 时于项目页 / 区域页 / Anytime 生效。
+      // See ADR 2026-12-14-task-dependencies.
+      if (action.type === 'toggleBlockedItems') {
+        if (!resolveFeatureEnabled(usePreferencesStore.getState().features, 'taskDependencies')) {
+          return;
+        }
+        const projectId = /^\/projects\/([^/]+)$/.exec(pathname)?.[1];
+        const areaId = /^\/areas\/([^/]+)$/.exec(pathname)?.[1];
+        const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
+        const area = areaId ? areas.find((a) => a.id === areaId) : undefined;
+        if (project) {
+          e.preventDefault();
+          updateProject.mutate({
+            id: project.id,
+            data: { hideBlockedItems: !project.hideBlockedItems },
+          });
+        } else if (area) {
+          e.preventDefault();
+          updateArea.mutate({ id: area.id, data: { hideBlockedItems: !area.hideBlockedItems } });
+        } else if (pathname === '/anytime') {
+          e.preventDefault();
+          const ui = useUiInteractionStore.getState();
+          ui.setAnytimeShowBlocked(!ui.anytimeShowBlocked);
+        }
+        return;
+      }
       // ⇧⌘B 切换列表 / 看板视图：仅在启用可选功能 projectBoard 且处于项目页 / 回顾项目页时生效。
       // See ADR 2026-12-14-optional-feature-registry & ADR 2026-12-14-project-board-view.
       if (action.type === 'toggleProjectViewMode') {
@@ -705,16 +732,32 @@ export function KeyboardShortcuts({ platform }: Props) {
           if (targets.length === 0) return;
           const neighbor = neighborAfter(navigationRows, selection.selectedIds);
           const isLogbook = view === 'logbook';
+          const depsEnabled = resolveFeatureEnabled(
+            usePreferencesStore.getState().features,
+            'taskDependencies',
+          );
+          let completedAny = false;
+          let skippedBlocked = false;
           for (const row of targets) {
             // Logbook 中 ⌘K 撤销了结（story 26）：已完成的撤销完成，
             // 已取消的撤销取消（同一个键，两种了结都可反悔）；
-            // 其他视图跳过已完成项。
+            // 其他视图跳过已完成项与被前置任务阻塞的项。
             if (isLogbook) {
               if (row.cancelled) uncancelTask.mutate(row.id);
               else uncompleteTask.mutate(row.id);
+              completedAny = true;
             } else if (!row.completed) {
+              if (depsEnabled && row.item && isTaskBlocked(row.item)) {
+                skippedBlocked = true;
+                continue;
+              }
               completeTask.mutate(row.id);
+              completedAny = true;
             }
+          }
+          if (!completedAny && skippedBlocked) {
+            toast.info(t('task:blockedCannotComplete'));
+            return;
           }
           useSelectionStore.getState().setSelection(neighbor ? [neighbor.id] : []);
           if (neighbor) focusSelectionRow(neighbor.id);

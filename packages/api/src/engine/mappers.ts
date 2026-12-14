@@ -23,6 +23,7 @@ import type {
   ReviewInterval,
   SubtaskResponseDto,
   TagResponseDto,
+  TaskDependencyRef,
   TaskResponseDto,
 } from '@taskora/shared';
 
@@ -67,9 +68,67 @@ export function tagRowToDto(row: ReplicaRow): TagResponseDto {
   };
 }
 
-export function taskRowToDto(row: ReplicaRow, tags: Map<string, TagResponseDto>): TaskResponseDto {
+export function blockedByIdsOf(row: ReplicaRow): string[] {
+  return Array.isArray(row.fields.blockedByIds)
+    ? (row.fields.blockedByIds as string[]).filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
+export function taskRowToDependencyRef(row: ReplicaRow): TaskDependencyRef {
+  const f = row.fields;
+  return {
+    id: row.id,
+    title: (f.title as string) ?? '',
+    status: (f.status as TaskStatus) ?? TaskStatus.ACTIVE,
+    trashedAt: (f.trashedAt as string | null) ?? null,
+    projectId: (f.projectId as string | null) ?? null,
+    areaId: (f.areaId as string | null) ?? null,
+  };
+}
+
+export interface DependencyIndex {
+  byId: Map<string, TaskDependencyRef>;
+  blocks: Map<string, TaskDependencyRef[]>;
+}
+
+/**
+ * Batch builds forward and reverse dependency lookups from Local Replica in one scan
+ * so cross-project dependency status hydrates in O(N + E) without per-task queries.
+ * See ADR 2026-12-14-task-dependencies.
+ */
+export function buildDependencyIndex(rows: readonly ReplicaRow[]): DependencyIndex {
+  const byId = new Map<string, TaskDependencyRef>();
+  const blocks = new Map<string, TaskDependencyRef[]>();
+  for (const row of rows) {
+    byId.set(row.id, taskRowToDependencyRef(row));
+  }
+  for (const row of rows) {
+    const depIds = blockedByIdsOf(row);
+    if (depIds.length === 0) continue;
+    const ref = byId.get(row.id)!;
+    for (const predId of depIds) {
+      const list = blocks.get(predId) ?? [];
+      list.push(ref);
+      blocks.set(predId, list);
+    }
+  }
+  return { byId, blocks };
+}
+
+export async function dependencyIndexFor(engine: {
+  list(entity: 'task'): Promise<ReplicaRow[]>;
+}): Promise<DependencyIndex> {
+  return buildDependencyIndex(await engine.list('task'));
+}
+
+export function taskRowToDto(
+  row: ReplicaRow,
+  tags: Map<string, TagResponseDto>,
+  deps?: DependencyIndex,
+): TaskResponseDto {
   const f = row.fields;
   const tagIds = Array.isArray(f.tagIds) ? (f.tagIds as string[]) : [];
+  const blockedByIds = [...new Set(blockedByIdsOf(row))].sort();
   return {
     id: row.id,
     title: (f.title as string) ?? '',
@@ -90,6 +149,13 @@ export function taskRowToDto(row: ReplicaRow, tags: Map<string, TagResponseDto>)
     headingId: (f.headingId as string | null) ?? null,
     areaId: (f.areaId as string | null) ?? null,
     tags: tagIds.map((id) => tags.get(id)).filter((t): t is TagResponseDto => t !== undefined),
+    blockedByIds,
+    blockedBy: deps
+      ? blockedByIds
+          .map((id) => deps.byId.get(id))
+          .filter((ref): ref is TaskDependencyRef => ref !== undefined)
+      : [],
+    blocks: deps ? (deps.blocks.get(row.id) ?? []) : [],
     createdAt: (f.createdAt as string) ?? new Date().toISOString(),
     updatedAt: (f.updatedAt as string) ?? new Date().toISOString(),
   };
@@ -197,12 +263,14 @@ function reviewFieldsOf(f: ReplicaRow['fields']): {
   nextReviewDate: string | null;
   lastReviewedOn: string | null;
   hideLaterItems: boolean;
+  hideBlockedItems: boolean;
 } {
   return {
     reviewInterval: normalizeReviewInterval(f.reviewInterval),
     nextReviewDate: (f.nextReviewDate as string | null) ?? null,
     lastReviewedOn: (f.lastReviewedOn as string | null) ?? null,
     hideLaterItems: f.hideLaterItems === true,
+    hideBlockedItems: f.hideBlockedItems === true,
   };
 }
 

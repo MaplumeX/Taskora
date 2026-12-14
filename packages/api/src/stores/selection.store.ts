@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { RepeatRule, Start } from '@taskora/shared';
+import type { RepeatRule, Start, TaskDependencyRef } from '@taskora/shared';
 
 /**
  * Selection（键盘选中）跨页面全局状态（ADR 2026-09-17-keymap-registry-and-selection-context）。
@@ -38,6 +38,8 @@ export interface SelectionRowItem {
   projectId?: string | null;
   headingId?: string | null;
   areaId: string | null;
+  trashedAt?: string | null;
+  blockedBy?: readonly TaskDependencyRef[];
 }
 
 /** 键盘排序（⌘↑/⌘↓、⌥⌘↑/⌥⌘↓）的方向。 */

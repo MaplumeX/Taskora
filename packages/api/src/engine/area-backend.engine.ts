@@ -77,6 +77,7 @@ export function createEngineAreaBackend(options: EngineAreaBackendOptions): Area
       if (data.notes !== undefined) patch.notes = data.notes;
       if (data.tagIds !== undefined) patch.tagIds = data.tagIds;
       if (data.hideLaterItems !== undefined) patch.hideLaterItems = data.hideLaterItems;
+      if (data.hideBlockedItems !== undefined) patch.hideBlockedItems = data.hideBlockedItems;
       Object.assign(
         patch,
         planReviewUpdate(existing.fields, data, 'area', currentReviewContext(), zones()),

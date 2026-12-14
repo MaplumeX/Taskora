@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projectMatchesView } from '@taskora/engine';
-import { TaskStatus } from '@taskora/shared';
+import { isTaskBlocked, TaskStatus } from '@taskora/shared';
 
+import { currentAreaBackend } from '@/api/area-backend';
 import { currentProjectBackend } from '@/api/project-backend';
 import { currentTaskBackend } from '@/api/task-backend';
 import { useTaskRevealStore } from '@/stores/taskReveal.store';
@@ -25,8 +26,14 @@ export function useRevealTask(): (
   return useCallback(
     async (taskId: string, options?: { allowTrash?: boolean }) => {
       let route: string | null;
+      let taskBlocked: boolean;
+      let targetProjectId: string | null;
+      let targetAreaId: string | null;
       try {
         const task = await currentTaskBackend().getTask(taskId);
+        taskBlocked = isTaskBlocked(task);
+        targetProjectId = task.projectId;
+        targetAreaId = task.areaId;
         let projectLogged = false;
         if (task.status !== TaskStatus.ACTIVE && task.trashedAt == null && task.projectId) {
           try {
@@ -50,6 +57,31 @@ export function useRevealTask(): (
       }
       if (route === null) return false;
       const ui = useUiInteractionStore.getState();
+      if (taskBlocked) {
+        if (route === '/anytime') {
+          ui.setAnytimeShowBlocked(true);
+        } else if (route.startsWith('/projects/') && targetProjectId) {
+          try {
+            const project = await currentProjectBackend().getProject(targetProjectId);
+            if (project.hideBlockedItems) {
+              await currentProjectBackend().updateProject(targetProjectId, {
+                hideBlockedItems: false,
+              });
+            }
+          } catch {
+            // Best-effort unhide; still navigate to the project
+          }
+        } else if (route.startsWith('/areas/') && targetAreaId) {
+          try {
+            const area = await currentAreaBackend().getArea(targetAreaId);
+            if (area.hideBlockedItems) {
+              await currentAreaBackend().updateArea(targetAreaId, { hideBlockedItems: false });
+            }
+          } catch {
+            // Best-effort unhide; still navigate to the area
+          }
+        }
+      }
       // 覆盖在列表之上的浮层会挡住目标行
       ui.closeSettings();
       ui.setSearchOpen(false);

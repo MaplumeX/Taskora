@@ -3,6 +3,7 @@ import {
   CornerDownRight,
   Heading,
   Layers,
+  Lock,
   Tag,
   Tags,
   Trash2,
@@ -10,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import { useFeatureEnabled } from '@taskora/api';
+import { isTaskBlocked, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 
 import { hiddenListNavs, mainNav, trashNav, type NavItem } from '@/components/layout/navItems';
 import { ProjectProgressPie } from '@/components/project/ProjectProgressRing';
@@ -56,6 +58,7 @@ interface RowProps {
 
 export function QuickFindRow({ item, query, projectTitle, areaTitle }: RowProps) {
   const { t } = useTranslation();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
   switch (item.kind) {
     case 'list': {
       const nav = LIST_TARGETS.find((target) => target.to === item.target.to)!;
@@ -136,6 +139,7 @@ export function QuickFindRow({ item, query, projectTitle, areaTitle }: RowProps)
       );
     case 'task': {
       const { task, matchedSubtasks } = item.hit;
+      const blocked = depsEnabled && isTaskBlocked(task);
       const parent =
         (task.projectId && projectTitle(task.projectId)) ||
         (task.areaId && areaTitle(task.areaId)) ||
@@ -143,11 +147,16 @@ export function QuickFindRow({ item, query, projectTitle, areaTitle }: RowProps)
       return (
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-2">
-            <TaskStatusGlyph status={task.status} someday={task.start === Start.SOMEDAY} />
+            <TaskStatusGlyph
+              status={task.status}
+              someday={task.start === Start.SOMEDAY}
+              blocked={blocked}
+            />
             <span
               className={cn(
                 'flex-1 truncate',
-                (task.status !== TaskStatus.ACTIVE || task.trashedAt) && 'text-muted-foreground',
+                (task.status !== TaskStatus.ACTIVE || task.trashedAt || blocked) &&
+                  'text-muted-foreground',
               )}
             >
               <Highlighted text={task.title || t('task:newTaskPlaceholder')} query={query} />
@@ -188,7 +197,15 @@ function TrashedMark() {
 }
 
 /** 任务状态的静态图形（外观同 TaskCheckbox，不可交互）。 */
-function TaskStatusGlyph({ status, someday }: { status: TaskStatus; someday: boolean }) {
+function TaskStatusGlyph({
+  status,
+  someday,
+  blocked = false,
+}: {
+  status: TaskStatus;
+  someday: boolean;
+  blocked?: boolean;
+}) {
   const settled = status !== TaskStatus.ACTIVE;
   return (
     <span
@@ -197,8 +214,10 @@ function TaskStatusGlyph({ status, someday }: { status: TaskStatus; someday: boo
         'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border-[1.5px]',
         settled
           ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-muted-foreground/50 bg-background',
-        !settled && someday && 'border-dashed',
+          : blocked
+            ? 'border-muted-foreground/35 bg-muted/50 text-muted-foreground'
+            : 'border-muted-foreground/50 bg-background',
+        !settled && !blocked && someday && 'border-dashed',
       )}
     >
       {status === TaskStatus.CANCELLED && <X className="h-2.5 w-2.5" strokeWidth={3.5} />}
@@ -213,6 +232,7 @@ function TaskStatusGlyph({ status, someday }: { status: TaskStatus; someday: boo
           />
         </svg>
       )}
+      {!settled && blocked && <Lock className="h-2.5 w-2.5" strokeWidth={2.5} />}
     </span>
   );
 }

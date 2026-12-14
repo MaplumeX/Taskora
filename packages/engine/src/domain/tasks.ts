@@ -9,6 +9,7 @@
 
 import {
   HeadingStatus,
+  normalizeBlockedByIds,
   ProjectStatus,
   SETTLED_TASK_STATUSES,
   Start,
@@ -45,6 +46,7 @@ export interface TaskFields {
   headingId: string | null;
   areaId: string | null;
   tagIds: string[];
+  blockedByIds?: string[];
 }
 
 export type TaskPatch = Partial<TaskFields>;
@@ -73,6 +75,7 @@ export function planTaskCreate(input: CreateTaskDto, zones: CalendarZones): Task
     headingId: input.projectId ? (input.headingId ?? null) : null,
     areaId: input.areaId ?? null,
     tagIds: input.tagIds ?? [],
+    blockedByIds: normalizeBlockedByIds(input.blockedByIds, input.id),
   };
 }
 
@@ -172,6 +175,7 @@ export function planTaskUpdate(
   if (input.projectId !== undefined || toInbox) patch.projectId = projectId;
   if (input.areaId !== undefined || toInbox) patch.areaId = areaId;
   if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
+  if (input.blockedByIds !== undefined) patch.blockedByIds = normalizeBlockedByIds(input.blockedByIds);
   if (projectId !== (existing.projectId ?? null) && existing.headingId != null) {
     patch.headingId = null;
   }

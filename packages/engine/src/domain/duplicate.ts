@@ -86,6 +86,7 @@ export function planTaskDuplicate(
       headingId: source.headingId,
       areaId: source.areaId,
       tagIds: [...source.tagIds],
+      blockedByIds: [],
     },
     subtasksFor: (copyId) =>
       ordered.map((subtask, index) => ({

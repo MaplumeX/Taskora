@@ -1,5 +1,74 @@
 import { normalizeRepeatRule } from '@taskora/engine';
-import type { RepeatRule } from '@taskora/shared';
+import type { RepeatRule, TaskDependencyRef, TaskStatus } from '@taskora/shared';
+
+export const TASK_DEPENDENCY_REF_SELECT = {
+  id: true,
+  title: true,
+  status: true,
+  trashedAt: true,
+  projectId: true,
+  areaId: true,
+} as const;
+
+export const TASK_DEPENDENCY_INCLUDE = {
+  blockedBy: {
+    select: {
+      dependsOnTaskId: true,
+      dependsOnTask: { select: TASK_DEPENDENCY_REF_SELECT },
+    },
+  },
+  blocks: {
+    select: {
+      taskId: true,
+      task: { select: TASK_DEPENDENCY_REF_SELECT },
+    },
+  },
+} as const;
+
+interface RawDependencyRefRow {
+  id: string;
+  title: string;
+  status: string;
+  trashedAt: Date | null;
+  projectId: string | null;
+  areaId: string | null;
+}
+
+export interface RawTaskDependencies {
+  blockedBy?: Array<{ dependsOnTaskId: string; dependsOnTask?: RawDependencyRefRow | null }>;
+  blocks?: Array<{ taskId: string; task?: RawDependencyRefRow | null }>;
+}
+
+function toDependencyRef(row: RawDependencyRefRow): TaskDependencyRef {
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status as TaskStatus,
+    trashedAt: row.trashedAt ? row.trashedAt.toISOString() : null,
+    projectId: row.projectId,
+    areaId: row.areaId,
+  };
+}
+
+export function mapTaskDependencies(row: RawTaskDependencies): {
+  blockedByIds: string[];
+  blockedBy: TaskDependencyRef[];
+  blocks: TaskDependencyRef[];
+} {
+  const blockedByRows = row.blockedBy ?? [];
+  const blocksRows = row.blocks ?? [];
+  return {
+    blockedByIds: blockedByRows.map((edge) => edge.dependsOnTaskId).sort(),
+    blockedBy: blockedByRows
+      .filter((edge): edge is { dependsOnTaskId: string; dependsOnTask: RawDependencyRefRow } =>
+        Boolean(edge.dependsOnTask),
+      )
+      .map((edge) => toDependencyRef(edge.dependsOnTask)),
+    blocks: blocksRows
+      .filter((edge): edge is { taskId: string; task: RawDependencyRefRow } => Boolean(edge.task))
+      .map((edge) => toDependencyRef(edge.task)),
+  };
+}
 
 /**
  * Task / Subtask 行 → 响应 DTO 的字段映射。

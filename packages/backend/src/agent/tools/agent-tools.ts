@@ -150,7 +150,7 @@ export class AgentToolsService {
   ): Promise<Record<string, string>> {
     const ids = new Set<string>();
     for (const [key, value] of Object.entries(args)) {
-      if (key === 'tagIds' && Array.isArray(value)) {
+      if ((key === 'tagIds' || key === 'blockedByIds') && Array.isArray(value)) {
         for (const item of value) {
           if (typeof item === 'string') ids.add(item);
         }
@@ -256,6 +256,7 @@ export class AgentToolsService {
                 headingId: t.headingId,
                 status: t.status,
                 scheduledDate: t.scheduledDate,
+                blockedByIds: t.blockedByIds?.length ? t.blockedByIds : undefined,
               }),
             ),
           });
@@ -298,6 +299,7 @@ export class AgentToolsService {
                 repeatRule: t.repeatRule,
                 status: t.status,
                 tags: t.tags?.map((tag) => tag.title),
+                blockedByIds: t.blockedByIds?.length ? t.blockedByIds : undefined,
               }),
             ),
           );
@@ -325,6 +327,12 @@ export class AgentToolsService {
               completedAt: task.completedAt,
               trashedAt: task.trashedAt,
               tags: task.tags?.map((tag) => tag.title),
+              blockedBy: task.blockedBy?.length
+                ? task.blockedBy.map((dep) => compact({ id: dep.id, title: dep.title, status: dep.status }))
+                : undefined,
+              blocks: task.blocks?.length
+                ? task.blocks.map((dep) => compact({ id: dep.id, title: dep.title, status: dep.status }))
+                : undefined,
               subtasks: task.subtasks?.map((s) =>
                 compact({ id: s.id, title: s.title, status: s.status }),
               ),
@@ -413,7 +421,7 @@ export class AgentToolsService {
         name: 'create_task',
         label: 'Create task',
         description:
-          'Create a new task. Pass scheduledDate (ISO date) to schedule it, or start SOMEDAY for someday; start ANYTIME keeps an unassigned task out of the inbox. Assigning a project and/or area also moves it out of the inbox. tagIds attaches existing tags. repeatRule makes it a repeating task (requires scheduledDate).',
+          'Create a new task. Pass scheduledDate (ISO date) to schedule it, or start SOMEDAY for someday; start ANYTIME keeps an unassigned task out of the inbox. Assigning a project and/or area also moves it out of the inbox. tagIds attaches existing tags. blockedByIds sets predecessor task ids that block this task. repeatRule makes it a repeating task (requires scheduledDate).',
         parameters: Type.Object({
           title: Type.String(),
           notes: Type.Optional(Type.String()),
@@ -423,6 +431,9 @@ export class AgentToolsService {
           projectId: Type.Optional(Type.String()),
           areaId: Type.Optional(Type.String()),
           tagIds: Type.Optional(Type.Array(Type.String())),
+          blockedByIds: Type.Optional(
+            Type.Array(Type.String(), { description: 'Predecessor task ids that block this task' }),
+          ),
           repeatRule: Type.Optional(repeatRuleSchema),
         }),
         execute: async (_id, params) => {
@@ -440,6 +451,7 @@ export class AgentToolsService {
             projectId: params.projectId,
             areaId: params.areaId,
             tagIds: params.tagIds,
+            blockedByIds: params.blockedByIds,
           });
           // 新建不带规则（与 UI 同一口径）：规则作为随后的一次更新写入
           if (repeatRule) task = await this.tasks.update(userId, task.id, { repeatRule });
@@ -457,7 +469,7 @@ export class AgentToolsService {
         name: 'update_task',
         label: 'Update task',
         description:
-          'Update a task: rename, edit notes, change dates (scheduledDate/dueDate; scheduledDate null with start ANYTIME clears the schedule), move it to the inbox (start INBOX, which also clears project, area and schedule) or to someday (start SOMEDAY), move it to another project or area (null clears), complete/reopen, cancel/uncancel, set its tags (tagIds replaces all tags), set or clear (null) its repeat rule, or skip the current occurrence of a repeating task (skipOccurrence moves it to the next date without completing it).',
+          'Update a task: rename, edit notes, change dates (scheduledDate/dueDate; scheduledDate null with start ANYTIME clears the schedule), move it to the inbox (start INBOX, which also clears project, area and schedule) or to someday (start SOMEDAY), move it to another project or area (null clears), complete/reopen, cancel/uncancel, set its tags (tagIds replaces all tags), set its predecessor dependencies (blockedByIds replaces all predecessors), set or clear (null) its repeat rule, or skip the current occurrence of a repeating task (skipOccurrence moves it to the next date without completing it).',
         parameters: Type.Object({
           id: Type.String(),
           title: Type.Optional(Type.String()),
@@ -485,6 +497,11 @@ export class AgentToolsService {
           ),
           tagIds: Type.Optional(
             Type.Array(Type.String(), { description: 'Replaces all task tags' }),
+          ),
+          blockedByIds: Type.Optional(
+            Type.Array(Type.String(), {
+              description: 'Replaces all predecessor task ids that block this task',
+            }),
           ),
           repeatRule: Type.Optional(Type.Union([repeatRuleSchema, Type.Null()])),
           skipOccurrence: Type.Optional(
@@ -529,6 +546,7 @@ export class AgentToolsService {
             projectId: params.projectId,
             areaId: params.areaId,
             tagIds: params.tagIds,
+            blockedByIds: params.blockedByIds,
             repeatRule,
           });
           // 跳过放在字段更新之后：同一次调用里改的规则 / 日期先生效

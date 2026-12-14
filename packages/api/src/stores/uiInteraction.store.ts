@@ -42,10 +42,13 @@ interface UiInteractionState {
   searchSeed: string | null;
   /** 当前页面是否处于项目看板全宽工作台模式（由 ProjectDetail 同步，供 MainContent / Review 适配布局）。 */
   boardCanvasActive: boolean;
+  /** Anytime 视图临时显示被阻塞任务（默认 false；Reveal / 底部按钮切换）。 */
+  anytimeShowBlocked: boolean;
   setSearchOpen: (open: boolean) => void;
   openSearch: (seed?: string) => void;
   takeSearchSeed: () => string | null;
   setBoardCanvasActive: (active: boolean) => void;
+  setAnytimeShowBlocked: (show: boolean) => void;
   setExpandedId: (id: string | null) => void;
   setRevealId: (id: string | null) => void;
   setPendingAutoEditId: (id: string | null) => void;
@@ -71,6 +74,7 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
   searchOpen: false,
   searchSeed: null,
   boardCanvasActive: false,
+  anytimeShowBlocked: false,
   setSearchOpen: (open) =>
     set(open ? { searchOpen: true } : { searchOpen: false, searchSeed: null }),
   openSearch: (seed) => set({ searchOpen: true, searchSeed: seed || null }),
@@ -80,6 +84,7 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
     return seed;
   },
   setBoardCanvasActive: (active) => set({ boardCanvasActive: active }),
+  setAnytimeShowBlocked: (show) => set({ anytimeShowBlocked: show }),
   setExpandedId: (id) => set({ expandedId: id }),
   setRevealId: (id) => set({ revealId: id }),
   setPendingAutoEditId: (id) => set({ pendingAutoEditId: id }),

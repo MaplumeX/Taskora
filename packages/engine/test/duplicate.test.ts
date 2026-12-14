@@ -56,6 +56,7 @@ describe('复制任务', () => {
       headingId: 'heading-1',
       areaId: null,
       tagIds: ['tag-1'],
+      blockedByIds: [],
     });
   });
 

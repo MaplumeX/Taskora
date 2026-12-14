@@ -25,6 +25,7 @@ import type {
   ViewContext,
 } from '@taskora/engine';
 import {
+  blockedByCreatesCycle,
   countProjectTasks,
   feedIncludesProjects,
   hidesTasksInLoggedProjects,
@@ -92,6 +93,8 @@ import {
   SETTLED_TASK_STATUSES as SETTLED_STATUSES,
   attachmentRowToDto,
   attachmentSources,
+  blockedByIdsOf,
+  dependencyIndexFor,
   positionedRows,
   projectRowToDto,
   subtaskRowToDto,
@@ -177,9 +180,28 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     return attachmentRowToDto(row);
   }
   async function taskDto(id: string): Promise<TaskResponseDto> {
-    const row = await engine.get('task', id);
+    const [row, index, deps] = await Promise.all([
+      engine.get('task', id),
+      tagIndex(),
+      dependencyIndexFor(engine),
+    ]);
     if (!row) throw new Error(`Task not found: ${id}`);
-    return taskRowToDto(row, await tagIndex());
+    return taskRowToDto(row, index, deps);
+  }
+
+  async function assertValidLocalDependencies(
+    taskId: string,
+    blockedByIds: readonly string[] | undefined,
+  ): Promise<void> {
+    if (!blockedByIds || blockedByIds.length === 0) return;
+    if (blockedByIds.includes(taskId)) {
+      throw new Error('Task cannot depend on itself');
+    }
+    const allTasks = await engine.list('task');
+    const byId = new Map<string, string[]>(allTasks.map((row) => [row.id, blockedByIdsOf(row)]));
+    if (blockedByCreatesCycle(taskId, blockedByIds, (id) => byId.get(id))) {
+      throw new Error('Task dependency cycle detected');
+    }
   }
   async function subtaskDto(id: string): Promise<SubtaskResponseDto> {
     const row = await engine.get('subtask', id);
@@ -334,8 +356,11 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
   return {
     async getTasks(params?: TaskQuery): Promise<TaskResponseDto[]> {
       const context = calendar();
-      const rows = await engine.list('task', { where: tasksPrefilter(params, context) });
-      const index = await tagIndex();
+      const [rows, index, deps] = await Promise.all([
+        engine.list('task', { where: tasksPrefilter(params, context) }),
+        tagIndex(),
+        dependencyIndexFor(engine),
+      ]);
       const hiddenProjectIds = hidesTasksInLoggedProjects(params?.view)
         ? await loggedProjectIdsFor(context)
         : await laterProjectIdsFor(params?.view);
@@ -347,7 +372,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           taskMatchesQuery(queryFieldsOf(row), params ?? {}, context, parents),
       );
       return sortForView(
-        visible.map((row) => taskRowToDto(row, index)),
+        visible.map((row) => taskRowToDto(row, index, deps)),
         params?.view,
         (task) => task.completedAt,
       );
@@ -381,9 +406,9 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         options?.tagIds?.length ? await tagParents() : undefined,
         context,
       );
-      const index = await tagIndex();
+      const [index, deps] = await Promise.all([tagIndex(), dependencyIndexFor(engine)]);
       return hits.map(({ task, matchedSubtasks, rank }) => ({
-        task: taskRowToDto(task.row, index),
+        task: taskRowToDto(task.row, index, deps),
         matchedSubtasks: matchedSubtasks.map((subtask) => ({
           id: subtask.id,
           title: typeof subtask.title === 'string' ? subtask.title : '',
@@ -442,10 +467,11 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         ? loggedIds
         : await laterProjectIdsFor(view);
       const inVisibleProject = notInProjectSet(hiddenProjectIds);
+      const deps = await dependencyIndexFor(engine);
       const taskItems: TaskFeedItem[] = viewTasks
         .filter((row) => inVisibleProject(row) && taskMatchesView(queryFieldsOf(row), view, context))
         .map((row) => {
-          const dto = taskRowToDto(row, index);
+          const dto = taskRowToDto(row, index, deps);
           return { ...dto, type: 'task' as const, tags: dto.tags ?? [], ...setAt(row) };
         });
       return sortFeedItems([...taskItems, ...projectItems], view, context);
@@ -459,6 +485,9 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       // 新任务追加到末尾，沿用现有任务的 Position 顺序。
       const existing = await engine.list('task');
       const created = planTaskCreate(data, zones());
+      if (data.id && created.blockedByIds?.length) {
+        await assertValidLocalDependencies(data.id, created.blockedByIds);
+      }
       const id = await engine.create('task', {
         ...(data.id ? { id: data.id } : {}),
         ...created,
@@ -491,6 +520,9 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         data,
         zones(),
       );
+      if (data.blockedByIds !== undefined) {
+        await assertValidLocalDependencies(id, patch.blockedByIds ?? data.blockedByIds);
+      }
       await engine.update('task', id, { ...patch });
       await reactivateParents({
         status: f.status,

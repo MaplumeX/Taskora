@@ -73,4 +73,36 @@ describe('TaskCheckbox', () => {
     fireEvent.click(checkbox);
     expect(onToggle).toHaveBeenCalledOnce();
   });
+
+  it('locked 态渲染锁图标且禁止点击完成，提示阻塞原因', () => {
+    const onToggle = vi.fn();
+    render(
+      <TaskCheckbox
+        checked={false}
+        locked
+        lockedReason="Blocked by Design spec"
+        onToggle={onToggle}
+      />,
+    );
+
+    const checkbox = screen.getByRole('checkbox');
+    expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+    expect(checkbox).toHaveAttribute('data-locked', 'true');
+    expect(checkbox).toHaveAttribute('aria-label', 'Blocked by Design spec');
+    expect(checkbox.querySelector('svg')).toHaveClass('lucide-lock');
+
+    fireEvent.click(checkbox);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('已完成的任务即使带 locked 标记仍可点击撤销完成', () => {
+    const onToggle = vi.fn();
+    render(<TaskCheckbox checked={true} locked onToggle={onToggle} />);
+
+    const checkbox = screen.getByRole('checkbox');
+    expect(checkbox).not.toHaveAttribute('data-locked');
+
+    fireEvent.click(checkbox);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
 });

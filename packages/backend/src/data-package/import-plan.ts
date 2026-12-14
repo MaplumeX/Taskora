@@ -7,6 +7,7 @@ import {
   isSyncEntity,
   positionsBetween,
   sortByEffectivePosition,
+  topologicalTaskOrder,
   type SyncEntity,
 } from '@taskora/engine';
 import type {
@@ -170,7 +171,11 @@ export function buildImportPlan(
   const writes: ImportWrite[] = [];
   for (const entity of WRITE_ORDER) {
     const list =
-      entity === 'tag' ? topologicalTags(kept.get('tag') ?? []) : (kept.get(entity) ?? []);
+      entity === 'tag'
+        ? topologicalTags(kept.get('tag') ?? [])
+        : entity === 'task'
+          ? topologicalTasks(kept.get('task') ?? [])
+          : (kept.get(entity) ?? []);
     for (const row of list) {
       const fields = remapReferences(entity, row.fields, (refEntity, value) =>
         idsOf(refEntity).get(value),
@@ -304,6 +309,18 @@ function topologicalTags(tags: readonly DataPackageEntity[]): DataPackageEntity[
   };
   tags.forEach(visit);
   return ordered;
+}
+
+/** 前置任务在后续任务之前（包内环或缺失前置由 topologicalTaskOrder 容错）。 */
+function topologicalTasks(tasks: readonly DataPackageEntity[]): DataPackageEntity[] {
+  return topologicalTaskOrder(
+    tasks.map((task) => ({
+      ...task,
+      blockedByIds: Array.isArray(task.fields.blockedByIds)
+        ? task.fields.blockedByIds.filter((id): id is string => typeof id === 'string')
+        : [],
+    })),
+  );
 }
 
 /**

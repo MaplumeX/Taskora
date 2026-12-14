@@ -17,6 +17,7 @@ import {
 import { deriveRepeatCopyId, deriveRepeatProjectId, nextOccurrenceDate } from '../repeat';
 import { resolveTaskStart } from './start';
 import { dateKeyOf, daysBetweenKeys, shiftDateKey, type CalendarZones } from './calendar';
+import { remapProjectBlockedByIds } from './dependencies';
 import { occurrenceKeyOf } from './occurrence';
 import { sortByEffectivePosition, type Positioned } from './order';
 import { planProjectComplete, type ProjectFields, type ProjectPatch } from './projects';
@@ -70,6 +71,7 @@ export interface RepeatProjectTask extends Positioned {
   headingId: string | null;
   areaId: string | null;
   tagIds: readonly string[];
+  blockedByIds?: readonly string[];
 }
 
 export interface RepeatProjectSubtask extends Positioned {
@@ -234,8 +236,9 @@ export function copyProjectContents(
     const scheduledDate =
       task.start === Start.SOMEDAY ? null : shifted(task.scheduledDate, delta, zones);
     const dated = scheduledDate != null;
+    const newId = taskIds.get(task.id)!;
     return {
-      id: taskIds.get(task.id)!,
+      id: newId,
       position: task.position ?? null,
       title: task.title,
       notes: task.notes,
@@ -253,6 +256,7 @@ export function copyProjectContents(
       headingId: task.headingId ? (headingIds.get(task.headingId) ?? null) : null,
       areaId: task.areaId,
       tagIds: [...task.tagIds],
+      blockedByIds: remapProjectBlockedByIds(task.blockedByIds, taskIds, newId),
     };
   });
 

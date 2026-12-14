@@ -68,6 +68,8 @@ model Area {
   lastReviewedOn DateTime?
   /// Hide Later Items（隐藏稍后项）：列表页是否隐藏稍后项；默认显示。
   hideLaterItems Boolean   @default(false)
+  /// Hide Blocked Items（隐藏被阻塞项）：列表页是否隐藏被阻塞项；默认显示。
+  hideBlockedItems Boolean @default(false)
   fieldClocks    Json?
   /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests   Json?
@@ -118,6 +120,8 @@ model Project {
   lastReviewedOn DateTime?
   /// Hide Later Items（隐藏稍后项）：列表页是否隐藏稍后项；默认显示。
   hideLaterItems Boolean         @default(false)
+  /// Hide Blocked Items（隐藏被阻塞项）：列表页是否隐藏被阻塞项；默认显示。
+  hideBlockedItems Boolean       @default(false)
   /// Board View（ADR 2026-12-14-project-board-view）：项目视图模式；默认 LIST。
   viewMode       ProjectViewMode @default(LIST)
   completedAt    DateTime?
@@ -259,6 +263,8 @@ model Task {
   area   Area?   @relation(fields: [areaId], references: [id], onDelete: SetNull)
 
   tags         TaskTag[]
+  blockedBy    TaskDependency[] @relation("TaskBlockedBy")
+  blocks       TaskDependency[] @relation("TaskBlocks")
   fieldClocks  Json?
   /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
@@ -271,6 +277,20 @@ model Task {
   @@index([headingId])
   @@index([repeatSourceId])
   @@index([areaId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
+}
+
+/// Task Dependencies（ADR 2026-12-14-task-dependencies）：显式前置依赖边（taskId 被 dependsOnTaskId 阻塞）。
+model TaskDependency {
+  id              String   @id @default(uuid())
+  taskId          String
+  task            Task     @relation("TaskBlockedBy", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTaskId String
+  dependsOnTask   Task     @relation("TaskBlocks", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+
+  @@unique([taskId, dependsOnTaskId])
+  @@index([taskId])
+  @@index([dependsOnTaskId])
 }
 
 model Subtask {
