@@ -81,7 +81,7 @@ function useOpenFailureToast() {
 }
 
 /**
- * 展开任务里的附件列表（ADR-0019）：紧凑行，类型图标 + 文件名 + 大小 / 传输
+ * 展开任务里的附件列表（ADR 2026-10-07-task-attachments-and-blob-store）：紧凑行，类型图标 + 文件名 + 大小 / 传输
  * 状态；点击打开（位图在 lightbox 里预览），右键 / 长按改名、删除，把手排序。
  */
 export function TaskAttachmentList({ taskId, attachments: source }: Props) {

@@ -148,7 +148,7 @@ for (const scenario of ['v0.7.1', 'v0.7.2', 'P3009', 'empty']) {
     );
     assert.equal(columns.rowCount, 0);
     for (const table of tables) {
-      // 嵌套 Tag（ADR-0016）：Tag Group 已转为同 id 的 Tag
+      // 嵌套 Tag（ADR 2026-10-06-nested-tags）：Tag Group 已转为同 id 的 Tag
       const current = table === 'TagGroup' ? 'Tag' : table;
       const rows = (
         await client.query(`SELECT to_jsonb(t) AS row FROM ${quote(current)} t`)

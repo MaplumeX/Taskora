@@ -6,7 +6,7 @@ import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { CalendarFetchErrorCode } from '@taskora/shared';
 
 /**
- * 拉取订阅的 ICS（ADR 0023）。URL 由用户提供、由 hub 发起请求，必须防
+ * 拉取订阅的 ICS（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）。URL 由用户提供、由 hub 发起请求，必须防
  * SSRF：只接受 http(s)，连接时校验解析出的 IP（在 socket 的 lookup 里校验，
  * DNS rebinding 也绕不过），每跳重定向重新校验；限时、限大小。
  */

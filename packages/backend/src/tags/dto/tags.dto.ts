@@ -10,7 +10,7 @@ export class CreateTagDto {
   })
   color?: string;
 
-  /** 父 Tag（嵌套 Tag，ADR-0016）；null 或缺省为顶层。 */
+  /** 父 Tag（嵌套 Tag，ADR 2026-10-06-nested-tags）；null 或缺省为顶层。 */
   @IsOptional()
   @IsString()
   parentId?: string | null;

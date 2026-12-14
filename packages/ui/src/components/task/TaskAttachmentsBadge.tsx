@@ -9,7 +9,7 @@ interface Props {
   className?: string;
 }
 
-/** Task 行上的附件徽标：回形针，与备注 / 子任务徽标同排（ADR-0019）。 */
+/** Task 行上的附件徽标：回形针，与备注 / 子任务徽标同排（ADR 2026-10-07-task-attachments-and-blob-store）。 */
 export function TaskAttachmentsBadge({ attachments, className }: Props) {
   if (!attachments?.length) return null;
   return (

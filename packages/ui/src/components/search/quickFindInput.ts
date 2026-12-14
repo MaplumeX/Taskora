@@ -4,7 +4,7 @@ import { buildTagPickerRows } from '@/components/task/fields/tagPickerOptions';
 import { needleOf } from '../../lib/nameMatch';
 
 /**
- * Quick Find 的 `#tag` 输入（`.scratch/tags-things3-v2` issue 07）：纯函数，
+ * Quick Find 的 `#tag` 输入：纯函数，
  * 面板只负责把键盘事件接到这里。已确认的 Tag 是输入框前的 chip（存 Tag
  * id），输入框里只剩搜索文字。
  */

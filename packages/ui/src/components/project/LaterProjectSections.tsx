@@ -87,7 +87,7 @@ export function LaterProjectSections({ projects, selectionRank }: Props) {
     reorderProjects.mutate(mergeVisibleProjectOrder(allProjects, reordered));
   };
 
-  // 共享拖拽上下文里的一个 surface（ADR 0018），两节的行都可拖到侧边栏。
+  // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context），两节的行都可拖到侧边栏。
   const surface = useDndSurface({
     owns: (dndId) => scheduledIds.has(dndId) || somedayIds.has(dndId),
     // 计划行只能拖到侧边栏，列表内不给落点。

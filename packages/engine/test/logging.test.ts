@@ -1,5 +1,5 @@
 /**
- * 移入时机（Logging Mode，ADR 0022）：已了结的条目是否已移入 Logbook，以及
+ * 移入时机（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）：已了结的条目是否已移入 Logbook，以及
  * 视图因此留下 / 收入哪些条目。
  */
 

@@ -1,9 +1,9 @@
-//! 会话令牌的落盘（android-app issue 03，ADR-0011）。
+//! 会话令牌的落盘（android-app issue 03，ADR 2026-09-22-android-session-storage-plaintext）。
 //!
 //! 结构对齐 desktop 的 `session/mod.rs`（versioned / server-bound）。
 //! 存储介质：应用私有目录（`/data/data/app.taskora.mobile/files`）下的
-//! **明文 JSON**——ADR-0009 的 Android Keystore JNI 桥在真机登录时崩溃
-//! （无真机日志定位，见 ADR-0011），v1 退回明文存储：
+//! **明文 JSON**——ADR 2026-09-22-android-keystore-session-token 的 Android Keystore JNI 桥在真机登录时崩溃
+//! （无真机日志定位，见 ADR 2026-09-22-android-session-storage-plaintext），v1 退回明文存储：
 //! - `session_read { serverUrl }`：读取解析；无文件 / 换服务器 / 版本不
 //!   识别 → 空 Tokens（视同未登录）；
 //! - `session_write { serverUrl, tokens }`：原子写入（tempfile + rename，
@@ -11,7 +11,7 @@
 //! - `session_clear`：登出——删除会话文件。
 //!
 //! 未 root 设备上应用私有目录受 Linux 沙箱保护（其他 App / 普通用户
-//! 均不可读）；root 与 adb 备份提取面前明文裸奔——这是 ADR-0011 采纳
+//! 均不可读）；root 与 adb 备份提取面前明文裸奔——这是 ADR 2026-09-22-android-session-storage-plaintext 采纳
 //! 的已知降级。文件内容：
 //! `{ version: 1, serverUrl, tokens: { token, refreshToken } }`。
 

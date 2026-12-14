@@ -1,4 +1,4 @@
-//! Taskora 安卓附件打开本地插件（ADR-0019，task-attachments issue 06）。
+//! Taskora 安卓附件打开本地插件（ADR 2026-10-07-task-attachments-and-blob-store，task-attachments issue 06）。
 //!
 //! webview 以原始字节 IPC 传入附件内容（`invoke('plugin:attachments|open',
 //! bytes, { headers })`），文件名、Blob hash 与 mimeType 放在请求头里。

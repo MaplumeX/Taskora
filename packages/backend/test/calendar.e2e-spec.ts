@@ -35,7 +35,7 @@ const WORK = [
   'END:VCALENDAR',
 ].join('\r\n');
 
-/** 日历订阅（ADR 0023）：添加时拉取校验、按账号时区查询日程、停用 / 删除。 */
+/** 日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：添加时拉取校验、按账号时区查询日程、停用 / 删除。 */
 e2eDescribe('calendar subscriptions (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

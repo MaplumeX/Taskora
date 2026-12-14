@@ -1,5 +1,5 @@
 /**
- * Engine 实现的 Project 传输层 — 桌面端完全体（V2 spec，ADR-0007）。
+ * Engine 实现的 Project 传输层 — 桌面端完全体（V2 spec，ADR 2026-09-20-local-first-engine）。
  *
  * Project 的全部读写直接作用于 Local Replica：断网全功能可用；写操作
  * 进 Outbox。领域规则（start、计划、完成、Trash 级联、进度计数）来自
@@ -91,7 +91,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
   }
 
   /**
-   * 重复项目派生（recurring-projects spec / ADR-0012）：完成的设备在本地
+   * 重复项目派生（recurring-projects spec / ADR 2026-09-23-deterministic-repeat-instance-ids）：完成的设备在本地
    * 派生下一轮项目（规则见 domain planRepeatProjectInstance），连同
    * Headings / 任务 / Subtask 副本写入 Local Replica、走 Outbox。parent 为
    * 完成前的项目行，tasks 为完成前项目下的全部任务行。

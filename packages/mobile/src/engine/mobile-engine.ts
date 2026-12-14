@@ -1,5 +1,5 @@
 /**
- * Android 端 Engine 装配与前台同步调度 — local-first 完全体（ADR-0007，
+ * Android 端 Engine 装配与前台同步调度 — local-first 完全体（ADR 2026-09-20-local-first-engine，
  * android-app issue 04）。
  *
  * 与 desktop 同语义接入（登录后全部实体读写切换到本地副本，hooks 零改
@@ -10,7 +10,7 @@
  *   3. 回前台（visibilitychange / focus）pull。
  * 不做下拉刷新：下拉手势归 Quick Find，上述触发点已覆盖手动刷新的场景。
  * 另有 SSE（前台存活的 Event Stream）作为「远端有变更」的提示通道触发
- * pull——它是前台内的传输层提示，不是推送基建（ADR-0007 同口径）。
+ * pull——它是前台内的传输层提示，不是推送基建（ADR 2026-09-20-local-first-engine 同口径）。
  *
  * 副本只在前台同步。唯一的例外是提醒：App 未打开时，原生周期任务取回
  * hub 算好的提醒计划直接交给闹钟（local-first-v3 issue 09），不写副本。
@@ -137,7 +137,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     void registerDevice(deviceId)
       .then((token) => enableBackgroundSync(token))
       .catch(() => undefined);
-    // Engine 激活：SSE 只作「触发 engine pull」的提示通道（ADR-0007），
+    // Engine 激活：SSE 只作「触发 engine pull」的提示通道（ADR 2026-09-20-local-first-engine），
     // 停用 EventStreamApplier 的缓存手术——界面由响应式查询驱动。
     setEventStreamCacheSurgery(false);
     // 界面读改由 Engine 的响应式查询提供（local-first-v3 issue 06）：装配
@@ -159,7 +159,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
       }
     });
 
-    // Event Stream 作为同步传输层（ADR-0007）：SSE live change 到达即
+    // Event Stream 作为同步传输层（ADR 2026-09-20-local-first-engine）：SSE live change 到达即
     // 拉取增量。前台存活的连接让多设备变更秒级到达；后台期间连接由
     // 系统冻结，回前台时由下方 focus/visibility 拉平，无推送依赖。
     unsubscribeRemoteChange?.();
@@ -192,7 +192,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     if (!(await syncNow()) && (await engine.cursor()) === 0) {
       await retryUntilFirstSync();
     }
-    // Reminders（ADR-0014）：副本变更 + 周期 tick 驱动，把完整期望集
+    // Reminders（ADR 2026-09-27-android-native-reminder-delivery）：副本变更 + 周期 tick 驱动，把完整期望集
     // 交给原生 reminders 插件（system 模式：App 关闭/进程回收/重启后
     // 仍由原生按持久化计划触发）。
     reminderCoordinator = createReminderCoordinator({
@@ -272,7 +272,7 @@ function stopEngine(): void {
   unsubscribeOpenTask = null;
   void engine?.close().catch(() => undefined);
   engine = null;
-  // 登出丢弃 device id：重新登录分配新 device id（ADR-0007），
+  // 登出丢弃 device id：重新登录分配新 device id（ADR 2026-09-20-local-first-engine），
   // 本地数据（SQLite 文件）保留。
   globalThis.localStorage?.removeItem(DEVICE_ID_KEY);
 }
@@ -316,7 +316,7 @@ export function syncNow(): Promise<boolean> {
         return false;
       }
       if (error instanceof SyncHubTooOldError) {
-        // 服务器过旧（ADR-0026）：不停调度，服务器升级后下次同步自动恢复
+        // 服务器过旧（ADR 2026-10-12-client-updates-follow-hub-version）：不停调度，服务器升级后下次同步自动恢复
         setSyncStatus('hub-too-old', await engine!.pendingCount());
         return false;
       }

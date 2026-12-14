@@ -1,6 +1,6 @@
-//! 多窗口（.scratch/multi-window，对齐 Things 3 Mac）：副窗口与主窗口同样的
-//! 融合式外壳（ADR 0021），打开一个指定路由；数据经主窗口的 Engine 读写
-//! （ADR 0025）。副窗口不记几何（window-state 只跟踪 main），关闭即销毁。
+//! 多窗口（对齐 Things 3 Mac，ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：副窗口与主窗口同样的
+//! 融合式外壳（ADR 2026-10-09-desktop-unified-window-chrome），打开一个指定路由；数据经主窗口的 Engine 读写
+//! （ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）。副窗口不记几何（window-state 只跟踪 main），关闭即销毁。
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};

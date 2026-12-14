@@ -6,7 +6,7 @@ import {
 } from '@taskora/shared';
 
 /**
- * 日程在某一天的样子（ADR 0023）：定时日程按账号时区归到它覆盖的每一天，
+ * 日程在某一天的样子（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：定时日程按账号时区归到它覆盖的每一天，
  * 跨天的只在首日显示开始、末日显示结束；中间整天被覆盖的按全天显示。
  */
 export interface DayCalendarEvent {

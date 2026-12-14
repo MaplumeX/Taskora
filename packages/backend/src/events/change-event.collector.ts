@@ -413,7 +413,7 @@ export class ChangeEventCollector {
 
     // task / project / area embed their tags in the list DTO; Task / Subtask
     // rows carry the physical settledAt column, which the list-DTO shape
-    // exposes as completedAt (Settled At 语义，ADR 0006)。
+    // exposes as completedAt (Settled At 语义，ADR 2026-09-19-task-terminal-state-settled-at)。
     const tags =
       withTags && Array.isArray(row.tags)
         ? row.tags.map((tt) => (tt as Record<string, unknown>).tag)

@@ -65,7 +65,7 @@ const GROUP_LABEL_KEYS: Record<QuickFindGroupId, string> = {
 };
 
 /**
- * Quick Find（`.scratch/quick-find` spec）：一个输入框既搜任务，也能跳到
+ * Quick Find：一个输入框既搜任务，也能跳到
  * 列表、区域、项目、Project Heading 与标签。↑/↓ 在全部结果间移动（跨组），
  * Enter 打开：导航目标直接跳转（Heading 跳到所在项目并选中、滚入视野），
  * 任务走 Reveal（跳到所在视图并展开）。只含未了结、

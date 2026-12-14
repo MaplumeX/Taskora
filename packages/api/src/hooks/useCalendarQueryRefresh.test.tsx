@@ -178,7 +178,7 @@ describe.each(['Engine', 'React Query'] as const)('%s 跨日刷新', (mode) => {
         expect(result.current.upcoming.data?.map((item) => item.id)).toEqual(
           expect.arrayContaining([arriving.id, future.id, repeat.id, project.id]),
         );
-        // Today 是 Anytime 的子集（ADR 0024）
+        // Today 是 Anytime 的子集（ADR 2026-10-11-things-start-model）
         expect(result.current.anytime.data?.map((item) => item.id).sort()).toEqual(
           [older.id, previous.id].sort(),
         );

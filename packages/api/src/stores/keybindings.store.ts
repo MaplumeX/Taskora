@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /**
- * 用户自定义的快捷键（ADR-0017）：动作 id → 键位列表，只存改过的项；
+ * 用户自定义的快捷键（ADR 2026-10-06-user-customizable-keybindings）：动作 id → 键位列表，只存改过的项；
  * 空数组表示用户解绑了该动作。键位注册表与默认值在 ui 包的 keymap.ts。
  * 键位带物理修饰键（mac ⌘ / Windows Ctrl），仅存本机，不跨设备同步。
  */

@@ -116,7 +116,7 @@ export function createEngineProjectHeadingBackend(
         'task',
         trashes.map(({ id: taskId, patch }) => ({ id: taskId, patch: { ...patch } })),
       );
-      // 分组本身物理删除（Delete Request，ADR-0008）
+      // 分组本身物理删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）
       await engine.delete('project-heading', [id]);
     },
 

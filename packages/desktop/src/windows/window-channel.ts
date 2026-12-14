@@ -1,5 +1,5 @@
 /**
- * 窗口间的 Engine 通道（ADR-0025）：TabEngine / createEngineHost 用的
+ * 窗口间的 Engine 通道（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：TabEngine / createEngineHost 用的
  * TabChannel，底层是一个 Tauri 全局事件。消息带发送窗口的 label，各窗口
  * 忽略自己发出的（与 BroadcastChannel 的语义一致）。
  */

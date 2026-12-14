@@ -1,5 +1,5 @@
 /**
- * Engine 实现的 Tag 传输层 — 桌面端完全体（V2 spec，ADR-0007）。
+ * Engine 实现的 Tag 传输层 — 桌面端完全体（V2 spec，ADR 2026-09-20-local-first-engine）。
  *
  * Tag 增删改全部本地。新建 Tag 排最前（newest-first：Position 插最前）；
  * 删除走 Delete Request（hub 侧 TaskTag 关联 Cascade 清理）。
@@ -20,7 +20,7 @@ export function createEngineTagBackend(options: EngineTagBackendOptions): TagBac
   const { engine } = options;
 
   /**
-   * 父 Tag 必须存在，且不能让树成环（嵌套 Tag，ADR-0016；与 REST 同口径）。
+   * 父 Tag 必须存在，且不能让树成环（嵌套 Tag，ADR 2026-10-06-nested-tags；与 REST 同口径）。
    * 并发写出的环由 hub 合并后修复。
    */
   async function assertParent(id: string | null, parentId: string | null | undefined) {

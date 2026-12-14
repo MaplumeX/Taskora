@@ -1,7 +1,7 @@
 /**
  * 同步传输层（HTTP）— Engine ↔ Sync Hub 的设备侧实现，桌面端、移动端与 web 共用。
  *
- * 推拉式三段（ADR-0007）：push batch / pull since cursor / bootstrap
+ * 推拉式三段（ADR 2026-09-20-local-first-engine）：push batch / pull since cursor / bootstrap
  * snapshot，全部走 JWT 保护的 /sync 端点。断网时调用抛错，由调用方的
  * 同步调度器重试。
  *
@@ -88,7 +88,7 @@ export function createHttpSyncTransport(platform: SyncClientPlatform): SyncTrans
 }
 
 /**
- * 登录设备注册（ADR-0007）：device id 分配后上报 hub。
+ * 登录设备注册（ADR 2026-09-20-local-first-engine）：device id 分配后上报 hub。
  *
  * `backgroundToken`（Android 后台同步，local-first-v3 issue 09）：同时向
  * hub 要一枚只读后台凭据，返回其明文（每次注册轮换）。

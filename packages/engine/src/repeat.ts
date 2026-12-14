@@ -1,12 +1,12 @@
 /**
  * Repeat Rule 纯函数 — 规范化、下一次出现日期与确定性 id 派生
- * （recurring-tasks spec / ADR-0012）。
+ * （recurring-tasks spec / ADR 2026-09-23-deterministic-repeat-instance-ids）。
  *
  * 一切与重复任务相关的计算都是纯函数：不触库、不触时钟、可跨端复用
  * （Engine 设备侧派生、REST hub 侧派生共用同一实现，保证两端派生出
  * 同一逻辑实例的同一 id）。日期以日历日期（YYYY-MM-DD）参与运算；
  * 旧 ISO 计划日期及完成时刻先按显式账号时区解码，与运行设备时区无关
- * （ADR-0013）。
+ * （ADR 2026-09-26-calendar-dates-and-account-time-zone）。
  *
  * 周模式的周期对齐固定为「周一起始」（ISO 周），与界面周起始偏好无关：
  * 周起始是展示偏好，混入规则语义会让不同偏好的设备派生出不同 id。
@@ -388,7 +388,7 @@ function nextMonthlyOccurrence(anchor: Date, rule: RepeatRule): Date {
   return addMonthsClamped(anchor, rule.interval);
 }
 
-// ---------- 确定性 id 派生（ADR-0012） ----------
+// ---------- 确定性 id 派生（ADR 2026-09-23-deterministic-repeat-instance-ids） ----------
 
 /** FNV-1a 32 位（Math.imul 保持 32 位语义，跨端确定）。 */
 function fnv1a32(input: string, seed: number): number {
@@ -410,7 +410,7 @@ function stableHash(...parts: string[]): string {
 /**
  * Repeat Instance id = hash(parentTaskId, canonicalRule, occurrenceDate)。
  * 同一逻辑实例无论由哪台设备派生，id 相同 —— 多设备并发完成天然去重，
- * 字段级 LWW 照常收敛（ADR-0012）。rule 必须先规范化再入哈希。
+ * 字段级 LWW 照常收敛（ADR 2026-09-23-deterministic-repeat-instance-ids）。rule 必须先规范化再入哈希。
  */
 export function deriveRepeatInstanceId(
   parentTaskId: string,
@@ -429,7 +429,7 @@ export function deriveSubtaskId(parentInstanceId: string, ordinal: number): stri
 }
 
 /**
- * 派生 Attachment id = hash(parentInstanceId, 附件序号)（ADR-0019）。
+ * 派生 Attachment id = hash(parentInstanceId, 附件序号)（ADR 2026-10-07-task-attachments-and-blob-store）。
  * 与 Subtask 同一口径：并发派生的两台设备对同一父实例产出同一组附件。
  */
 export function deriveAttachmentId(parentInstanceId: string, ordinal: number): string {

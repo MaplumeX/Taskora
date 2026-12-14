@@ -1,5 +1,5 @@
 /**
- * 存储接口抽象 — Engine 不绑定具体存储实现（ADR-0007）。
+ * 存储接口抽象 — Engine 不绑定具体存储实现（ADR 2026-09-20-local-first-engine）。
  *
  * V1 交付 SQLite 一条路径：
  * - 桌面端：Tauri 侧 rusqlite 适配器（IPC，异步）；

@@ -1,5 +1,5 @@
 /**
- * 合并后的确定性修复（跨字段不变量，.scratch/local-first-v3 issue 01）。
+ * 合并后的确定性修复（跨字段不变量，ADR 2026-09-20-local-first-engine）。
  *
  * 字段级 LWW 逐字段裁决：两台设备分别改了相关字段时，合并结果每个
  * 字段都「合法」、组合却可能违反业务规则（别的项目的分组、Someday
@@ -71,7 +71,7 @@ export function repairEntity(
       // 字段集里没有 scheduledDate 时不推断日期：按「未知」处理，不修
       const date = has('scheduledDate') ? scheduledDateAfterStart(fields) : undefined;
       if (date !== undefined) {
-        // R1：Someday 没有计划日期（ADR 0024）
+        // R1：Someday 没有计划日期（ADR 2026-10-11-things-start-model）
         fix('scheduledDate', date);
         // R2：仅有计划日期的任务可设提醒与重复规则（CONTEXT：Reminder / Repeat Rule）
         if (date === null) {
@@ -111,7 +111,7 @@ export function repairEntity(
       break;
     }
     case 'tag': {
-      // R1：Tag 树不成环（ADR-0016）。两台设备并发互设父 Tag 时，后合并
+      // R1：Tag 树不成环（ADR 2026-10-06-nested-tags）。两台设备并发互设父 Tag 时，后合并
       // 的这一行回到顶层。
       if (id !== undefined && typeof fields.parentId === 'string') {
         const parentOf = probes.tagParent ?? (() => undefined);

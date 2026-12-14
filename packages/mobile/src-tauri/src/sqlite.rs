@@ -1,4 +1,4 @@
-//! Tauri 侧 SQLite — Local Replica 的原生存储（ADR-0007）。
+//! Tauri 侧 SQLite — Local Replica 的原生存储（ADR 2026-09-20-local-first-engine）。
 //!
 //! webview 中的 Engine（`packages/mobile/src/engine/tauri-storage.ts`）
 //! 通过 IPC 命令在这条连接上执行 SQL（command 签名与 desktop 的一致，
@@ -10,7 +10,7 @@
 //!
 //! 连接按用户惰性打开于应用数据目录的 `taskora-<user>.db`，WAL 模式
 //! （登录前不打开任何库）。SQLite 文件即用户数据
-//! 的可导出载体（数据主权，ADR-0007）。状态注册见 `manage_state`，
+//! 的可导出载体（数据主权，ADR 2026-09-20-local-first-engine）。状态注册见 `manage_state`，
 //! IPC 命令统一在 `lib.rs` 注册。
 
 use rusqlite::types::Value as SqlValue;

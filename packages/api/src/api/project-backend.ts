@@ -1,5 +1,5 @@
 /**
- * Project 传输层注入点 — local-first 迁移（ADR-0007 / V2 spec）。
+ * Project 传输层注入点 — local-first 迁移（ADR 2026-09-20-local-first-engine / V2 spec）。
  *
  * 默认实现为 REST（thin-client，web 端在过渡期维持现状）；桌面端在
  * boot 时注入 Engine 实现（`engine/project-backend.engine.ts`），所有

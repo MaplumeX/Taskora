@@ -1,5 +1,5 @@
 /**
- * 移入时机（Logging Mode，ADR 0022）— 设备 Engine 后端：尚未移入 Logbook 的
+ * 移入时机（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）— 设备 Engine 后端：尚未移入 Logbook 的
  * 已了结条目留在原视图与项目任务列表里，Log Completed（推进水位线）后
  * 进入 Logbook。
  */

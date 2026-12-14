@@ -1,5 +1,5 @@
 /**
- * Start 推导（ADR 0024，CONTEXT：Start）：写入路径（Engine 后端 / REST
+ * Start 推导（ADR 2026-10-11-things-start-model，CONTEXT：Start）：写入路径（Engine 后端 / REST
  * 服务）与合并后的修复（invariants.repairEntity）共用这一份。
  */
 

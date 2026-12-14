@@ -1,5 +1,5 @@
 /**
- * 桌面端 Engine 装配与同步调度 — local-first 完全体（ADR-0007 / V2）。
+ * 桌面端 Engine 装配与同步调度 — local-first 完全体（ADR 2026-09-20-local-first-engine / V2）。
  *
  * 登录后：注册 device id → 打开 Local Replica（Tauri 侧 SQLite 文件）→
  * 注入全部域的 Engine backends（Task/Feed/Subtask + Project + Area +
@@ -113,7 +113,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
       transport: createHttpSyncTransport(),
     });
     // 全域注入（V2）：各域沿用 TaskBackend 已验证的注入模式。界面上的编辑经
-    // 撤销历史包装的 Engine 写入（⌘Z，ADR-0024）；副窗口、quick-add 与提醒
+    // 撤销历史包装的 Engine 写入（⌘Z，ADR 2026-10-11-undo-recorded-at-engine-writes）；副窗口、quick-add 与提醒
     // 协调器等其余写入仍用原 Engine，不进本窗口的撤销历史。
     const recorded = undoHistory.attach(engine);
     setTaskBackend(createEngineTaskBackend({ engine: recorded }));
@@ -122,7 +122,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     setTagBackend(createEngineTagBackend({ engine: recorded }));
     setProjectHeadingBackend(createEngineProjectHeadingBackend({ engine: recorded }));
     registerDevice(deviceId).catch(() => undefined); // 注册失败不阻塞本地使用
-    // Engine 激活：SSE 只作「触发 engine pull」的提示通道（ADR-0007），
+    // Engine 激活：SSE 只作「触发 engine pull」的提示通道（ADR 2026-09-20-local-first-engine），
     // 停用 EventStreamApplier 的缓存手术——界面由响应式查询驱动，
     // 避免回声/远端事件的双重刷新与 sortOrder/position 双权威打架。
     setEventStreamCacheSurgery(false);
@@ -133,7 +133,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     // 乐观补丁上屏了写入却不执行。
     restoreQueryDefaults?.();
     restoreQueryDefaults = runQueriesWhileOffline(queryClient);
-    // 副窗口（多窗口，ADR-0025）经主窗口的这个 Engine 读写；它们的 sync
+    // 副窗口（多窗口，ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）经主窗口的这个 Engine 读写；它们的 sync
     // 也走这里的同步调度。
     serveEngine(engine, () => syncNow());
 
@@ -144,7 +144,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
       }
     });
 
-    // Event Stream 作为同步传输层（ADR-0007）：SSE live change 到达即
+    // Event Stream 作为同步传输层（ADR 2026-09-20-local-first-engine）：SSE live change 到达即
     // 拉取增量——远端变更秒级到达（Story 9），周期同步只作兜底。
     unsubscribeRemoteChange?.();
     unsubscribeRemoteChange = onRemoteChangeEvent(() => void syncNow());
@@ -219,7 +219,7 @@ function stopEngine(): void {
   unsubscribeRemoteChange = null;
   void engine?.close().catch(() => undefined);
   engine = null;
-  // 登出丢弃 device id：重新登录分配新 device id（ADR-0007），
+  // 登出丢弃 device id：重新登录分配新 device id（ADR 2026-09-20-local-first-engine），
   // 本地数据（SQLite 文件）保留。
   globalThis.localStorage?.removeItem(DEVICE_ID_KEY);
 }
@@ -276,7 +276,7 @@ function syncNow(): Promise<boolean> {
         return false;
       }
       if (error instanceof SyncHubTooOldError) {
-        // 服务器过旧（ADR-0026）：不停调度，服务器升级后下次同步自动恢复
+        // 服务器过旧（ADR 2026-10-12-client-updates-follow-hub-version）：不停调度，服务器升级后下次同步自动恢复
         setSyncStatus('hub-too-old', await engine!.pendingCount());
         return false;
       }
@@ -296,7 +296,7 @@ function syncNow(): Promise<boolean> {
 }
 
 /**
- * 安装更新、重启之前（ADR-0026）：尽量把 Outbox 推给 hub，最多等 timeoutMs。
+ * 安装更新、重启之前（ADR 2026-10-12-client-updates-follow-hub-version）：尽量把 Outbox 推给 hub，最多等 timeoutMs。
  * 断网或 hub 不可用时照常继续——本地写入已落在 SQLite 里，重启后再同步。
  */
 export async function flushBeforeRestart(timeoutMs = 5_000): Promise<void> {

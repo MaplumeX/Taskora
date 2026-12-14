@@ -71,7 +71,7 @@ describe('formatBytes', () => {
   });
 });
 
-describe('TaskAttachmentList（ADR-0019）', () => {
+describe('TaskAttachmentList（ADR 2026-10-07-task-attachments-and-blob-store）', () => {
   it('列出附件名与大小；点击非图片交给平台打开', async () => {
     renderWithClient(<TaskAttachmentList taskId="task-1" attachments={[attachment()]} />);
     expect(screen.getByText('2.0 KB')).toBeInTheDocument();

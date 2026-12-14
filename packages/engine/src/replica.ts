@@ -141,7 +141,7 @@ function normalizeWriteValue(field: FieldDef, value: unknown): unknown {
   return value;
 }
 
-/** Outbox 条目：普通字段写，或设备发起的 Delete Request（ADR-0008）。 */
+/** Outbox 条目：普通字段写，或设备发起的 Delete Request（ADR 2026-09-20-device-initiated-delete-requests）。 */
 export type OutboxEntry =
   | { rowId: number; revision: number; kind: 'write'; event: OutboxEvent }
   | { rowId: number; revision: number; kind: 'delete'; entity: SyncEntity; id: string };
@@ -170,7 +170,7 @@ export class LocalReplica {
   private listeners = new Set<(change: EngineChange) => void>();
   private changeVersion = 0;
   /**
-   * Compact 登记（ADR-0008）：已被 compact 的实体 id。迟到的远端字段
+   * Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被 compact 的实体 id。迟到的远端字段
    * 变更到达这些 id 时被静默丢弃（Compact 永久获胜，副本与 hub 同规则）。
    * 内存集合是 `_compacted` 表的读缓存：必须跨会话持久——否则重启后
    * Repeat 派生会复用已死的确定性 id，本地建出 hub 永远丢弃的幽灵行。
@@ -205,7 +205,7 @@ export class LocalReplica {
   // ---------- 生命周期 ----------
 
   /** 建表 + 恢复持久化的 HLC 状态；device id 落 meta（设备身份存于
-   * Local Replica，ADR-0007：决胜与审计有稳定主体）。 */
+   * Local Replica，ADR 2026-09-20-local-first-engine：决胜与审计有稳定主体）。 */
   async init(): Promise<void> {
     // schema 版本与迁移（local-first-v3 issue 03）：新建、升级旧库，
     // 或拒绝打开更新版本写入的副本（ReplicaSchemaTooNewError）。
@@ -469,7 +469,7 @@ export class LocalReplica {
     );
   }
 
-  // ---------- 本地写（含 Delete Request，ADR-0008） ----------
+  // ---------- 本地写（含 Delete Request，ADR 2026-09-20-device-initiated-delete-requests） ----------
 
   /**
    * 创建实体：未显式提供的字段取 null（tagIds 为 []），
@@ -571,7 +571,7 @@ export class LocalReplica {
   }
 
   /**
-   * 设备发起的物理删除（Delete Request，ADR-0008）：立即从副本移除
+   * 设备发起的物理删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）：立即从副本移除
    * （UI 即时可见），并把删除请求排进 Outbox 待 flush 推给 hub。hub
    * 处理后广播 Compact Event，其他设备同步移除。级联（Task → Subtask）
    * 与引用清理（SetNull 语义）与 hub 侧同规则。
@@ -584,8 +584,8 @@ export class LocalReplica {
   /**
    * 该 id 是否已被 compact（本地删除、远端 Compact Event 或 bootstrap
    * 登记过的）。Repeat 派生用它判断确定性 id 是否已「死」——已 compact
-   * 的 id 无法经 hub 复活（ADR-0008：复活必须换新 id），派生需回退到
-   * 新生成的 id（ADR-0012 的重派生路径）。
+   * 的 id 无法经 hub 复活（ADR 2026-09-20-device-initiated-delete-requests：复活必须换新 id），派生需回退到
+   * 新生成的 id（ADR 2026-09-23-deterministic-repeat-instance-ids 的重派生路径）。
    */
   isCompacted(entity: SyncEntity, id: string): boolean {
     return this.compacted.has(`${entity}:${id}`);
@@ -729,7 +729,7 @@ export class LocalReplica {
     remote: EntityMergeState,
   ): Promise<'inserted' | 'updated' | null> {
     this.absorbRemoteClocks(remote.clocks);
-    // Compact 永久获胜（ADR-0008）：已 compact 的实体，迟到的远端字段
+    // Compact 永久获胜（ADR 2026-09-20-device-initiated-delete-requests）：已 compact 的实体，迟到的远端字段
     // 变更一律静默丢弃（副本与 hub 同规则），不会「删了又复活」。
     if (this.compacted.has(`${entity}:${id}`)) return null;
     const current = await this.getRaw(entity, id);
@@ -797,7 +797,7 @@ export class LocalReplica {
         const childParents = new Set<string>();
         for (const change of changes) {
           // 更新版本 hub 下发的、本端没有表的实体类型：跳过（协议规则见
-          // ADR-0007「协议版本」——必须理解的新实体由 hub 提高最低版本）。
+          // ADR 2026-09-20-local-first-engine「协议版本」——必须理解的新实体由 hub 提高最低版本）。
           if (!isSyncEntity(change.entity)) continue;
           if (change.kind === 'entity') {
             const applied = await this.mergeRemote(change.entity, change.id, {
@@ -1357,7 +1357,7 @@ export class LocalReplica {
   }
 
   /**
-   * 排入 Delete Request（ADR-0008）。重复删除同 id 幂等：已有 pending
+   * 排入 Delete Request（ADR 2026-09-20-device-initiated-delete-requests）。重复删除同 id 幂等：已有 pending
    * delete 则不再追加；已有的 pending 字段写保留（flush 时 hub 先合并
    * 字段写、再应用删除，顺序不乱）。
    */

@@ -19,7 +19,7 @@ import { AgentEventHub } from './runtime/agent-event-hub';
 import { AgentRuntimeService } from './runtime/agent-runtime.service';
 
 /**
- * Conversational Assistant (see ADR 0003). The Agent runtime is
+ * Conversational Assistant (see ADR 2026-09-16-backend-agent-with-pi-agent-core-byok). The Agent runtime is
  * pi-agent-core based, runs in-process, tools reuse the existing services
  * scoped by userId, LLM access is BYOK.
  */

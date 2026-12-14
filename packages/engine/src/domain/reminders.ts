@@ -197,7 +197,7 @@ export function reminderFireAt(
 
 /**
  * 通知触发日 + 1 的同一时刻（epoch ms）：随计划下发给原生侧，供 App 进程
- * 不在时临时重设「明天」闹钟（原生不重写时区规则，ADR-0014）。触发当天点击
+ * 不在时临时重设「明天」闹钟（原生不重写时区规则，ADR 2026-09-27-android-native-reminder-delivery）。触发当天点击
  * 时与 Reminder Action 的「明天」一致；数据改写仍以 JS 应用队列时的结果为准。
  */
 export function snoozeTomorrowAt(fireAt: number, timeZone: string): number {
@@ -254,7 +254,7 @@ function firstNoteLine(notes: string | null): string | null {
   return chars.length > NOTE_LINE_MAX ? `${chars.slice(0, NOTE_LINE_MAX).join('')}…` : line;
 }
 
-/** 交付给原生的一条提醒：规则与文案都已算完（ADR-0014 的 `sync(plan)` 条目）。 */
+/** 交付给原生的一条提醒：规则与文案都已算完（ADR 2026-09-27-android-native-reminder-delivery 的 `sync(plan)` 条目）。 */
 export interface ReminderDelivery {
   key: string;
   taskId: string;

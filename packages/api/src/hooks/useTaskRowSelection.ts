@@ -21,7 +21,7 @@ export function selectionStateOf(
 /**
  * 行选择/展开语义（Selection ≠ DOM focus，见 CONTEXT.md）。
  *
- * selectedIds 由全局 selection store 承载（ADR-0004，keymap registry
+ * selectedIds 由全局 selection store 承载（ADR 2026-09-17-keymap-registry-and-selection-context，keymap registry
  * 在列表组件之外驱动）；expandedId 沿用 uiInteraction store（与
  * 「新建后自动展开」等鼠标路径共享）。点击循环：idle → selected →
  * expanded → selected（收起）。

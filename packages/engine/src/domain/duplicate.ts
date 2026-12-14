@@ -5,7 +5,7 @@
  *
  * 内容照抄、状态重置（与重复项目的下一轮同一口径）：标题 / 备注 / 日期 /
  * 提醒 / 重复规则 / 归属 / 标签原样复制，副本连同其 Subtask、项目内的
- * Headings 与任务全部为未完成；附件指向同一 Blob（ADR-0019）。
+ * Headings 与任务全部为未完成；附件指向同一 Blob（ADR 2026-10-07-task-attachments-and-blob-store）。
  * 设备与 REST 共用。
  */
 

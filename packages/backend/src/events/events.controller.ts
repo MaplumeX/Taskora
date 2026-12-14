@@ -8,7 +8,7 @@ import { ChangeEventHub } from './change-event-hub.service';
 
 /**
  * The per-user Event Stream: one always-on SSE channel carrying Change
- * Events for every write to the user's data (ADR 0005, tier-1 sync).
+ * Events for every write to the user's data (ADR 2026-09-18-event-stream-push-sync, tier-1 sync).
  *
  * Clients connect with fetch + Bearer header (EventSource cannot send
  * Authorization headers) and reconnect with `?since=<lastSeq>`; the hub

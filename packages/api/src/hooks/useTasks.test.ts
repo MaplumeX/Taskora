@@ -595,7 +595,7 @@ describe('Subtask 插入与重排（optimistic）', () => {
   });
 });
 
-describe('项目进度计数随任务了结乐观更新（ADR 0006：完成 + 取消）', () => {
+describe('项目进度计数随任务了结乐观更新（ADR 2026-09-19-task-terminal-state-settled-at：完成 + 取消）', () => {
   beforeEach(() => vi.clearAllMocks());
 
   const projectTask = { ...baseTask, projectId: 'p1' };

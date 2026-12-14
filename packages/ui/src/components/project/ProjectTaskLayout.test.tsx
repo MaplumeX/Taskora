@@ -541,7 +541,7 @@ describe('ProjectTaskLayout drag sessions', () => {
         headings={[heading, secondHeading]}
         emptyHint="Empty"
       />,
-      // 列表登记在应用壳的共享拖拽上下文里（ADR 0018）。
+      // 列表登记在应用壳的共享拖拽上下文里（ADR 2026-10-07-single-app-level-dnd-context）。
       { wrapper: DndShell },
     );
   }

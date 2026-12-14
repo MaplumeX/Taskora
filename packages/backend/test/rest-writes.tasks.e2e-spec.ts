@@ -320,7 +320,7 @@ dbDescribe('TasksService 写路径（真实 Postgres）', () => {
     await expect(h.tasks.cancel(USER, 'missing')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  // ---------- 有效 Tag（ADR 0015） ----------
+  // ---------- 有效 Tag（ADR 2026-10-01-effective-tags） ----------
 
   it('findAll tagId：命中自身、所属 Project、所属 Area、Project 所属 Area 的 Tag', async () => {
     await seedTag('work');
@@ -403,7 +403,7 @@ dbDescribe('TasksService 写路径（真实 Postgres）', () => {
     expect(await ids('  ', ['home'])).toEqual(['t-milk-area', 't-milk-home']);
   });
 
-  // ---------- 重复派生（ADR-0012） ----------
+  // ---------- 重复派生（ADR 2026-09-23-deterministic-repeat-instance-ids） ----------
 
   async function seedRepeating(data: Record<string, unknown> = {}) {
     await seedTag('tag-1');

@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * （roving tabindex 的 [data-selection-row]）上按 Enter 时，事件冒泡到
  * 外层 div 的 onKeyDown 会同时启动键盘拖拽（isDragging 半透明 +
  * placeholder 蓝线、handleDragStart 还会清空 selection/expanded），
- * 与全局键位（Enter=展开，ADR-0004）叠加后表现为「展开的行像被拖住、
+ * 与全局键位（Enter=展开，ADR 2026-09-17-keymap-registry-and-selection-context）叠加后表现为「展开的行像被拖住、
  * 卡在拖拽态」。此测试保证行内 Enter/Space 不再启动键盘拖拽。
  */
 

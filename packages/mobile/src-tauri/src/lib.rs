@@ -1,9 +1,9 @@
-//! Taskora Android 壳（ADR-0010）：Tauri v2 mobile 薄壳。
+//! Taskora Android 壳（ADR 2026-09-22-tauri-v2-mobile-android）：Tauri v2 mobile 薄壳。
 //!
 //! 与 desktop 同构的 Rust command 面：
 //! - `sqlite`：Local Replica 的 rusqlite 适配层（自 desktop 平移）；
-//! - `session`：会话令牌的应用私有目录明文存储（ADR-0011；Keystore
-//!   JNI 桥已移除，见 ADR-0011 的取舍记录）；
+//! - `session`：会话令牌的应用私有目录明文存储（ADR 2026-09-22-android-session-storage-plaintext；Keystore
+//!   JNI 桥已移除，见 ADR 2026-09-22-android-session-storage-plaintext 的取舍记录）；
 //! - `background` 插件：返回手势级联的根页「退到后台」（back-navigation.ts
 //!   调用；moveTaskToBack，不结束进程）+ 系统栏安全区（WindowInsets 兜底
 //!   env()，safe-area-insets.ts 消费）。
@@ -93,7 +93,7 @@ mod android_settings {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Reminder 投递（ADR-0014）：持久化计划 + 精确闹钟 + 开机恢复。
+        // Reminder 投递（ADR 2026-09-27-android-native-reminder-delivery）：持久化计划 + 精确闹钟 + 开机恢复。
         .plugin(tauri_plugin_reminders::init())
         // 状态栏快速添加（android-status-bar issue 02）：单行自定义布局。
         .plugin(tauri_plugin_statusbar::init())
@@ -101,12 +101,12 @@ pub fn run() {
         // 进程（对齐标准 Android 语义；onBackButtonPress 注册即接管默认返回，
         // 收尾动作由壳层显式选择）。
         .plugin(tauri_plugin_background::init())
-        // 附件（ADR-0019）：交给系统里能打开该类型的应用（FileProvider）。
+        // 附件（ADR 2026-10-07-task-attachments-and-blob-store）：交给系统里能打开该类型的应用（FileProvider）。
         .plugin(tauri_plugin_attachments::init())
-        // 更新提示（ADR-0026）：在系统浏览器里下载 APK（URL 范围见 capabilities）。
+        // 更新提示（ADR 2026-10-12-client-updates-follow-hub-version）：在系统浏览器里下载 APK（URL 范围见 capabilities）。
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            // Local Replica 目录注册（ADR-0007）。Builder 的 setup 与
+            // Local Replica 目录注册（ADR 2026-09-20-local-first-engine）。Builder 的 setup 与
             // invoke_handler 都是「替换」语义，全部命令集中在下方唯一的
             // generate_handler! 列表注册（desktop v0.4.0 的教训）。
             let data_dir = app

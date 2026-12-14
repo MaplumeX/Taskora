@@ -46,7 +46,7 @@ import { MAGIC_PLUS_CANCEL_RADIUS, MAGIC_PLUS_INBOX_ID, isMagicPlus } from './ma
 import { cn } from './utils';
 
 /**
- * 全应用唯一的 DndContext（ADR 0018）：侧边栏与内容区共用，任务 / 项目行
+ * 全应用唯一的 DndContext（ADR 2026-10-07-single-app-level-dnd-context）：侧边栏与内容区共用，任务 / 项目行
  * 才能拖到侧边栏上（Sidebar Drop）。
  *
  * 每个可拖拽的列表（以及侧边栏的项目 / 区域排序）是一个 surface，经
@@ -104,7 +104,7 @@ export const keyboardDragData = { keyboardDrag: true };
 
 /**
  * 只为显式标记的拖拽源启动键盘拖拽。共享 DndContext 的传感器作用于所有
- * 拖拽源，而大多数行的 Enter / Space 是全局键位（ADR-0004），不能被拦成拖拽。
+ * 拖拽源，而大多数行的 Enter / Space 是全局键位（ADR 2026-09-17-keymap-registry-and-selection-context），不能被拦成拖拽。
  */
 class OptInKeyboardSensor extends KeyboardSensor {
   static activators: Activators<KeyboardSensorOptions> = [

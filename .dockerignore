@@ -3,7 +3,6 @@ node_modules
 **/node_modules
 .git
 .gitignore
-.trellis
 .pi
 .pi-subagents
 .codex

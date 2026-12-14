@@ -16,8 +16,8 @@ import {
 import { parseRepeat, type RepeatCandidate } from './repeat-query';
 
 /**
- * When 选择器的自然语言日期输入（`.scratch/when-natural-input`）：把输入框
- * 里的文本解析为有序候选。纯函数，只在 date key 上计算（ADR 0013），today /
+ * When 选择器的自然语言日期输入：把输入框
+ * 里的文本解析为有序候选。纯函数，只在 date key 上计算（ADR 2026-09-26-calendar-dates-and-account-time-zone），today /
  * now 由调用方按账号时区传入。中英文规则同时生效，与界面语言无关；最后一个
  * 词按前缀展开，每输入一个字都能给出候选。
  */

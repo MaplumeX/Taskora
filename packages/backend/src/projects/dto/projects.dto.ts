@@ -10,7 +10,7 @@ import {
 import { Type } from 'class-transformer';
 import { Start, type SettleRemainingTasks } from '@taskora/shared';
 
-/** 项目的 start 只有 ANYTIME / SOMEDAY（ADR 0024）。 */
+/** 项目的 start 只有 ANYTIME / SOMEDAY（ADR 2026-10-11-things-start-model）。 */
 const PROJECT_STARTS = [Start.ANYTIME, Start.SOMEDAY];
 
 import { ReviewIntervalDto } from '../../common/review-interval.dto';

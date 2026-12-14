@@ -110,7 +110,7 @@ export type DataImportFlow = ReturnType<typeof useDataImportFlow>;
 
 /**
  * 导入流程的状态：start(file) 上传并预览 → confirm() 导入 → 结果。导入的
- * 内容作为新数据追加，不覆盖现有数据（`.scratch/data-import/spec.md`）。
+ * 内容作为新数据追加，不覆盖现有数据。
  */
 export function useDataImportFlow() {
   const { t } = useTranslation(['settings', 'common']);

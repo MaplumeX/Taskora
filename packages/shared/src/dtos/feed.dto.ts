@@ -33,10 +33,10 @@ export interface FeedItemBase {
   occurrenceDate?: string | null;
   dueDate: string | null;
   status: TaskStatus | ProjectStatus;
-  /** 了结时间（Settled At，ADR 0006）：task 的 COMPLETED/CANCELLED 与 project 的 COMPLETED 共用此字段；名称保留 completedAt 以兼容前端。 */
+  /** 了结时间（Settled At，ADR 2026-09-19-task-terminal-state-settled-at）：task 的 COMPLETED/CANCELLED 与 project 的 COMPLETED 共用此字段；名称保留 completedAt 以兼容前端。 */
   completedAt: string | null;
   trashedAt: string | null;
-  /** 列表位次（fractional indexing 字符串，ADR-0007）；web 与桌面端共用的排序键。 */
+  /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；web 与桌面端共用的排序键。 */
   position?: string | null;
   /**
    * 计划日期最后一次被写入的时刻（ISO，取该字段的 HLC 墙钟）。只有 Today

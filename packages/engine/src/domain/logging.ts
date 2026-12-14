@@ -1,5 +1,5 @@
 /**
- * 移入时机（CONTEXT：Logging Mode / Unlogged Item，ADR 0022）：已了结的条目
+ * 移入时机（CONTEXT：Logging Mode / Unlogged Item，ADR 2026-10-10-logging-mode-derived-from-account-watermark）：已了结的条目
  * 是否已移入 Logbook，纯推导，不写 Task / Project 字段。
  */
 

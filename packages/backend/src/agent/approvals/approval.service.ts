@@ -26,7 +26,7 @@ interface ApprovalWaiter {
  * error tool result the LLM can respond to naturally.
  *
  * NOTE: waiters live in this process's memory. The approval flow therefore
- * assumes a single backend instance (see ADR 0003); horizontal scaling needs
+ * assumes a single backend instance (see ADR 2026-09-16-backend-agent-with-pi-agent-core-byok); horizontal scaling needs
  * sticky sessions or an externalized wake-up mechanism.
  */
 @Injectable()

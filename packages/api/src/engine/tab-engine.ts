@@ -1,6 +1,6 @@
 /**
  * 多标签页 / 多窗口共享一个 Local Replica（local-first-v3 issue 05；桌面
- * 副窗口见 ADR-0025，通道换成 Tauri event、主窗口固定为 leader）。
+ * 副窗口见 ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine，通道换成 Tauri event、主窗口固定为 leader）。
  *
  * OPFS 的 SQLite 同时只能被一个标签页打开，Outbox 与 HLC 也必须只有一份。
  * 由 Web Locks 选出的 leader 标签页独占副本、持有唯一的 Engine 与同步

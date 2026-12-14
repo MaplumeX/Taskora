@@ -64,7 +64,7 @@ data class PlanSource(
  * 提醒计划的持久化（SharedPreferences + JSON）。
  *
  * 这是原生侧的单一事实来源：JS 进程的内存会随进程消失，系统闹钟却会
- * 持续存在，两者只能靠这份持久化计划对账（ADR-0014）。所有写入走
+ * 持续存在，两者只能靠这份持久化计划对账（ADR 2026-09-27-android-native-reminder-delivery）。所有写入走
  * commit()（同步落盘）：接收器返回后进程随时可能被回收。调用方负责加锁
  * （见 ReminderAlarms.lock）。
  */

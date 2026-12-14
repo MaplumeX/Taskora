@@ -1,7 +1,7 @@
 /**
  * 同步实体注册表 — Engine SQL schema 的唯一事实来源。
  *
- * 字段名与 hub 侧 Prisma schema 的列名一致（契约测试对齐两端，ADR-0007）。
+ * 字段名与 hub 侧 Prisma schema 的列名一致（契约测试对齐两端，ADR 2026-09-20-local-first-engine）。
  * wire 上的值一律 JSON 可序列化：日期为 ISO 字符串、枚举为字符串、
  * tagIds 为字符串数组（hub 侧由关系表物化）。
  *
@@ -57,7 +57,7 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('repeatSourceId'),
       // 出现日（recurring-tasks-v4）：重复链上这一环原定的日期，为空即计划日期。
       f('occurrenceDate'),
-      // 开始状态（INBOX / ANYTIME / SOMEDAY，ADR 0024）
+      // 开始状态（INBOX / ANYTIME / SOMEDAY，ADR 2026-10-11-things-start-model）
       f('start'),
       f('status'),
       f('settledAt'),
@@ -91,7 +91,7 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('title'),
       f('notes'),
       f('status'),
-      // 开始状态（ANYTIME / SOMEDAY，ADR 0024）
+      // 开始状态（ANYTIME / SOMEDAY，ADR 2026-10-11-things-start-model）
       f('start'),
       f('scheduledDate'),
       f('dueDate'),
@@ -152,13 +152,13 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('title'),
       f('color'),
       f('position'),
-      // 父 Tag（嵌套 Tag，ADR-0016）；null 为顶层。
+      // 父 Tag（嵌套 Tag，ADR 2026-10-06-nested-tags）；null 为顶层。
       f('parentId'),
       f('createdAt'),
       f('updatedAt'),
     ],
   },
-  // Attachment（ADR-0019）：只是元数据，文件内容是按 blobHash 寻址的 Blob，
+  // Attachment（ADR 2026-10-07-task-attachments-and-blob-store）：只是元数据，文件内容是按 blobHash 寻址的 Blob，
   // 不走 Change Event。mimeType / size / blobHash 创建后不再改写。
   attachment: {
     name: 'attachment',
@@ -190,7 +190,7 @@ export function isTaskChildEntity(entity: SyncEntity): boolean {
 }
 
 /**
- * 删除级联（ADR-0008）：删除 Task 时级联删除其 Subtask 与 Attachment
+ * 删除级联（ADR 2026-09-20-device-initiated-delete-requests）：删除 Task 时级联删除其 Subtask 与 Attachment
  * （对齐 hub 侧 onDelete: Cascade）。设备侧与 hub 侧适用同一条规则，
  * 孤儿子实体不残留在任何副本。
  */
@@ -208,7 +208,7 @@ export const DELETE_CASCADES: Partial<
 };
 
 /**
- * Compact 引用清理（ADR-0008）：某实体被 compact 后，将其在其它实体上
+ * Compact 引用清理（ADR 2026-09-20-device-initiated-delete-requests）：某实体被 compact 后，将其在其它实体上
  * 的引用字段置 null（对齐 hub 侧 onDelete: SetNull）。仅做本地副本清理，
  * 不携带新时钟——字段级 LWW 仍由真正的字段写裁决，不会以清理写压掉
  * 他人后来的真实编辑。
@@ -307,7 +307,7 @@ export function schemaDdl(): string[] {
     'CREATE INDEX IF NOT EXISTS attachment_task ON attachment (taskId)',
     'CREATE INDEX IF NOT EXISTS project_heading_project ON project_heading (projectId)',
     'CREATE INDEX IF NOT EXISTS tag_parent ON tag (parentId)',
-    // Compact 登记（ADR-0008）：已被物理删除的实体 id，跨会话持久。
+    // Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被物理删除的实体 id，跨会话持久。
     // 只有 id，没有值与时钟——与 hub 的 CompactedEntity 同构。
     // registered_at：本机登记时刻（毫秒），过期清理用（issue 08）。
     `CREATE TABLE IF NOT EXISTS _compacted (

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 /**
  * 触控多选模式（Multi-Select Mode，对齐 Things 3 iPhone 的左滑进入选择）。
  *
- * 与键盘 Selection（selection.store，ADR-0004）是两套独立状态：触控
+ * 与键盘 Selection（selection.store，ADR 2026-09-17-keymap-registry-and-selection-context）是两套独立状态：触控
  * 交互没有 Selection，多选模式是显式进入 / 退出的模式——进入后点击行
  * = 切换勾选，底部工具栏对勾选集合批量执行动作。
  */

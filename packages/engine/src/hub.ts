@@ -43,7 +43,7 @@ type UserState = {
   /** 设备（含虚拟设备 0）已提交的最大 HLC，用于合成基线时钟。 */
   seenWallMs: number;
   /**
-   * Compact 登记（ADR-0008）：已被物理删除的实体 key。迟到的字段写
+   * Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被物理删除的实体 key。迟到的字段写
    * 到达这些 key 时被静默丢弃（Compact 永久获胜，与 NestJS hub 的
    * CompactedEntity 表同规则）。
    */
@@ -51,7 +51,7 @@ type UserState = {
 };
 
 export interface InMemorySyncHubOptions {
-  /** ring buffer 大小（ADR-0005 沿用：~500）。 */
+  /** ring buffer 大小（ADR 2026-09-18-event-stream-push-sync 沿用：~500）。 */
   bufferSize?: number;
   /** 墙钟（测试确定性）。 */
   wallClock?: () => number;
@@ -128,7 +128,7 @@ export class InMemorySyncHub {
         firstFailure ??= error;
       }
     }
-    // 先合并字段写、再应用删除（ADR-0008 同序：字段写 → 删除）
+    // 先合并字段写、再应用删除（ADR 2026-09-20-device-initiated-delete-requests 同序：字段写 → 删除）
     for (const deleteRequest of pushRequest.deletes ?? []) {
       if (!this.knownEntities.includes(deleteRequest.entity)) {
         for (const id of deleteRequest.ids) {
@@ -319,7 +319,7 @@ export class InMemorySyncHub {
     let state = this.users.get(userId);
     if (!state) {
       // Date.now() 种子：hub 重启后 seq 跳变，持旧 cursor 的设备被推入
-      // resync（与 ADR-0005 同一思路）。
+      // resync（与 ADR 2026-09-18-event-stream-push-sync 同一思路）。
       state = {
         entities: new Map(),
         nextSeq: this.wallClock() + 1,
@@ -334,7 +334,7 @@ export class InMemorySyncHub {
 
   private mergeEvent(state: UserState, event: OutboxEvent): void {
     const key = `${event.entity}:${event.id}`;
-    // Compact 永久获胜（ADR-0008）：已 compact 的实体，迟到的字段写
+    // Compact 永久获胜（ADR 2026-09-20-device-initiated-delete-requests）：已 compact 的实体，迟到的字段写
     // 丢弃不重建；重发 Compact Event 让仍持有该行的推送方收敛。
     if (state.compacted.has(key)) {
       this.publish(state, { kind: 'compact', seq: 0, entity: event.entity, ids: [event.id] });
@@ -450,7 +450,7 @@ export class InMemorySyncHub {
   }
 
   /**
-   * 设备发起的 Delete Request（ADR-0008）：物理删除并广播 Compact
+   * 设备发起的 Delete Request（ADR 2026-09-20-device-initiated-delete-requests）：物理删除并广播 Compact
    * Event。Task 级联删除其 Subtask（每用户单调 seq）。幂等：重放
    * （实体已不存在）为 no-op，不产生新事件。
    */

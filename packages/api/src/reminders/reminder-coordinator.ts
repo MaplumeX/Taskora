@@ -7,7 +7,7 @@
  *   App 未运行期间错过的提醒静默丢弃，绝不补发——睡眠唤醒后晚于
  *   REMINDER_LATE_TOLERANCE_MS 的也算错过。已发出的通知在别处被处理
  *   （了结、改期、清除提醒）后由 withdraw 撤下。
- * - system（Android，ADR-0014）：每次重算把完整期望集交给 shell.sync，
+ * - system（Android，ADR 2026-09-27-android-native-reminder-delivery）：每次重算把完整期望集交给 shell.sync，
  *   由原生插件持久化、差量、设置闹钟与投递。协调器不保存任何注册状态
  *   ——进程会被回收，系统闹钟却持续存在，对账只能在原生侧做。随计划
  *   附上全部仍有效的提醒时刻（liveReminders），原生据此撤下已失效的通知。

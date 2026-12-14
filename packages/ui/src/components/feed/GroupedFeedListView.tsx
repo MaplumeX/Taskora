@@ -306,7 +306,7 @@ function isRowKey(key: string) {
   return key.startsWith(TASK_DND_PREFIX) || key.startsWith(PROJECT_ROW_DND_PREFIX);
 }
 
-/** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 0018）。 */
+/** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 2026-10-07-single-app-level-dnd-context）。 */
 function isFeedKey(key: string) {
   return (
     isRowKey(key) || key.startsWith(CONTAINER_DND_PREFIX) || key.startsWith(HEADER_DND_PREFIX)
@@ -493,7 +493,7 @@ export function GroupedFeedListView({
     });
   });
 
-  // 注册当前可见行（ADR-0004）：组头行携带 groupHeader 元数据供「下方新建」
+  // 注册当前可见行（ADR 2026-09-17-keymap-registry-and-selection-context）：组头行携带 groupHeader 元数据供「下方新建」
   // 预填父级与 Alt+↑/↓ 组边界钳制；所有行始终可见。
   const rows = React.useMemo<SelectionRow[]>(
     () =>

@@ -1,7 +1,7 @@
 import type { Readable } from 'node:stream';
 
 /**
- * Blob 存储（ADR-0019）：Attachment 的文件内容，按 sha256 内容寻址、写入后
+ * Blob 存储（ADR 2026-10-07-task-attachments-and-blob-store）：Attachment 的文件内容，按 sha256 内容寻址、写入后
  * 不可变。按用户隔离——同一用户内同内容只存一份，跨用户从不去重（hash 不能
  * 被用来探测别人是否有某个文件）。
  *

@@ -15,7 +15,7 @@
 
 @layer base {
   /*
-   * Things 3 式「纸面安静感」（.scratch/things3-visual-language/spec.md）：
+   * Things 3 式「纸面安静感」（ADR 2026-09-27-things3-visual-language）：
    * 白纸内容区 + 浅灰侧边栏；蓝色只做交互 / 选中；黄（今天）、红（Deadline）、
    * 绿（Logbook）只承载语义。
    */

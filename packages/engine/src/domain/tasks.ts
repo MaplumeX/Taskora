@@ -109,7 +109,7 @@ export function taskUpdatePutsBack(input: UpdateTaskDto): boolean {
 }
 
 /**
- * 编辑任务（ADR 0024）：
+ * 编辑任务（ADR 2026-10-11-things-start-model）：
  * - 改计划（start 或日期）时两者一起写。设日期即 ANYTIME；SOMEDAY 清除
  *   日期；ANYTIME 未给日期时沿用原日期（Clear 显式给 null）。
  * - 移入 Inbox（start 为 INBOX）同时清除归属与计划，截止日期保留；同一次
@@ -179,7 +179,7 @@ export function planTaskUpdate(
   return patch;
 }
 
-// ---------- 生命周期（CONTEXT：Completed / Cancelled / Trash，ADR 0006） ----------
+// ---------- 生命周期（CONTEXT：Completed / Cancelled / Trash，ADR 2026-09-19-task-terminal-state-settled-at） ----------
 
 /** 移入 Trash：被丢弃的工作不再提醒。 */
 export function taskTrashPatch(now: string): TaskPatch {

@@ -36,7 +36,7 @@ export default function Calendar() {
   const [openDay, setOpenDay] = useState<Date | null>(null);
 
   const tasksByDate = useMemo(() => groupByScheduledDate(tasks), [tasks]);
-  // 日历订阅的日程（ADR 0023）：按当前月网格的 6 周区间查询
+  // 日历订阅的日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：按当前月网格的 6 周区间查询
   const [gridFrom, gridTo] = useMemo(() => {
     const cells = buildMonthCells(anchor, weekStartsOn);
     return [toInputDateValue(cells[0]), toInputDateValue(cells[cells.length - 1])];

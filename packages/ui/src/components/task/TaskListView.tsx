@@ -41,7 +41,7 @@ export function TaskListView({
   const reorderTasks = useReorderTasks();
   // 与 TaskList 的拖拽同一开关：可排序时 ⌘↑/⌘↓ 也可用。
   const reorderable = sortable ?? true;
-  // 注册当前可见行为全局键盘 Selection 的可遍历序列（ADR-0004）。
+  // 注册当前可见行为全局键盘 Selection 的可遍历序列（ADR 2026-09-17-keymap-registry-and-selection-context）。
   const rows = useMemo(
     () =>
       tasks.map((task) => ({

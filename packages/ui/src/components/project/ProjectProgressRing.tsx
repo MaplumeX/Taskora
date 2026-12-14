@@ -76,7 +76,7 @@ export function ProjectProgressPie({
   size = 20,
 }: Pick<Props, 'total' | 'completed' | 'projectStatus' | 'start' | 'size'>) {
   const isChecked = projectStatus === ProjectStatus.COMPLETED;
-  // 取消不属于项目模型（ADR 0006 out of scope）；作防御性呈现，与未来扩展兼容。
+  // 取消不属于项目模型（ADR 2026-09-19-task-terminal-state-settled-at out of scope）；作防御性呈现，与未来扩展兼容。
   const isCancelled = projectStatus === ('CANCELLED' as ProjectStatus);
   const ratio = total > 0 ? completed / total : 0;
   const offset = PIE_CIRCUMFERENCE * (1 - ratio);

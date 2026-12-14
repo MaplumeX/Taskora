@@ -1,5 +1,5 @@
 /**
- * 日历订阅（Calendar Subscription）与日程（Calendar Event），ADR 0023。
+ * 日历订阅（Calendar Subscription）与日程（Calendar Event），ADR 2026-10-10-calendar-subscriptions-fetched-by-hub。
  *
  * 订阅存在 hub、经 REST 管理；日程由 hub 拉取订阅的 ICS 后展开，只读，
  * 不是 Task、不进 Local Replica。

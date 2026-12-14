@@ -1,4 +1,4 @@
-//! Taskora 安卓 Reminder 投递本地插件（ADR-0014，reminders issue 03）。
+//! Taskora 安卓 Reminder 投递本地插件（ADR 2026-09-27-android-native-reminder-delivery，reminders issue 03）。
 //!
 //! JS 只负责计算规则（期望集），经 `sync` 整体交付；原生侧持久化计划、
 //! 自行差量、设置精确闹钟、开机/升级/启动后重新设置、到点发通知，并管理

@@ -20,7 +20,7 @@ export const calendarKeys = {
     ['calendar', 'events', from, to, timeZone] as const,
 };
 
-/** 日历订阅（ADR 0023），设置页与日程查询共用。 */
+/** 日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub），设置页与日程查询共用。 */
 export function useCalendarSubscriptions() {
   return useQuery({
     queryKey: calendarKeys.subscriptions,

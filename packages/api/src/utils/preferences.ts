@@ -100,7 +100,7 @@ export function normalizePreferences(
     obj.defaultReviewIntervals,
     defaults.defaultReviewIntervals ?? DEFAULT_REVIEW_INTERVALS,
   );
-  // 移入时机（ADR 0022）：LWW，载荷里有就以载荷为准（null 也是值），
+  // 移入时机（ADR 2026-10-10-logging-mode-derived-from-account-watermark）：LWW，载荷里有就以载荷为准（null 也是值），
   // 缺失或脏值保留默认（本地现状）。
   const loggingMode = isLoggingMode(obj.loggingMode)
     ? obj.loggingMode

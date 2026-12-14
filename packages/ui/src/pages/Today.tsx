@@ -27,7 +27,7 @@ export default function Today() {
   const { visible, filtering, bar } = useTagFilter(items, effectiveTags.ofFeedItem);
   // New in Today：未读新到条目留在原位、行首带黄点；横幅「好」全部确认。
   const freshKeys = useNewInTodayKeys(items);
-  // 日历订阅的日程（ADR 0023）：与 Upcoming 同一查询区间，共用缓存
+  // 日历订阅的日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：与 Upcoming 同一查询区间，共用缓存
   const eventRange = upcomingDateRange(today);
   const events = useCalendarEvents(eventRange.from, eventRange.to).get(today) ?? [];
 

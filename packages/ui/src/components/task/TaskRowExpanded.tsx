@@ -95,7 +95,7 @@ export function TaskRowExpanded({ task, current }: Props) {
         fileOver && 'bg-accent/40 ring-1 ring-inset ring-primary/40',
       )}
       onClick={(e) => e.stopPropagation()}
-      // 从文件管理器拖入文件即添加为附件（ADR-0019）：原生 HTML5 文件拖放，
+      // 从文件管理器拖入文件即添加为附件（ADR 2026-10-07-task-attachments-and-blob-store）：原生 HTML5 文件拖放，
       // 与 dnd-kit 的行拖拽（含 Sidebar Drop）互不干扰。
       onDragOver={(e) => {
         if (!carriesFiles(e)) return;

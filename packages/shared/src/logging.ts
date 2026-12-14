@@ -1,5 +1,5 @@
 /**
- * 移入时机（Logging Mode，ADR 0022）：已了结的 Task / Project 何时离开原视图、
+ * 移入时机（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）：已了结的 Task / Project 何时离开原视图、
  * 成为 Logbook Entry。是否已移入是推导出来的（见 engine settledIsLogged），
  * 这里只有账号偏好的形状与写入规则。
  */

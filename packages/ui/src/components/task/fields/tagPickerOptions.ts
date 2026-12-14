@@ -12,7 +12,7 @@ export type TagPickerRow =
   | { kind: 'create'; id: 'create'; title: string };
 
 /**
- * 无搜索词：按 Tag 树先序排列、逐层缩进（嵌套 Tag，ADR-0016），同级保持
+ * 无搜索词：按 Tag 树先序排列、逐层缩进（嵌套 Tag，ADR 2026-10-06-nested-tags），同级保持
  * tags 的列表顺序。有搜索词：扁平结果，前缀命中先于包含命中，带父路径
  * 区分同名 Tag；与已有 Tag 不重名（去首尾空白、不区分大小写）时末尾追加
  * 新建项。

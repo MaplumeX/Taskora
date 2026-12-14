@@ -1,5 +1,5 @@
 /**
- * Engine 实现的 Area 传输层 — 桌面端完全体（V2 spec，ADR-0007）。
+ * Engine 实现的 Area 传输层 — 桌面端完全体（V2 spec，ADR 2026-09-20-local-first-engine）。
  *
  * Area 的增删改/重排全部本地（软引用关系由删除原语按 SetNull 语义
  * 清理）。语义与 AreasService 对齐（新建追加末尾、tagIds 全量 set、
@@ -110,7 +110,7 @@ export function createEngineAreaBackend(options: EngineAreaBackendOptions): Area
         'task',
         plan.tasks.map(({ id: taskId, patch }) => ({ id: taskId, patch: { ...patch } })),
       );
-      // 区域本身物理删除（Delete Request，ADR-0008）；副本侧对 Task/Project 的
+      // 区域本身物理删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）；副本侧对 Task/Project 的
       // areaId 引用按 SetNull 语义清理，与 hub 侧 onDelete: SetNull 一致。
       await engine.delete('area', [id]);
     },

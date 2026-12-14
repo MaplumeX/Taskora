@@ -29,7 +29,7 @@ let unsubscribeAuth: (() => void) | null = null;
 
 /** Install the singleton at the app entry point (idempotent). */
 /**
- * 远端变更到达通知（ADR-0007）：SSE 的 Event Stream 作为同步协议的
+ * 远端变更到达通知（ADR 2026-09-20-local-first-engine）：SSE 的 Event Stream 作为同步协议的
  * 传输层——任何 live change 帧都提示 hub 有新变更，桌面端可据此立即
  * 拉取增量（秒级到达），而不等下一个周期同步。
  */
@@ -45,7 +45,7 @@ export function onRemoteChangeEvent(listener: () => void): () => void {
 
 /**
  * 缓存手术开关（桌面端 local-first）：Engine 激活时关闭——SSE 仅作
- * 「触发 engine pull」的提示通道（ADR-0007），缓存失效由 engine.onChange
+ * 「触发 engine pull」的提示通道（ADR 2026-09-20-local-first-engine），缓存失效由 engine.onChange
  * 驱动，避免同一事件的双重失效与 applier 的 sortOrder/createdAt 排序
  * 与副本 Position 排序两个权威打架；退回 REST 后端时恢复。
  */
@@ -206,7 +206,7 @@ class EventStreamConnection {
         if (cacheSurgeryEnabled) {
           this.applier.push(event as ChangeEvent);
         }
-        // 同步传输层（ADR-0007）：live change 到达 → 通知 engine 立即 pull。
+        // 同步传输层（ADR 2026-09-20-local-first-engine）：live change 到达 → 通知 engine 立即 pull。
         remoteChangeListener?.();
         break;
       }

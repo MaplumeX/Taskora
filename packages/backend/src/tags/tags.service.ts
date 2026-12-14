@@ -24,7 +24,7 @@ export class TagsService {
   }
 
   /**
-   * 校验父 Tag：必须是该用户的 Tag，且不能让树成环（嵌套 Tag，ADR-0016）。
+   * 校验父 Tag：必须是该用户的 Tag，且不能让树成环（嵌套 Tag，ADR 2026-10-06-nested-tags）。
    * 并发写出的环由 hub 合并后修复，这里只拒绝能直接看出来的。
    */
   private async assertParent(userId: string, id: string, parentId: string | null | undefined) {

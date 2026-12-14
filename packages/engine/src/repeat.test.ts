@@ -494,7 +494,7 @@ describe('skipOccurrenceDate — 跳过本次的目标日期', () => {
   });
 });
 
-describe('确定性 id 派生（ADR-0012）', () => {
+describe('确定性 id 派生（ADR 2026-09-23-deterministic-repeat-instance-ids）', () => {
   it('同一逻辑输入（任意键序）派生同一 id；不同 occurrence/rule 派生不同 id', () => {
     const a = deriveRepeatInstanceId('task-1', rule({ unit: 'day' }), '2026-02-02');
     const aAgain = deriveRepeatInstanceId(

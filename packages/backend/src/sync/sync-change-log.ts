@@ -19,7 +19,7 @@ export interface SyncPullResult {
 export const SYNC_PULL_PAGE_SIZE = 1000;
 
 /**
- * 同步变更日志（hub 侧 pull 面，ADR-0007）：每用户单调 seq 的 Change
+ * 同步变更日志（hub 侧 pull 面，ADR 2026-09-20-local-first-engine）：每用户单调 seq 的 Change
  * Event 序列。
  *
  * seq 从 1 起步，1 本身不对应任何变更（counter 的 prunedThrough 初值即 1），

@@ -29,7 +29,7 @@ export function AppShell() {
   // visualViewport 驱动，其余端未设置 → 0px，等价 h-dvh）。
   // 手机端主列顶部让出状态栏（edge-to-edge 下内容铺到系统栏后面）；
   // 桌面端各栏让出自绘外壳的拖拽带（--titlebar-h，desktop 壳注入，其余端 0）。
-  // 侧边栏与内容区共用一个拖拽上下文（ADR 0018）：任务 / 项目行可拖到侧边栏。
+  // 侧边栏与内容区共用一个拖拽上下文（ADR 2026-10-07-single-app-level-dnd-context）：任务 / 项目行可拖到侧边栏。
   return (
     <SidebarDropProvider>
       <div {...preloadIntent} className="flex h-[calc(100dvh-var(--kb-inset,0px))] w-full">
@@ -57,7 +57,7 @@ export function AppShell() {
         <KeyboardShortcuts />
         {/* 同步指示器（V2）：仅在离线 / 需要升级时出现在角落，不拦操作 */}
         <SyncIndicator />
-        {/* 更新提示（ADR-0026）：仅桌面端 / Android 准备好服务器版本的安装包后出现 */}
+        {/* 更新提示（ADR 2026-10-12-client-updates-follow-hub-version）：仅桌面端 / Android 准备好服务器版本的安装包后出现 */}
         <UpdatePrompt />
       </div>
     </SidebarDropProvider>

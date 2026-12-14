@@ -24,7 +24,7 @@ export function buildProjectViewWhere(
   keepsSettled = false,
 ): Prisma.ProjectWhereInput {
   const where: Prisma.ProjectWhereInput = {};
-  // 非立即模式下排期视图还留着尚未移入 Logbook 的已完成项目（ADR 0022）
+  // 非立即模式下排期视图还留着尚未移入 Logbook 的已完成项目（ADR 2026-10-10-logging-mode-derived-from-account-watermark）
   const listed = keepsSettled ? undefined : ProjectStatus.ACTIVE;
   switch (view) {
     case 'inbox':

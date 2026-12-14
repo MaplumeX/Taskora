@@ -1,5 +1,5 @@
 /**
- * Native session storage: 应用私有目录明文 JSON（ADR-0011，android-app
+ * Native session storage: 应用私有目录明文 JSON（ADR 2026-09-22-android-session-storage-plaintext，android-app
  * issue 03）。
  *
  * 落盘住在 Rust 侧（src-tauri/src/session.rs）：
@@ -7,8 +7,8 @@
  * - `session_write { serverUrl, tokens }`：原子写入；
  * - `session_clear`：登出删除会话文件。
  *
- * ADR-0009 的 Android Keystore JNI 桥在真机登录时崩溃（无法定位根因，
- * 无真机日志），ADR-0011 采纳明文降级：未 root 设备仍受 Linux 沙箱
+ * ADR 2026-09-22-android-keystore-session-token 的 Android Keystore JNI 桥在真机登录时崩溃（无法定位根因，
+ * 无真机日志），ADR 2026-09-22-android-session-storage-plaintext 采纳明文降级：未 root 设备仍受 Linux 沙箱
  * 保护，root/备份提取面前明文裸奔（已知取舍）。
  *
  * 对齐 desktop 的注入模式与内存/在飞写串行语义（见 desktop

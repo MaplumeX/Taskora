@@ -1,5 +1,5 @@
 /**
- * AttachmentsService 写路径（真实 Postgres + 真实 Sync Hub，ADR-0019）。
+ * AttachmentsService 写路径（真实 Postgres + 真实 Sync Hub，ADR 2026-10-07-task-attachments-and-blob-store）。
  *
  * REST 写附件元数据经合并器落库、与变更日志同事务；归属经父 Task 认领；
  * 内容字段不可改；删除 Task 时级联登记附件。

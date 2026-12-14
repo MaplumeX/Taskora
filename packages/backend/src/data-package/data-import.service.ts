@@ -14,7 +14,7 @@ import { DataPackageError, upgradeDataPackage } from './package-format';
 import { openPackage, type OpenedPackage } from './package-reader';
 
 /**
- * 数据包导入（「导入为副本」，`.scratch/data-import/spec.md`）：上传落盘并
+ * 数据包导入（「导入为副本」）：上传落盘并
  * 预览，确认后先写 Blob，再在一个 writeAsHub 事务里写入全部行——经合并器
  * 与 repairEntity，变更日志随数据提交，设备经事件流拉到新数据。事务失败
  * 时已写的 Blob 由 Blob GC 在宽限期后回收。

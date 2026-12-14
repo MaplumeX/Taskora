@@ -1,5 +1,5 @@
 /**
- * Project Heading 传输层注入点 — local-first 迁移（ADR-0007 / V2 spec）。
+ * Project Heading 传输层注入点 — local-first 迁移（ADR 2026-09-20-local-first-engine / V2 spec）。
  * 注入模式沿用 TaskBackend 已验证的先例（interface + REST 默认 + setter）。
  */
 

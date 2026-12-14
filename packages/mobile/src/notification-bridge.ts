@@ -5,7 +5,7 @@ import type { ReminderReliabilityStatus } from '@taskora/api';
 /**
  * 通知授权的实时原生查询（reminders / status-bar 同一口径）。
  *
- * 走仓库内 reminders 插件（ADR-0014），不经 tauri-plugin-notification：
+ * 走仓库内 reminders 插件（ADR 2026-09-27-android-native-reminder-delivery），不经 tauri-plugin-notification：
  * 后者的 guest-js 读的是会话内缓存的 window.Notification.permission，且其
  * requestPermissions 在 Android 13+ 已授权时永不 resolve。
  */

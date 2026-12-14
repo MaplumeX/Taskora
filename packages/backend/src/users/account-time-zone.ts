@@ -27,7 +27,7 @@ export async function userCalendarZones(
   };
 }
 
-/** 视图判定的上下文：账号时区、当前时刻与移入时机（ADR 0022）。 */
+/** 视图判定的上下文：账号时区、当前时刻与移入时机（ADR 2026-10-10-logging-mode-derived-from-account-watermark）。 */
 export async function userViewContext(
   prisma: PrismaService,
   userId: string,

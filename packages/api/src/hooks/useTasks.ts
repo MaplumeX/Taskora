@@ -67,7 +67,7 @@ export const taskKeys = {
 };
 
 // Engine 模式的查询依赖（local-first-v3 issue 06）：任务行嵌入标签芯片，
-// 详情另含子任务；tagId 按有效 Tag 匹配，还依赖 Project / Area 的 Tag（ADR 0015）；
+// 详情另含子任务；tagId 按有效 Tag 匹配，还依赖 Project / Area 的 Tag（ADR 2026-10-01-effective-tags）；
 // Anytime / Someday / Logbook 的任务可见性依赖所属 Project 状态。
 export function tasksQueryDefinition(params?: TaskQuery) {
   const needsProject =
@@ -189,7 +189,7 @@ function patchTaskInLists(
 
 /**
  * 了结 / 恢复任务时一并乐观修补所属项目的进度计数（完成 + 取消 / 非 Trash
- * 总数，ADR 0006）：进度饼在勾选当下就开始过渡，不等写后重查。
+ * 总数，ADR 2026-09-19-task-terminal-state-settled-at）：进度饼在勾选当下就开始过渡，不等写后重查。
  */
 const TASK_STATUS_ROOTS = [...TASK_LIST_ROOTS, 'projects', 'project'];
 

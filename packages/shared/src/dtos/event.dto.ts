@@ -6,7 +6,7 @@ import type { TagResponseDto } from './tag.dto';
 import type { TaskResponseDto } from './task.dto';
 
 /**
- * Change Event / Event Stream types (ADR 0005, tier-1 push sync).
+ * Change Event / Event Stream types (ADR 2026-09-18-event-stream-push-sync, tier-1 push sync).
  *
  * A Change Event is emitted for every Prisma write on a covered entity.
  * Payloads use the entity's list-DTO shape so clients can write them

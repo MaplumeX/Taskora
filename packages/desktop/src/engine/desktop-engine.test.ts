@@ -74,7 +74,7 @@ describe('desktop-engine 冷启动首屏', () => {
     }
   });
 
-  it('安装更新前推送 Outbox：同步挂起时不无限等待（ADR-0026）', async () => {
+  it('安装更新前推送 Outbox：同步挂起时不无限等待（ADR 2026-10-12-client-updates-follow-hub-version）', async () => {
     const { initDesktopEngine, flushBeforeRestart } = await import('./desktop-engine');
     const { isLiveQueryMode } = await import('@taskora/api');
     initDesktopEngine(new QueryClient());

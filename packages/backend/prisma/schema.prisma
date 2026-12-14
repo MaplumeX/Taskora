@@ -58,7 +58,7 @@ model Area {
   tasks     Task[]
   tags      AreaTag[]
 
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position       String?
   /// Review Interval（回顾间隔）：{ unit, count } 的 JSON 文本；为空即跟随默认。
   reviewInterval String?
@@ -69,10 +69,10 @@ model Area {
   /// Hide Later Items（隐藏稍后项）：列表页是否隐藏稍后项；默认显示。
   hideLaterItems Boolean   @default(false)
   fieldClocks    Json?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests   Json?
 
-  @@index([userId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([userId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 enum ProjectStatus {
@@ -94,7 +94,7 @@ model Project {
   headings  ProjectHeading[]
 
   status         ProjectStatus @default(ACTIVE)
-  /// Start（ADR 0024）：ANYTIME / SOMEDAY，项目不取 INBOX；有计划日期时恒为 ANYTIME。
+  /// Start（ADR 2026-10-11-things-start-model）：ANYTIME / SOMEDAY，项目不取 INBOX；有计划日期时恒为 ANYTIME。
   start          Start         @default(ANYTIME)
   scheduledDate  DateTime?
   dueDate        DateTime?
@@ -117,17 +117,17 @@ model Project {
 
   tags         ProjectTag[]
   fieldClocks  Json?
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
   /// Feed Position：项目行在 feed 视图中与任务混排的位次（与 Task.position 同一键空间）；
   /// 为空时 feed 退回 position。不影响侧边栏顺序（feed-project-ordering spec）。
   feedPosition String?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
   @@index([userId])
   @@index([repeatSourceId])
-  @@index([areaId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([areaId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 model AreaTag {
@@ -162,7 +162,7 @@ enum TaskStatus {
   CANCELLED
 }
 
-/// Start（开始状态，ADR 0024）：对应 Things 3 的 TMTask.start。
+/// Start（开始状态，ADR 2026-10-11-things-start-model）：对应 Things 3 的 TMTask.start。
 enum Start {
   INBOX
   ANYTIME
@@ -178,7 +178,7 @@ model Tag {
   id           String       @id @default(uuid())
   title        String
   color        String       @default("#3B82F6")
-  /// 父 Tag（嵌套 Tag，ADR-0016）；null 为顶层。删除父 Tag 时子 Tag 提升为顶层。
+  /// 父 Tag（嵌套 Tag，ADR 2026-10-06-nested-tags）；null 为顶层。删除父 Tag 时子 Tag 提升为顶层。
   parentId     String?
   parent       Tag?         @relation("TagTree", fields: [parentId], references: [id], onDelete: SetNull)
   children     Tag[]        @relation("TagTree")
@@ -190,13 +190,13 @@ model Tag {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   fieldClocks  Json?
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
   @@index([userId])
-  @@index([parentId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([parentId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 model TaskTag {
@@ -227,7 +227,7 @@ model Task {
   repeatSourceId String?
   /// 出现日（recurring-tasks-v4）：重复链上这一环原定的日历日（UTC 零点编码）；为空即计划日期。
   occurrenceDate DateTime?
-  /// Start（ADR 0024）：INBOX 只用于无归属、无日期的任务；有计划日期时恒为 ANYTIME。
+  /// Start（ADR 2026-10-11-things-start-model）：INBOX 只用于无归属、无日期的任务；有计划日期时恒为 ANYTIME。
   start          Start         @default(INBOX)
   status         TaskStatus    @default(ACTIVE)
   settledAt      DateTime?
@@ -252,9 +252,9 @@ model Task {
 
   tags         TaskTag[]
   fieldClocks  Json?
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
   @@index([userId])
@@ -262,7 +262,7 @@ model Task {
   @@index([projectId])
   @@index([headingId])
   @@index([repeatSourceId])
-  @@index([areaId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([areaId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 model Subtask {
@@ -270,20 +270,20 @@ model Subtask {
   title        String
   status       TaskStatus @default(ACTIVE)
   settledAt    DateTime?
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
   taskId       String
   task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   fieldClocks  Json?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
-  @@index([taskId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([taskId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
-/// Task 附件的元数据（ADR-0019）。文件内容是按 blobHash（sha256）寻址的
+/// Task 附件的元数据（ADR 2026-10-07-task-attachments-and-blob-store）。文件内容是按 blobHash（sha256）寻址的
 /// Blob，存在 BlobStore 里，不在数据库中。mimeType / size / blobHash 创建后不再改写。
 model Attachment {
   id           String   @id @default(uuid())
@@ -291,15 +291,15 @@ model Attachment {
   mimeType     String   @default("application/octet-stream")
   size         Int      @default(0)
   blobHash     String
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
   taskId       String
   task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-  /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
   fieldClocks  Json?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
   @@index([taskId])
@@ -309,7 +309,7 @@ model Attachment {
 model ProjectHeading {
   id           String        @id @default(uuid())
   title        String
-  /// Position：fractional indexing 排序位次（ADR-0007）；列表顺序只看它。
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）；列表顺序只看它。
   position     String?
   userId       String
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -321,14 +321,14 @@ model ProjectHeading {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   fieldClocks  Json?
-  /// 字段值摘要（ADR-0007）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
+  /// 字段值摘要（ADR 2026-09-20-local-first-engine）：REST 写绕过合并器时用于判定哪个字段被改动、只重置该字段的时钟。
   fieldDigests Json?
 
   @@index([userId])
-  @@index([projectId]) /// 字段级 LWW 时钟（ADR-0007）：{field: "hlc:deviceId"}。
+  @@index([projectId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
-/// BYOK configuration for the conversational Assistant (see ADR 0003).
+/// BYOK configuration for the conversational Assistant (see ADR 2026-09-16-backend-agent-with-pi-agent-core-byok).
 /// One row per user; the API key is AES-256-GCM encrypted at rest.
 model AgentConfig {
   id              String   @id @default(uuid())
@@ -389,7 +389,7 @@ model AgentApproval {
   @@index([conversationId])
 }
 
-/// 登录设备（ADR-0007）：device id 在登录时分配、持久保存于 Local Replica；
+/// 登录设备（ADR 2026-09-20-local-first-engine）：device id 在登录时分配、持久保存于 Local Replica；
 /// 登出保留本地数据，重新登录分配新 device id。
 model Device {
   id                       String    @id @default(uuid())
@@ -409,7 +409,7 @@ model Device {
   @@index([userId])
 }
 
-/// Compact 登记（ADR-0008）：已被物理删除（Delete Request / hub GC）的
+/// Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被物理删除（Delete Request / hub GC）的
 /// 实体 id。迟到的设备字段写到达这些实体时被静默丢弃（Compact 永久
 /// 获胜，副本与 hub 同规则）。这不是墓碑：不承载值与时钟，仅登记
 /// 「该 id 已不存在，拒绝重建」。与对应的 Compact Event 同期清理
@@ -427,7 +427,7 @@ model CompactedEntity {
   @@index([createdAt])
 }
 
-/// 同步变更日志（ADR-0007）：每用户单调 seq 的 Change Event 序列，设备凭
+/// 同步变更日志（ADR 2026-09-20-local-first-engine）：每用户单调 seq 的 Change Event 序列，设备凭
 /// Sync Cursor 增量拉取。保留 30 天（PrismaSyncChangeLog.prune）。
 model SyncChange {
   userId    String
@@ -450,7 +450,7 @@ model SyncCounter {
   user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-/// 外部日历订阅（ADR 0023）：hub 按 URL 拉取 ICS，日程只读显示在 Today /
+/// 外部日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：hub 按 URL 拉取 ICS，日程只读显示在 Today /
 /// Upcoming / Calendar。经 REST 管理，不是同步实体（不进 Local Replica）。
 model CalendarSubscription {
   id            String    @id @default(uuid())
@@ -471,7 +471,7 @@ model CalendarSubscription {
   @@index([userId])
 }
 
-/// 一次数据包导入（.scratch/data-import）：按 exportId 提示「已导入过」。
+/// 一次数据包导入：按 exportId 提示「已导入过」。
 model DataImport {
   id         String   @id @default(uuid())
   userId     String

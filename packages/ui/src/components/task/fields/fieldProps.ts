@@ -5,7 +5,7 @@ import type { RepeatRule, Start, TagResponseDto } from '@taskora/shared';
  * 使同一组字段组件可复用于两种实体。
  */
 export interface ScheduledFieldCurrent {
-  /** 开始状态（ADR 0024）：SOMEDAY 时没有计划日期。 */
+  /** 开始状态（ADR 2026-10-11-things-start-model）：SOMEDAY 时没有计划日期。 */
   start?: Start | null;
   scheduledDate?: string | null;
   /** Reminder（HH:mm）：仅 Task 提供（Project 不设 Reminder）。 */

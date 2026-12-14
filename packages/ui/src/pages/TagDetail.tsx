@@ -17,8 +17,8 @@ import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
 import { tagAncestors, tagForest } from '@/components/tags/tagTree';
 
 /**
- * Tag 详情（tags-things3 issue 06）：按有效 Tag（ADR 0015）列出带这个 Tag
- * 或其任一子孙 Tag（ADR-0016）的未了结 Project 与任务，按 Area / Project
+ * Tag 详情（tags-things3 issue 06）：按有效 Tag（ADR 2026-10-01-effective-tags）列出带这个 Tag
+ * 或其任一子孙 Tag（ADR 2026-10-06-nested-tags）的未了结 Project 与任务，按 Area / Project
  * 分组。页头带父路径；过滤栏只列本 Tag 的子 Tag，用来收窄。
  */
 export default function TagDetail() {

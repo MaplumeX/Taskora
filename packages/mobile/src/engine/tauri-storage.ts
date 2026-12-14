@@ -4,7 +4,7 @@
  * 真正的 SQLite 连接（rusqlite，bundled feature 交叉编译 Android NDK）
  * 住在 Rust 侧（见 src-tauri/src/sqlite.rs，自 desktop 平移，command 签名
  * 一致）；webview 通过 invoke 执行 SQL。SQLite 文件即用户数据的可导出
- * 载体（数据主权，ADR-0007）。
+ * 载体（数据主权，ADR 2026-09-20-local-first-engine）。
  */
 
 import { invoke } from '@tauri-apps/api/core';

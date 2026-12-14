@@ -76,7 +76,7 @@ function ScheduledRows({ items, selectionRank }: { items: FeedItem[]; selectionR
   const [activeId, setActiveId] = useState<string | null>(null);
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
-  // 共享拖拽上下文里的一个 surface（ADR 0018）：行只能拖到侧边栏，列表内不给落点。
+  // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）：行只能拖到侧边栏，列表内不给落点。
   const surface = useDndSurface({
     owns: (dndId) => byId.has(dndId),
     collisionDetection: () => [],

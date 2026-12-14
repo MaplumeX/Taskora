@@ -108,7 +108,7 @@ export * from './api/users.api';
 export * from './api/agent.api';
 export { subscribeAgentEvents } from './api/agent-sse';
 
-// Event Stream (Change Event push sync, ADR 0005)
+// Event Stream (Change Event push sync, ADR 2026-09-18-event-stream-push-sync)
 export { applyChangeEvents, dedupeEvents, EventStreamApplier } from './events/event-applier';
 export {
   initEventStream,
@@ -303,13 +303,13 @@ export {
 
 // Utilities
 export * from './utils/date';
-// 列表顺序（ADR-0007 Position）：UI 与两种后端同一口径。
+// 列表顺序（ADR 2026-09-20-local-first-engine Position）：UI 与两种后端同一口径。
 export { feedSortKey, sortByEffectivePosition } from '@taskora/engine';
-/** Start 推导（ADR 0024）：乐观 / 草稿行与数据层同一口径。 */
+/** Start 推导（ADR 2026-10-11-things-start-model）：乐观 / 草稿行与数据层同一口径。 */
 export { resolveTaskStart } from '@taskora/engine';
 // 侧边栏同序的扁平父级顺序：Move Picker、Quick Find、分组视图与回顾队列共用。
 export { flatParentOrder, projectTakesPartInReview } from '@taskora/engine';
-// 嵌套 Tag 的树（ADR-0016）：UI 的选择器、过滤栏与管理页共用。
+// 嵌套 Tag 的树（ADR 2026-10-06-nested-tags）：UI 的选择器、过滤栏与管理页共用。
 export { buildTagTree, type TagTree } from '@taskora/engine';
 
 // Repeat Rule 纯函数（recurring-tasks spec）：规则编辑器的实时预览与
@@ -326,7 +326,7 @@ export {
 } from '@taskora/engine';
 export { setAppVersion, getAppVersion } from './utils/appInfo';
 
-// 客户端更新（ADR-0026）：更新目标是所连 hub 的版本，兼容按同步协议判定
+// 客户端更新（ADR 2026-10-12-client-updates-follow-hub-version）：更新目标是所连 hub 的版本，兼容按同步协议判定
 export {
   compareVersions,
   evaluateUpdate,

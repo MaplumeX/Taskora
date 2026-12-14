@@ -58,7 +58,7 @@ export function ProjectSettledTasks({ projectId, defaultExpanded = false }: Prop
   const { selectedId, expandedId, handleRowClick, handleBlankClick } = useTaskRowSelection();
   const isLogged = useIsLogged();
 
-  // 口径：已了结（完成 + 取消），与 taskCompletedCount 统计一致（ADR 0006）；
+  // 口径：已了结（完成 + 取消），与 taskCompletedCount 统计一致（ADR 2026-09-19-task-terminal-state-settled-at）；
   // 尚未移入 Logbook 的还留在上方任务列表里（Logging Mode），这里不重复。
   const settledTasks = useMemo(
     () =>

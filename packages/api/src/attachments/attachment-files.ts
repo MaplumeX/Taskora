@@ -6,7 +6,7 @@ import { BlobChannel } from './blob-channel';
 import { httpBlobTransport } from './http-blob-transport';
 
 /**
- * 附件文件的设备端入口（ADR-0019）：全局唯一的 Blob 通道，以及「打开附件」
+ * 附件文件的设备端入口（ADR 2026-10-07-task-attachments-and-blob-store）：全局唯一的 Blob 通道，以及「打开附件」
  * 的平台注入点。
  */
 

@@ -1,6 +1,5 @@
 /**
- * 数据包（Data Package）：`.taskora` 文件，导出 / 导入的唯一格式
- * （`.scratch/data-import/spec.md`）。zip 内含：
+ * 数据包（Data Package）：`.taskora` 文件，导出 / 导入的唯一格式。zip 内含：
  *
  * - `manifest.json`：DataPackageManifest
  * - `data.json`：DataPackageData

@@ -106,14 +106,14 @@ export const VIEW_CONTRACT = {
   /** 账号在上海：UTC 9-23 17:00 已是当地 9-24 凌晨——「今天」不能按 UTC 算。 */
   zones: { timeZone: 'Asia/Shanghai', legacyDateTimeZone: 'Asia/Shanghai' },
   now: '2026-09-23T17:00:00.000Z',
-  /** 嵌套 Tag（ADR-0016）：tag-0 是 tag-1、tag-2 的父 Tag。父 Tag 排在前面（外键顺序）。 */
+  /** 嵌套 Tag（ADR 2026-10-06-nested-tags）：tag-0 是 tag-1、tag-2 的父 Tag。父 Tag 排在前面（外键顺序）。 */
   tags: [
     { id: 'tag-0', title: 'Mind', parentId: null },
     { id: 'tag-1', title: 'Focus', parentId: 'tag-0' },
     { id: 'tag-2', title: 'Work', parentId: 'tag-0' },
     { id: 'tag-3', title: 'Home', parentId: null },
   ],
-  /** 有效 Tag（ADR 0015）：area-1 的 Tag 经直接归属或所属 Project 继承。 */
+  /** 有效 Tag（ADR 2026-10-01-effective-tags）：area-1 的 Tag 经直接归属或所属 Project 继承。 */
   areas: [
     { id: 'area-1', title: 'area-1', tagIds: ['tag-3'], position: 'a0', createdAt: CREATED },
   ] satisfies ContractArea[],
@@ -181,7 +181,7 @@ export const VIEW_CONTRACT = {
   /** feed 视图 → 期望的行（任务与项目混排，带顺序）。 */
   feeds: {
     inbox: ['t-inbox', 't-due-inbox'],
-    // Today 是 Anytime 的子集：计划日期已到的任务也在（ADR 0024）
+    // Today 是 Anytime 的子集：计划日期已到的任务也在（ADR 2026-10-11-things-start-model）
     anytime: ['t-anytime', 't-today', 't-overdue', 't-in-p-today', 't-due-tomorrow'],
     today: [
       'p-today',
@@ -238,7 +238,7 @@ export const VIEW_CONTRACT = {
     { query: { tagId: 'tag-0' }, ids: ['t-anytime'] },
     { query: { tagId: 'tag-0', completed: true }, ids: ['t-anytime', 't-done'] },
     { query: { q: 'search' }, ids: ['t-someday'] },
-    // 搜索 + completed：未了结与已了结都在（ADR 0006）
+    // 搜索 + completed：未了结与已了结都在（ADR 2026-09-19-task-terminal-state-settled-at）
     { query: { q: 'search', completed: true }, ids: ['t-someday', 't-cancelled'] },
     {
       query: { view: 'today' },
@@ -290,7 +290,7 @@ export const SEARCH_CONTRACT = {
     { id: 'st-kitchen', title: 'Kitchen', parentId: 'st-home' },
     { id: 'st-urgent', title: 'Urgent', parentId: null },
   ],
-  /** 归属 sa-house 的任务继承 st-home（有效 Tag，ADR 0015）。 */
+  /** 归属 sa-house 的任务继承 st-home（有效 Tag，ADR 2026-10-01-effective-tags）。 */
   areas: [
     { id: 'sa-house', title: 'House', tagIds: ['st-home'], position: 'a0', createdAt: CREATED },
   ] satisfies ContractArea[],

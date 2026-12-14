@@ -1,5 +1,5 @@
 /**
- * 打开副窗口（.scratch/multi-window）：Rust 侧 open_window 建窗口，尺寸取
+ * 打开副窗口（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：Rust 侧 open_window 建窗口，尺寸取
  * 发起窗口、位置层叠错开。主窗口与副窗口都注入 setWindowOpener，共享 UI
  * 的「在新窗口中打开」、⌥ + 点击与 ⌃⌘N 都走这里。
  */

@@ -1,7 +1,7 @@
 import type { CalendarColor } from '@taskora/shared';
 
 /**
- * 订阅颜色（ADR 0023）→ Tailwind 类。完整类名写死，Tailwind 才扫得到。
+ * 订阅颜色（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）→ Tailwind 类。完整类名写死，Tailwind 才扫得到。
  * `bar`：日程行首竖条；`border`：月网格色块左边线；`text`：日程行上的日期文字
  * （深一档，浅色主题下才看得清）。
  */

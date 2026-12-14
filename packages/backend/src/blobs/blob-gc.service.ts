@@ -10,11 +10,11 @@ const FIRST_GC_DELAY_MS = 5 * 60 * 1000;
 /**
  * 宽限期：Blob 写入后这么久仍没有任何 Attachment 引用才回收。覆盖「Blob
  * 已上传、引用它的 Attachment 行还在设备 Outbox 里」的窗口（上传队列与
- * Outbox 互不等待，ADR-0019）。重复上传同一内容会刷新写入时刻。
+ * Outbox 互不等待，ADR 2026-10-07-task-attachments-and-blob-store）。重复上传同一内容会刷新写入时刻。
  */
 export const BLOB_GC_GRACE_MS = 24 * 60 * 60 * 1000;
 
-/** Blob 回收（ADR-0019）：删除没有任何 Attachment 引用、且过了宽限期的 Blob。 */
+/** Blob 回收（ADR 2026-10-07-task-attachments-and-blob-store）：删除没有任何 Attachment 引用、且过了宽限期的 Blob。 */
 @Injectable()
 export class BlobGcService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BlobGcService.name);

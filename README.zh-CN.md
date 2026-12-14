@@ -149,4 +149,4 @@ docker compose pull && docker compose up -d
 
 ## 开发
 
-Taskora 是一个 pnpm monorepo（React + Vite、NestJS + PostgreSQL、Tauri 2）。领域术语见 [`CONTEXT.md`](CONTEXT.md)，架构决策见 [`docs/adr/`](docs/adr/)，更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。
+Taskora 是一个 pnpm monorepo（React + Vite、NestJS + PostgreSQL、Tauri 2）。领域术语见 [`CONTEXT.md`](CONTEXT.md)，架构决策见 [`.agents/ADR/`](.agents/ADR/)，更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。

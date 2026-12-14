@@ -19,7 +19,7 @@ interface Props {
 }
 
 /**
- * 日程行（Calendar Event，ADR 0023）：外部日历的只读日程，紧凑单行（参考
+ * 日程行（Calendar Event，ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：外部日历的只读日程，紧凑单行（参考
  * Things 3）。复选框槽位放订阅颜色的竖条，与任务行同一左对齐；只显示当天
  * 的开始时间，全天日程与从前一天延续来的不显示时间。不可点击 / 拖拽，也不
  * 进 Selection。

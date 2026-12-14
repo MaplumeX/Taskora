@@ -1,5 +1,5 @@
 /**
- * 副窗口侧 Engine 装配（ADR-0025）：UI 读写一个 TabEngine，调用经窗口通道
+ * 副窗口侧 Engine 装配（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：UI 读写一个 TabEngine，调用经窗口通道
  * 交给主窗口的 Engine 执行；主窗口广播的变更驱动本窗口的响应式查询，同步
  * 状态驱动同步指示器。副窗口不开副本、不跑同步循环 / 提醒调度。
  * 主窗口的副本不可用时退回 REST（与主窗口同一回退路径）。

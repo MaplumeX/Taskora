@@ -1,5 +1,5 @@
 /**
- * 登出与多窗口（.scratch/multi-window）：副窗口不显示登录页。
+ * 登出与多窗口（ADR 2026-10-11-desktop-secondary-windows-proxy-main-engine）：副窗口不显示登录页。
  *
  * - 主窗口登出（含刷新被拒）：关掉全部副窗口。
  * - 副窗口登出：通知主窗口一起登出（会话是共享的，服务器端已吊销），

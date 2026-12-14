@@ -79,7 +79,7 @@ export class TasksService {
   }
 
   /**
-   * Repeat Instance 服务端派生（ADR-0012）：web 无法本地派生，完成路径由
+   * Repeat Instance 服务端派生（ADR 2026-09-23-deterministic-repeat-instance-ids）：web 无法本地派生，完成路径由
    * 服务端代为派生（规则见 domain planRepeatInstance），与设备派生产出
    * 同一确定性 id，经 hub 字段级 LWW 自然收敛。parent 取结算前的状态。
    */
@@ -311,8 +311,8 @@ export class TasksService {
       if (query.projectId) where.projectId = query.projectId;
       if (query.areaId) where.areaId = query.areaId;
       if (query.tagId && parents) {
-        // 有效 Tag（ADR 0015）：自身，或继承所属 Project / Area 的 Tag；
-        // 命中该 Tag 的整棵子树（嵌套 Tag，ADR-0016）
+        // 有效 Tag（ADR 2026-10-01-effective-tags）：自身，或继承所属 Project / Area 的 Tag；
+        // 命中该 Tag 的整棵子树（嵌套 Tag，ADR 2026-10-06-nested-tags）
         const hasTag = { some: { tagId: { in: [...parents.subtreeOf(query.tagId)] } } };
         where.AND = [
           {
@@ -330,11 +330,11 @@ export class TasksService {
       }
       if (query.q) {
         // q mode: default ACTIVE; completed=true → 已了结三值白名单
-        // （ACTIVE / COMPLETED / CANCELLED，见 ADR 0006）。
+        // （ACTIVE / COMPLETED / CANCELLED，见 ADR 2026-09-19-task-terminal-state-settled-at）。
         where.status = query.completed ? { in: [...WITH_SETTLED_STATUSES] } : TaskStatus.ACTIVE;
         where.trashedAt = null;
       } else if (!query.completed) {
-        // 非立即模式下还留着尚未移入 Logbook 的已了结任务（ADR 0022）
+        // 非立即模式下还留着尚未移入 Logbook 的已了结任务（ADR 2026-10-10-logging-mode-derived-from-account-watermark）
         if (!keepsSettled) where.status = TaskStatus.ACTIVE;
         where.trashedAt = null;
       } else {
@@ -376,8 +376,8 @@ export class TasksService {
   }
 
   /**
-   * 有效 Tag 的继承来源（ADR 0015）：用户全部 Project / Area 的自身 Tag，
-   * 以及 Tag 树（ADR-0016）。
+   * 有效 Tag 的继承来源（ADR 2026-10-01-effective-tags）：用户全部 Project / Area 的自身 Tag，
+   * 以及 Tag 树（ADR 2026-10-06-nested-tags）。
    */
   private async tagParents(userId: string): Promise<TagParents> {
     const tagIds = { select: { tagId: true } } as const;
@@ -408,7 +408,7 @@ export class TasksService {
     const contains = { contains: needle, mode: 'insensitive' as const };
     const tagIds = options?.tagIds ?? [];
     const parents = tagIds.length > 0 ? await this.tagParents(userId) : undefined;
-    // 非立即模式下默认范围还有尚未移入 Logbook 的已了结任务（ADR 0022）
+    // 非立即模式下默认范围还有尚未移入 Logbook 的已了结任务（ADR 2026-10-10-logging-mode-derived-from-account-watermark）
     const context = await calendarContextFor(this.prisma, userId);
     const listed = keepsSettledInViews(context) ? {} : { status: TaskStatus.ACTIVE };
     const tasks = await this.prisma.task.findMany({

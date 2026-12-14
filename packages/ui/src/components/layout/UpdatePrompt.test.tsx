@@ -32,7 +32,7 @@ beforeEach(() => {
 
 afterEach(() => setUpdateShell(null));
 
-describe('UpdatePrompt（ADR-0026）', () => {
+describe('UpdatePrompt（ADR 2026-10-12-client-updates-follow-hub-version）', () => {
   it('没有已准备好的更新：不渲染', () => {
     const { container } = render(<UpdatePrompt />);
     expect(container).toBeEmptyDOMElement();

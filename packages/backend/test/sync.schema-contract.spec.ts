@@ -7,7 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { codecFor } from '../src/sync/entity-codec';
 
 /**
- * 契约测试：Engine SQL schema ↔ Prisma schema（ADR-0007 明确要求）。
+ * 契约测试：Engine SQL schema ↔ Prisma schema（ADR 2026-09-20-local-first-engine 明确要求）。
  *
  * Engine 拥有自己的 SQL schema（不从 Prisma 生成），两端靠本测试对齐：
  * 实体注册表的每个 wire 字段必须在 Prisma 模型上有同名、类型兼容的列

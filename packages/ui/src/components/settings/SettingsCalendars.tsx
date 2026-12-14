@@ -98,7 +98,7 @@ function ColorPicker({
 }
 
 /**
- * 日历订阅（ADR 0023）：粘贴 ICS 链接添加，按订阅改颜色、停用、移除。
+ * 日历订阅（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：粘贴 ICS 链接添加，按订阅改颜色、停用、移除。
  * 日程只读显示在 Today / Upcoming / Calendar。
  */
 export default function SettingsCalendars() {

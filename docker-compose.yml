@@ -25,9 +25,9 @@ services:
       AGENT_ENCRYPTION_KEY: ${AGENT_ENCRYPTION_KEY:?AGENT_ENCRYPTION_KEY is required in .env}
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
-      # 附件文件内容（Blob，ADR-0019）；备份时与数据库一起备份
+      # 附件文件内容（Blob，ADR 2026-10-07-task-attachments-and-blob-store）；备份时与数据库一起备份
       BLOB_STORAGE_DIR: /data/blobs
-      # 日历订阅允许内网地址（ADR 0023），缺省拒绝
+      # 日历订阅允许内网地址（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub），缺省拒绝
       CALENDAR_ALLOW_PRIVATE_NETWORK: ${CALENDAR_ALLOW_PRIVATE_NETWORK:-false}
     volumes:
       - blobs:/data/blobs
