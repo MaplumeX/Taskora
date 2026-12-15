@@ -170,8 +170,11 @@ describe('复制项目', () => {
       completedAt: null,
       trashedAt: null,
       areaId: 'area-1',
+      headingId: null,
       tagIds: ['tag-1'],
     });
+    const grouped = planProjectDuplicate({ ...project, headingId: 'heading-a' }, UTC, REVIEW);
+    expect(grouped.project.headingId).toBe('heading-a');
   });
 
   it('看板项目复制时沿用 viewMode=BOARD', () => {

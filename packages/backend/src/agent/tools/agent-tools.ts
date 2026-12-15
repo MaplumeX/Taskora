@@ -747,21 +747,31 @@ export class AgentToolsService {
         name: 'reorder_project_layout',
         label: 'Reorder heading layout',
         description:
-          'Reorder headings and tasks inside a project or an area: sets the order of its headings and which tasks sit under which heading. Provide exactly one of projectId or areaId. The payload must cover the container EXACTLY: every active heading appears once as a group (group order = heading order) and every visible direct task (active, not trashed) appears exactly once either in a group or in ungroupedTaskIds. Nothing is deleted and the order can be changed again at any time.',
+          'Reorder headings, tasks, and (for an area) projects inside a project or an area: sets the order of its headings and which items sit under which heading. Provide exactly one of projectId or areaId. The payload must cover the container EXACTLY: every active heading appears once as a group (group order = heading order) and every visible direct task (active, not trashed) appears exactly once either in a group or in ungroupedTaskIds; when reordering area projects, provide ungroupedProjectIds and each group projectIds covering every active non-trashed project in the area. Nothing is deleted and the order can be changed again at any time.',
         parameters: Type.Object({
           projectId: Type.Optional(Type.String()),
           areaId: Type.Optional(Type.String()),
           ungroupedTaskIds: Type.Array(Type.String(), {
             description: 'Visible task ids placed directly under the project or area, in order',
           }),
+          ungroupedProjectIds: Type.Optional(
+            Type.Array(Type.String(), {
+              description: 'Active non-trashed project ids ungrouped in the area, in order',
+            }),
+          ),
           groups: Type.Array(
             Type.Object({
               headingId: Type.String(),
               taskIds: Type.Array(Type.String(), {
                 description: 'Visible task ids under this heading, in order',
               }),
+              projectIds: Type.Optional(
+                Type.Array(Type.String(), {
+                  description: 'Active non-trashed project ids under this area heading, in order',
+                }),
+              ),
             }),
-            { description: 'Headings in the new order, each with its ordered tasks' },
+            { description: 'Headings in the new order, each with its ordered tasks (and projects)' },
           ),
         }),
         execute: async (_id, params) => {
@@ -769,6 +779,7 @@ export class AgentToolsService {
             projectId: params.projectId,
             areaId: params.areaId,
             ungroupedTaskIds: params.ungroupedTaskIds,
+            ungroupedProjectIds: params.ungroupedProjectIds,
             groups: params.groups,
           });
           return textResult(
@@ -876,6 +887,7 @@ export class AgentToolsService {
           title: Type.String(),
           notes: Type.Optional(Type.String()),
           areaId: Type.Optional(Type.String()),
+          headingId: Type.Optional(Type.String()),
           start: Type.Optional(projectStartSchema),
           scheduledDate: Type.Optional(Type.String()),
           dueDate: Type.Optional(Type.String()),
@@ -885,6 +897,7 @@ export class AgentToolsService {
             title: params.title,
             notes: params.notes,
             areaId: params.areaId,
+            headingId: params.headingId,
             start: params.start as Start | undefined,
             scheduledDate: params.scheduledDate,
             dueDate: params.dueDate,
@@ -906,6 +919,9 @@ export class AgentToolsService {
           areaId: Type.Optional(
             Type.Union([Type.String({ description: 'Target area id' }), Type.Null()]),
           ),
+          headingId: Type.Optional(
+            Type.Union([Type.String({ description: 'Target area heading id' }), Type.Null()]),
+          ),
           start: Type.Optional(projectStartSchema),
           scheduledDate: Type.Optional(
             Type.Union([Type.String({ description: 'ISO date' }), Type.Null()]),
@@ -919,6 +935,7 @@ export class AgentToolsService {
             title: params.title,
             notes: params.notes,
             areaId: params.areaId,
+            headingId: params.headingId,
             start: params.start as Start | undefined,
             scheduledDate: params.scheduledDate,
             dueDate: params.dueDate,

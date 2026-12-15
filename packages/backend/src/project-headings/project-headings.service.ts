@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  HeadingContainsProjectsError,
   HeadingLayoutMismatchError,
+  assertHeadingHasNoLiveProjects,
   headingUnarchivePatch,
+  isLayoutProject,
   isLayoutTask,
+  mergeSlotOrder,
   planHeadingArchive,
   planHeadingDelete,
   planHeadingLayout,
   planHeadingMove,
+  planHeadingProjectsArchive,
+  planHeadingProjectsDelete,
   planHeadingToProject,
   planReorder,
   positionAtEnd,
@@ -20,6 +26,7 @@ import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { edgePositions, toWireFields } from '../common/domain-storage';
+import { sortByPosition } from '../common/position-order';
 import { SyncHubService, type HubWriteBatch } from '../sync/sync-hub.service';
 import { userReviewSettings } from '../users/account-time-zone';
 import {
@@ -187,6 +194,18 @@ export class ProjectHeadingsService {
     const { review } = await userReviewSettings(this.prisma, userId);
     return this.hub.writeAsHub(userId, async (batch) => {
       const heading = await this.requireHeading(batch, userId, id);
+      const headingProjects = await batch.tx.project.findMany({
+        where: { userId, headingId: id },
+        select: { id: true, trashedAt: true },
+      });
+      try {
+        assertHeadingHasNoLiveProjects(headingProjects, 'convert-to-project');
+      } catch (error) {
+        if (error instanceof HeadingContainsProjectsError) {
+          throw new BadRequestException(error.message);
+        }
+        throw error;
+      }
 
       // New project is appended after the user's last project in the sidebar.
       const { last } = await edgePositions(batch.tx, 'Project', userId);
@@ -224,6 +243,20 @@ export class ProjectHeadingsService {
           : heading.areaId === target.areaId && heading.projectId === null;
       if (!sameOwner) {
         await this.assertOwnerOwnership(userId, target, batch.tx);
+        const headingProjects = await batch.tx.project.findMany({
+          where: { userId, headingId: id },
+          select: { id: true, trashedAt: true },
+        });
+        if (target.kind === 'project') {
+          try {
+            assertHeadingHasNoLiveProjects(headingProjects, 'move-to-project');
+          } catch (error) {
+            if (error instanceof HeadingContainsProjectsError) {
+              throw new BadRequestException(error.message);
+            }
+            throw error;
+          }
+        }
         const plan = planHeadingMove(
           target.kind === 'project' ? { projectId: target.projectId } : { areaId: target.areaId },
         );
@@ -236,7 +269,7 @@ export class ProjectHeadingsService {
           },
           select: { id: true, position: true },
         });
-        // 先写分组再写任务（合并修复按分组当前归属校验任务的 headingId）
+        // 先写分组再写任务与项目（合并修复按分组当前归属校验 headingId）
         await batch.write('project-heading', id, {
           ...plan.headingPatch,
           position: positionAtEnd(siblings),
@@ -247,6 +280,9 @@ export class ProjectHeadingsService {
         });
         for (const task of tasks) {
           await batch.write('task', task.id, toWireFields(plan.taskPatch));
+        }
+        for (const project of headingProjects) {
+          await batch.write('project', project.id, toWireFields(plan.projectPatch));
         }
       }
       return batch.tx.projectHeading.findFirst({ where: { id, userId } });
@@ -264,12 +300,33 @@ export class ProjectHeadingsService {
   async archive(userId: string, id: string) {
     return this.hub.writeAsHub(userId, async (batch) => {
       await this.requireHeading(batch, userId, id);
-      const tasks = await batch.tx.task.findMany({
-        where: { userId, headingId: id },
-        select: { id: true, status: true, trashedAt: true },
-      });
-      const plan = planHeadingArchive(new Date().toISOString(), tasks);
+      const now = new Date().toISOString();
+      const [tasks, projects] = await Promise.all([
+        batch.tx.task.findMany({
+          where: { userId, headingId: id },
+          select: { id: true, status: true, trashedAt: true },
+        }),
+        batch.tx.project.findMany({
+          where: { userId, headingId: id },
+          select: { id: true, status: true, trashedAt: true },
+        }),
+      ]);
+      const projectTasks =
+        projects.length > 0
+          ? await batch.tx.task.findMany({
+              where: { userId, projectId: { in: projects.map((p) => p.id) } },
+              select: { id: true, projectId: true, status: true, trashedAt: true },
+            })
+          : [];
+      const plan = planHeadingArchive(now, tasks);
+      const projectPlan = planHeadingProjectsArchive(now, projects, projectTasks);
       for (const task of plan.tasks) await batch.write('task', task.id, toWireFields(task.patch));
+      for (const project of projectPlan.projects) {
+        await batch.write('project', project.id, toWireFields(project.patch));
+      }
+      for (const task of projectPlan.tasks) {
+        await batch.write('task', task.id, toWireFields(task.patch));
+      }
       await batch.write('project-heading', id, toWireFields(plan.heading));
       return batch.tx.projectHeading.findFirst({ where: { id, userId } });
     });
@@ -302,7 +359,11 @@ export class ProjectHeadingsService {
           : { areaId: owner.areaId, projectId: null }),
       };
 
-      const [headings, visibleTasks] = await Promise.all([
+      const includesProjects =
+        owner.kind === 'area' &&
+        (dto.ungroupedProjectIds !== undefined ||
+          dto.groups.some((group) => group.projectIds !== undefined));
+      const [headings, visibleTasks, allUserProjects] = await Promise.all([
         batch.tx.projectHeading.findMany({
           where: headingWhere,
           select: { id: true, position: true },
@@ -311,7 +372,18 @@ export class ProjectHeadingsService {
           where: taskWhere,
           select: { id: true, position: true, status: true, trashedAt: true },
         }),
+        includesProjects
+          ? batch.tx.project.findMany({
+              where: { userId },
+              select: { id: true, areaId: true, position: true, status: true, trashedAt: true },
+            })
+          : Promise.resolve([]),
       ]);
+      const areaLayoutProjects = includesProjects
+        ? allUserProjects.filter(
+            (project) => project.areaId === owner.areaId && isLayoutProject(project),
+          )
+        : undefined;
 
       // 校验（与当前数据不符 → 400 要求刷新重试）并得到目标状态
       let plan: ReturnType<typeof planHeadingLayout>;
@@ -320,6 +392,7 @@ export class ProjectHeadingsService {
           dto,
           headings.map((heading) => heading.id),
           visibleTasks.filter(isLayoutTask).map((task) => task.id),
+          areaLayoutProjects?.map((project) => project.id),
         );
       } catch (error) {
         if (error instanceof HeadingLayoutMismatchError) {
@@ -340,6 +413,32 @@ export class ProjectHeadingsService {
         const position = taskPosition.get(id);
         await batch.write('task', id, { headingId, ...(position ? { position } : {}) });
       }
+      if (plan.projectHeading && plan.visualProjectIds) {
+        // 合并回全量项目槽位，避免区域内项目重排影响其他区域在全局的相对顺序。
+        // See ADR 2026-12-15-area-heading-projects.
+        const sortedAll = sortByPosition(allUserProjects);
+        const mergedOrder = mergeSlotOrder(
+          sortedAll.map((project) => project.id),
+          plan.visualProjectIds,
+        );
+        const projectPosition = new Map(
+          planReorder(allUserProjects, mergedOrder).map(({ id, patch }) => [id, patch.position]),
+        );
+        const headingByProject = new Map(
+          plan.projectHeading.map(({ id, headingId }) => [id, headingId]),
+        );
+        const touched = new Set<string>([
+          ...headingByProject.keys(),
+          ...projectPosition.keys(),
+        ]);
+        for (const projectId of touched) {
+          const patch: Record<string, unknown> = {};
+          if (headingByProject.has(projectId)) patch.headingId = headingByProject.get(projectId);
+          const position = projectPosition.get(projectId);
+          if (position) patch.position = position;
+          await batch.write('project', projectId, patch);
+        }
+      }
     });
   }
 
@@ -347,13 +446,34 @@ export class ProjectHeadingsService {
     return this.hub.writeAsHub(userId, async (batch) => {
       await this.requireHeading(batch, userId, id);
 
-      // 其下直接任务进 Trash（规则见 domain planHeadingDelete）
-      const directTasks = await batch.tx.task.findMany({
-        where: { userId, headingId: id },
-        select: { id: true, status: true, trashedAt: true },
-      });
+      // 其下直接任务与项目（含项目内任务）进 Trash（规则见 domain planHeadingDelete / planHeadingProjectsDelete）
+      const [directTasks, headingProjects] = await Promise.all([
+        batch.tx.task.findMany({
+          where: { userId, headingId: id },
+          select: { id: true, status: true, trashedAt: true },
+        }),
+        batch.tx.project.findMany({
+          where: { userId, headingId: id },
+          select: { id: true, trashedAt: true },
+        }),
+      ]);
+      const projectTasks =
+        headingProjects.length > 0
+          ? await batch.tx.task.findMany({
+              where: { userId, projectId: { in: headingProjects.map((p) => p.id) } },
+              select: { id: true, projectId: true, trashedAt: true },
+            })
+          : [];
       const trashedAt = new Date();
-      for (const task of planHeadingDelete(trashedAt.toISOString(), directTasks)) {
+      const nowIso = trashedAt.toISOString();
+      for (const task of planHeadingDelete(nowIso, directTasks)) {
+        await batch.write('task', task.id, toWireFields(task.patch));
+      }
+      const projectPlan = planHeadingProjectsDelete(nowIso, headingProjects, projectTasks);
+      for (const project of projectPlan.projects) {
+        await batch.write('project', project.id, toWireFields(project.patch));
+      }
+      for (const task of projectPlan.tasks) {
         await batch.write('task', task.id, toWireFields(task.patch));
       }
       await batch.delete('project-heading', [id]);

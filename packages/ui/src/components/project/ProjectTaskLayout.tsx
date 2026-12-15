@@ -18,14 +18,20 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { HeadingStatus } from '@taskora/shared';
-import type { ProjectHeadingResponseDto, TaskResponseDto } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus } from '@taskora/shared';
+import type {
+  ProjectHeadingResponseDto,
+  ProjectResponseDto,
+  TaskResponseDto,
+} from '@taskora/shared';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { TaskItem } from '@/components/task/TaskItem';
+import { ProjectFeedRow } from '@/components/feed/ProjectFeedRow';
 import { EmptyState } from '@/components/common/EmptyState';
 import {
+  selectionStateOf,
   useCompleteTask,
   useCreateProjectHeading,
   useSelectionStore,
@@ -68,6 +74,7 @@ import {
   cloneLayout,
   containerId,
   filterLayout,
+  findProjectContainer,
   findTaskContainer,
   headingId,
   isLayoutKey,
@@ -75,11 +82,14 @@ import {
   layoutWithHeadingFromTasks,
   layoutsEqual,
   mergeHiddenTasks,
+  moveProjectToPlacement,
   moveTaskToPlacement,
   normalizeLayout,
   orderedTaskIds,
   placeTask,
+  projectId as layoutProjectId,
   renameHeading,
+  resolveProjectPlacement,
   resolveTaskPlacement,
   serializeLayout,
   splitAtTask,
@@ -110,12 +120,20 @@ interface Props {
   areaId?: string;
   tasks: TaskResponseDto[];
   headings: ProjectHeadingResponseDto[];
+  /**
+   * 区域页传入的项目列表（含未移入 Logbook 的活跃/已完成项目与稍后项目）：
+   * 在未分组区及每个 Heading 下，活跃项目渲染在直属任务上方，支持跨分组拖拽与排序。
+   * See ADR 2026-12-15-area-heading-projects.
+   */
+  projects?: ProjectResponseDto[];
   emptyHint: string | null;
   /**
-   * Tag 过滤（tags-things3 issue 05）：只显示这些任务，没有可见任务的
+   * Tag 过滤（tags-things3 issue 05）：只显示这些任务，没有可见任务与项目的
    * Heading 隐藏，拖拽停用（过滤后的布局不能整组写回）。null 表示不过滤。
    */
   visibleTaskIds?: ReadonlySet<string> | null;
+  /** Tag 过滤时可见的项目 id 集合。null 表示不过滤。 */
+  visibleProjectIds?: ReadonlySet<string> | null;
   /** 过滤后没有任何可见任务时的提示。 */
   filteredEmptyHint?: string;
   /**
@@ -123,6 +141,8 @@ interface Props {
    * 拖拽照常可用：写回布局时隐藏任务按原位合并回去（mergeHiddenTasks）。
    */
   hiddenTaskIds?: ReadonlySet<string> | null;
+  /** 区域页稍后项目（展示在下方 LaterItemSections）：从主布局隐藏，写回时按原位合并。 */
+  hiddenProjectIds?: ReadonlySet<string> | null;
   /** 同页多个列表时，该列表在键盘遍历中的先后（见 useSelectionScope）。 */
   selectionRank?: number;
 }
@@ -219,8 +239,64 @@ function SortableTask({
   );
 }
 
+interface SortableProjectProps {
+  project: ProjectResponseDto;
+  placeholder: boolean;
+  dragDisabled: boolean;
+  selectedIds: string[];
+  expandedId: string | null;
+}
+
+function SortableProject({
+  project,
+  placeholder,
+  dragDisabled,
+  selectedIds,
+  expandedId,
+}: SortableProjectProps) {
+  const { attributes, listeners, setNodeRef } = useSortable({
+    id: layoutProjectId(project.id),
+    animateLayoutChanges: noLayoutAnimation,
+    // 尚未移入 Logbook 的已完成项目留在原位但不参与跨组拖拽。
+    disabled: {
+      draggable: dragDisabled || project.status !== ProjectStatus.ACTIVE,
+      droppable: false,
+    },
+  });
+  const pointerListeners = { ...listeners };
+  delete pointerListeners.onKeyDown;
+  return (
+    <div
+      ref={setNodeRef}
+      data-sortable-project-id={project.id}
+      {...flipId(layoutProjectId(project.id))}
+      {...attributes}
+      {...pointerListeners}
+      tabIndex={-1}
+    >
+      {placeholder ? (
+        <div
+          data-testid={`project-placeholder-${project.id}`}
+          className="invisible"
+          aria-hidden="true"
+        >
+          <ProjectFeedRow item={project} selectionState="idle" />
+        </div>
+      ) : (
+        <ProjectFeedRow
+          item={project}
+          selectionState={selectionStateOf(selectedIds, expandedId, project.id)}
+        />
+      )}
+    </div>
+  );
+}
+
 interface TaskContainerProps {
   id: ContainerId;
+  projectIds?: string[];
+  projectMap?: Map<string, ProjectResponseDto>;
+  activeProjectId?: string | null;
   taskIds: string[];
   taskMap: Map<string, TaskResponseDto>;
   activeTaskId: string | null;
@@ -233,6 +309,9 @@ interface TaskContainerProps {
 
 function TaskContainer({
   id,
+  projectIds,
+  projectMap,
+  activeProjectId,
   taskIds,
   taskMap,
   activeTaskId,
@@ -243,33 +322,62 @@ function TaskContainer({
   onToggleComplete,
 }: TaskContainerProps) {
   const { setNodeRef } = useDroppable({ id: containerId(id) });
+  const shownProjectIds = projectIds ?? [];
   return (
-    <SortableContext items={taskIds.map(taskId)} strategy={noopSortingStrategy}>
-      <div ref={setNodeRef} data-task-container={id} className="min-h-10 rounded-md pb-2">
-        {taskIds.map((id) => {
-          const task = taskMap.get(id);
-          if (!task) return null;
-          return (
-            <SortableTask
-              key={id}
-              task={task}
-              // Magic Plus 草稿在新任务建好之前始终是空位（不可点、不可勾选）。
-              placeholder={activeTaskId === id || id === MAGIC_PLUS_DRAFT_ID}
-              dragDisabled={dragDisabled}
-              selected={selectedIds.includes(id)}
-              expanded={expandedId === id}
-              onRowClick={() => onRowClick(id)}
-              onToggleComplete={() => onToggleComplete(task)}
-            />
-          );
-        })}
-      </div>
-    </SortableContext>
+    <div ref={setNodeRef} data-task-container={id} className="min-h-10 rounded-md pb-2">
+      {projectMap && shownProjectIds.length > 0 && (
+        <SortableContext
+          items={shownProjectIds.map(layoutProjectId)}
+          strategy={noopSortingStrategy}
+        >
+          {/* 块内分层：项目块在上、任务块在下，仅用垂直留白分隔、不加分割线（ADR 2026-09-27-things3-visual-language）。 */}
+          <div className={taskIds.length > 0 ? 'mb-1.5 flex flex-col' : 'flex flex-col'}>
+            {shownProjectIds.map((pid) => {
+              const project = projectMap.get(pid);
+              if (!project) return null;
+              return (
+                <SortableProject
+                  key={pid}
+                  project={project}
+                  placeholder={activeProjectId === pid}
+                  dragDisabled={dragDisabled}
+                  selectedIds={selectedIds}
+                  expandedId={expandedId}
+                />
+              );
+            })}
+          </div>
+        </SortableContext>
+      )}
+      <SortableContext items={taskIds.map(taskId)} strategy={noopSortingStrategy}>
+        <div className="flex flex-col">
+          {taskIds.map((tid) => {
+            const task = taskMap.get(tid);
+            if (!task) return null;
+            return (
+              <SortableTask
+                key={tid}
+                task={task}
+                // Magic Plus 草稿在新任务建好之前始终是空位（不可点、不可勾选）。
+                placeholder={activeTaskId === tid || tid === MAGIC_PLUS_DRAFT_ID}
+                dragDisabled={dragDisabled}
+                selected={selectedIds.includes(tid)}
+                expanded={expandedId === tid}
+                onRowClick={() => onRowClick(tid)}
+                onToggleComplete={() => onToggleComplete(task)}
+              />
+            );
+          })}
+        </div>
+      </SortableContext>
+    </div>
   );
 }
 
-interface SortableHeadingBlockProps extends Omit<TaskContainerProps, 'id' | 'taskIds'> {
+interface SortableHeadingBlockProps
+  extends Omit<TaskContainerProps, 'id' | 'taskIds' | 'projectIds'> {
   heading: ProjectHeadingResponseDto;
+  projectIds?: string[];
   taskIds: string[];
   /** Magic Plus 的草稿 Heading：只占位并以一条横线提示「在这里新建 Heading」。 */
   placeholder?: boolean;
@@ -277,6 +385,7 @@ interface SortableHeadingBlockProps extends Omit<TaskContainerProps, 'id' | 'tas
 
 function SortableHeadingBlock({
   heading,
+  projectIds,
   taskIds,
   placeholder = false,
   ...taskContainerProps
@@ -313,7 +422,12 @@ function SortableHeadingBlock({
           />
         )}
       </div>
-      <TaskContainer {...taskContainerProps} id={heading.id} taskIds={taskIds} />
+      <TaskContainer
+        {...taskContainerProps}
+        id={heading.id}
+        projectIds={projectIds}
+        taskIds={taskIds}
+      />
     </section>
   );
 }
@@ -323,10 +437,13 @@ export function ProjectTaskLayout({
   areaId,
   tasks: sourceTasks,
   headings,
+  projects: sourceProjects,
   emptyHint,
   visibleTaskIds = null,
+  visibleProjectIds = null,
   filteredEmptyHint,
   hiddenTaskIds = null,
+  hiddenProjectIds = null,
   selectionRank = 0,
 }: Props) {
   const { t } = useTranslation();
@@ -338,18 +455,39 @@ export function ProjectTaskLayout({
     () => (hiddenTaskIds ? sourceTasks.filter((task) => !hiddenTaskIds.has(task.id)) : sourceTasks),
     [sourceTasks, hiddenTaskIds],
   );
+  const unhiddenProjects = React.useMemo(() => {
+    if (sourceProjects === undefined) return undefined;
+    return hiddenProjectIds
+      ? sourceProjects.filter((project) => !hiddenProjectIds.has(project.id))
+      : sourceProjects;
+  }, [sourceProjects, hiddenProjectIds]);
+  const activeLayoutProjectIds = React.useMemo(() => {
+    if (sourceProjects === undefined) return undefined;
+    return new Set(
+      sourceProjects
+        .filter((project) => project.status === ProjectStatus.ACTIVE && project.trashedAt == null)
+        .map((project) => project.id),
+    );
+  }, [sourceProjects]);
   // 展开中的任务编辑后离开本视图（如立即模式下完成、隐藏稍后项时改为
   // Someday）时留在原位，收起后才离开；若已出现在同页其他列表（如区域页的稍后小节）则不暂留。
   const tasks = useLingeringExpanded(unhiddenTasks, taskIdOf, { unlessShownElsewhere: true });
-  // 含隐藏稍后任务的全量布局：写回时把隐藏任务合并回原位。
+  // 含隐藏稍后任务 / 稍后项目的全量布局：写回时把隐藏条目合并回原位。
   const fullLayoutRef = React.useRef<LayoutState | null>(null);
   fullLayoutRef.current = React.useMemo(
-    () => (hiddenTaskIds ? normalizeLayout(sourceTasks, headings) : null),
-    [hiddenTaskIds, sourceTasks, headings],
+    () =>
+      hiddenTaskIds || hiddenProjectIds
+        ? normalizeLayout(sourceTasks, headings, sourceProjects)
+        : null,
+    [hiddenTaskIds, hiddenProjectIds, sourceTasks, headings, sourceProjects],
   );
-  const serverLayout = React.useMemo(() => normalizeLayout(tasks, headings), [tasks, headings]);
+  const serverLayout = React.useMemo(
+    () => normalizeLayout(tasks, headings, unhiddenProjects),
+    [tasks, headings, unhiddenProjects],
+  );
   const [layout, setLayout] = React.useState(serverLayout);
   const [activeTask, setActiveTask] = React.useState<TaskResponseDto | null>(null);
+  const [activeProject, setActiveProject] = React.useState<ProjectResponseDto | null>(null);
   /** Magic Plus 草稿：从开始拖动到新任务建好（或取消）期间在布局里占位。 */
   const [draftTask, setDraftTask] = React.useState<TaskResponseDto | null>(null);
   const draftPendingRef = React.useRef(false);
@@ -374,10 +512,15 @@ export function ProjectTaskLayout({
   const layoutRef = React.useRef(layout);
   const serverLayoutRef = React.useRef(serverLayout);
   const activeTaskIdRef = React.useRef<string | null>(null);
+  const activeProjectIdRef = React.useRef<string | null>(null);
   const dragStartLayoutRef = React.useRef<LayoutState | null>(null);
   const pendingServerLayoutRef = React.useRef<LayoutState | null>(null);
   const keyboardTaskEdgeRef = React.useRef<TaskPlacementEdge>('before');
   const lastTaskTargetRef = React.useRef<{
+    overKey: string;
+    edge: TaskPlacementEdge;
+  } | null>(null);
+  const lastProjectTargetRef = React.useRef<{
     overKey: string;
     edge: TaskPlacementEdge;
   } | null>(null);
@@ -390,6 +533,10 @@ export function ProjectTaskLayout({
     if (draftTask) map.set(draftTask.id, draftTask);
     return map;
   }, [sourceTasks, tasks, draftTask]);
+  const projectMap = React.useMemo(() => {
+    if (sourceProjects === undefined) return undefined;
+    return new Map(sourceProjects.map((project) => [project.id, project]));
+  }, [sourceProjects]);
   const headingMap = React.useMemo(() => {
     const map = new Map(headings.map((heading) => [heading.id, heading]));
     if (draftHeading) map.set(draftHeading.id, draftHeading);
@@ -400,14 +547,37 @@ export function ProjectTaskLayout({
   const uncompleteTask = useUncompleteTask();
   const uncancelTask = useUncancelTask();
   const saveLayout = useReorderProjectHeadingLayout();
-  // 注册可遍历行：ungrouped 任务 → 每个 Heading 后跟其分组任务。
+  const filtering = visibleTaskIds !== null || visibleProjectIds !== null;
+  // 注册可遍历行：ungrouped（项目 → 任务）→ 每个 Heading 后跟其项目与任务。
   const shown = React.useMemo(
-    () => (visibleTaskIds ? filterLayout(layout, visibleTaskIds) : layout),
-    [layout, visibleTaskIds],
+    () =>
+      filtering
+        ? filterLayout(
+            layout,
+            visibleTaskIds ?? new Set(tasks.map((task) => task.id)),
+            visibleProjectIds,
+          )
+        : layout,
+    [layout, filtering, visibleTaskIds, visibleProjectIds, tasks],
   );
   // 过滤后的布局不能整组写回（同拖拽），键盘排序随之停用。
-  const reorderable = visibleTaskIds === null;
+  const reorderable = !filtering;
   const selectionRows = React.useMemo(() => {
+    const projectRow = (id: string, container: ContainerId): SelectionRow => {
+      const project = projectMap?.get(id);
+      return {
+        id,
+        kind: 'project',
+        completed: project?.status === ProjectStatus.COMPLETED,
+        tagIds: (project?.tags ?? []).map((tag) => tag.id),
+        item: project,
+        // ⌘↑/⌘↓ 在同一 Heading 下的项目块内重排
+        sortGroup:
+          reorderable && project?.status === ProjectStatus.ACTIVE
+            ? `project:${container}`
+            : undefined,
+      };
+    };
     const taskRow = (id: string, container: ContainerId): SelectionRow => {
       const task = taskMap.get(id);
       return {
@@ -417,19 +587,21 @@ export function ProjectTaskLayout({
         cancelled: task?.status === 'CANCELLED',
         tagIds: (task?.tags ?? []).map((tag) => tag.id),
         item: task,
-        // ⌘↑/⌘↓ 在同一 Heading 下重排
+        // ⌘↑/⌘↓ 在同一 Heading 下的任务块内重排
         sortGroup: reorderable ? container : undefined,
       };
     };
-    const rows: SelectionRow[] = (shown.containers[UNGROUPED] ?? []).map((id) =>
-      taskRow(id, UNGROUPED),
-    );
+    const rows: SelectionRow[] = [
+      ...(shown.projectContainers?.[UNGROUPED] ?? []).map((id) => projectRow(id, UNGROUPED)),
+      ...(shown.containers[UNGROUPED] ?? []).map((id) => taskRow(id, UNGROUPED)),
+    ];
     for (const hid of shown.headingIds) {
       rows.push({ id: hid, kind: 'heading' });
+      for (const id of shown.projectContainers?.[hid] ?? []) rows.push(projectRow(id, hid));
       for (const id of shown.containers[hid] ?? []) rows.push(taskRow(id, hid));
     }
     return rows;
-  }, [shown, taskMap, reorderable]);
+  }, [shown, projectMap, taskMap, reorderable]);
   // 键盘编辑经 ref 拿到本次渲染的 persist（定义在下方）。
   const persistRef = React.useRef<(next: LayoutState) => void>(() => {});
   const createHeading = useCreateProjectHeading();
@@ -490,7 +662,11 @@ export function ProjectTaskLayout({
   React.useEffect(() => {
     const toggledLater = hidingLaterRef.current !== hidingLater;
     hidingLaterRef.current = hidingLater;
-    if (activeTaskIdRef.current !== null || draftPendingRef.current) {
+    if (
+      activeTaskIdRef.current !== null ||
+      activeProjectIdRef.current !== null ||
+      draftPendingRef.current
+    ) {
       pendingServerLayoutRef.current = serverLayout;
       return;
     }
@@ -520,7 +696,7 @@ export function ProjectTaskLayout({
     updateRenderedLayout(next);
     const full = fullLayoutRef.current;
     const submitted = full ? mergeHiddenTasks(full, next) : next;
-    saveLayout.mutate(serializeLayout(headingOwner, submitted), {
+    saveLayout.mutate(serializeLayout(headingOwner, submitted, activeLayoutProjectIds), {
       onError: () => {
         updateRenderedLayout(rollbackLayout);
         toast.error(t('common:saveFailed'));
@@ -547,12 +723,15 @@ export function ProjectTaskLayout({
 
   const cleanupTaskDrag = () => {
     activeTaskIdRef.current = null;
+    activeProjectIdRef.current = null;
     dragStartLayoutRef.current = null;
     pendingServerLayoutRef.current = null;
     keyboardTaskEdgeRef.current = 'before';
     lastTaskTargetRef.current = null;
+    lastProjectTargetRef.current = null;
     dragGroupRef.current = null;
     setActiveTask(null);
+    setActiveProject(null);
     setDragGroup(null);
     setCollapsePending(false);
   };
@@ -563,13 +742,17 @@ export function ProjectTaskLayout({
     if (restoredLayout) updateRenderedLayout(restoredLayout);
   };
 
-  /** 仅认领本列表当前布局中的拖拽源与落点，避免与同页其他列表（如区域页稍后小节）的 `task:` 键冲突。 */
+  /** 仅认领本列表当前布局中的拖拽源与落点，避免与同页其他列表（如区域页稍后小节）的 `task:` / `project:` 键冲突。 */
   const ownLayoutKey = React.useCallback((key: string): boolean => {
     if (!isLayoutKey(key)) return false;
     if (key.startsWith('task:')) {
       const id = key.slice('task:'.length);
       if (id === MAGIC_PLUS_DRAFT_ID) return true;
       return findTaskContainer(layoutRef.current, id) !== undefined;
+    }
+    if (key.startsWith('project:')) {
+      const id = key.slice('project:'.length);
+      return findProjectContainer(layoutRef.current, id) !== undefined;
     }
     if (key.startsWith('heading:')) {
       const id = key.slice('heading:'.length);
@@ -593,6 +776,34 @@ export function ProjectTaskLayout({
         }),
       });
     }
+    if (activeKey.startsWith('project:')) {
+      const compatibleContainers = args.droppableContainers.filter((container) =>
+        ownLayoutKey(String(container.id)),
+      );
+      const collisions = args.pointerCoordinates
+        ? pointerWithin({ ...args, droppableContainers: compatibleContainers })
+        : closestCenter({ ...args, droppableContainers: compatibleContainers });
+      if (collisions.length === 0) return [];
+      const collision = args.pointerCoordinates
+        ? (collisions.find(({ id }) => String(id).startsWith('project:')) ??
+          collisions.find(({ id }) => String(id).startsWith('task:')) ??
+          collisions.find(({ id }) => String(id).startsWith('container:')) ??
+          collisions.find(({ id }) => String(id).startsWith('heading:')))
+        : collisions[0];
+      if (!collision) return [];
+      const overKey = String(collision.id);
+      let edge: TaskPlacementEdge = 'before';
+      if (overKey.startsWith('project:')) {
+        const rect = args.droppableRects.get(collision.id);
+        if (args.pointerCoordinates && rect) {
+          edge = args.pointerCoordinates.y >= rect.top + rect.height / 2 ? 'after' : 'before';
+        } else {
+          edge = keyboardTaskEdgeRef.current;
+        }
+      }
+      lastProjectTargetRef.current = { overKey, edge };
+      return [collision];
+    }
     if (!activeKey.startsWith('task:') && !isMagicPlus(activeKey)) return [];
 
     const compatibleContainers = args.droppableContainers.filter((container) =>
@@ -605,6 +816,7 @@ export function ProjectTaskLayout({
 
     const collision = args.pointerCoordinates
       ? (collisions.find(({ id }) => String(id).startsWith('task:')) ??
+        collisions.find(({ id }) => String(id).startsWith('project:')) ??
         collisions.find(({ id }) => String(id).startsWith('container:')) ??
         collisions.find(({ id }) => String(id).startsWith('heading:')))
       : collisions[0];
@@ -622,7 +834,7 @@ export function ProjectTaskLayout({
     }
     lastTaskTargetRef.current = { overKey, edge };
     return [collision];
-  }, []);
+  }, [ownLayoutKey]);
 
   /** 拖拽源 dnd id → 布局里的任务 id（Magic Plus 为草稿）。 */
   const draggedTaskId = (activeKey: string) => {
@@ -645,6 +857,19 @@ export function ProjectTaskLayout({
       headingModeRef.current = false;
       setDraftTask(draft);
       setActiveTask(draft);
+      return;
+    }
+    if (activeKey.startsWith('project:')) {
+      const activeId = activeKey.slice('project:'.length);
+      const project = projectMap?.get(activeId);
+      if (!project) return;
+      handleBlankClick();
+      dragStartLayoutRef.current = cloneLayout(layoutRef.current);
+      pendingServerLayoutRef.current = null;
+      activeProjectIdRef.current = activeId;
+      keyboardTaskEdgeRef.current = 'before';
+      lastProjectTargetRef.current = null;
+      setActiveProject(project);
       return;
     }
     if (!activeKey.startsWith('task:')) return;
@@ -713,16 +938,39 @@ export function ProjectTaskLayout({
     updateRenderedLayout(next);
   };
 
+  const previewProjectTarget = (activeKey: string) => {
+    if (!activeKey.startsWith('project:')) return;
+    const activeId = activeKey.slice('project:'.length);
+    if (activeProjectIdRef.current !== activeId) return;
+    const target = lastProjectTargetRef.current;
+    if (!target) return;
+    const placement = resolveProjectPlacement(layoutRef.current, target.overKey, target.edge);
+    if (!placement) return;
+    const next = moveProjectToPlacement(layoutRef.current, activeId, placement);
+    if (!next) return;
+    flip.capture();
+    updateRenderedLayout(next);
+  };
+
   const handleDragOver = ({ active, over }: DragOverEvent) => {
     if (!over) return;
+    const activeKey = String(active.id);
     const overKey = String(over.id);
     if (!ownLayoutKey(overKey)) {
       // 指针在列表外的落点上（侧边栏）：空位回到原处，不暗示列表内重排。
       lastTaskTargetRef.current = null;
+      lastProjectTargetRef.current = null;
       const snapshot = dragStartLayoutRef.current;
+      if (!snapshot) return;
+      if (activeProjectIdRef.current !== null) {
+        if (layoutsEqual(snapshot, layoutRef.current)) return;
+        flip.capture();
+        updateRenderedLayout(snapshot);
+        return;
+      }
       const activeId = activeTaskIdRef.current;
-      if (!snapshot || !activeId) return;
-      if (isMagicPlus(String(active.id))) {
+      if (!activeId) return;
+      if (isMagicPlus(activeKey)) {
         renderMagicPlus(snapshot);
         return;
       }
@@ -735,16 +983,28 @@ export function ProjectTaskLayout({
       updateRenderedLayout(origin);
       return;
     }
+    if (activeKey.startsWith('project:')) {
+      if (lastProjectTargetRef.current?.overKey !== overKey) {
+        lastProjectTargetRef.current = { overKey, edge: keyboardTaskEdgeRef.current };
+      }
+      previewProjectTarget(activeKey);
+      return;
+    }
     if (lastTaskTargetRef.current?.overKey !== overKey) {
       lastTaskTargetRef.current = { overKey, edge: keyboardTaskEdgeRef.current };
     }
-    previewTaskTarget(String(active.id));
+    previewTaskTarget(activeKey);
   };
 
   // dnd-kit 只在 over.id 变化时触发 onDragOver；同一行内越过中线（before ↔
   // after）要靠每次指针移动重读碰撞检测记下的 edge，空位才会跟上。
   const handleDragMove = ({ active, activatorEvent, delta }: DragMoveEvent) => {
-    if (isMagicPlus(String(active.id)) && activatorEvent && 'clientX' in activatorEvent) {
+    const activeKey = String(active.id);
+    if (activeKey.startsWith('project:')) {
+      previewProjectTarget(activeKey);
+      return;
+    }
+    if (isMagicPlus(activeKey) && activatorEvent && 'clientX' in activatorEvent) {
       // Magic Plus 在屏幕左边缘：落点从任务切换为 Heading。
       const x = (activatorEvent as PointerEvent).clientX + delta.x;
       const atEdge = x <= MAGIC_PLUS_HEADING_EDGE;
@@ -753,13 +1013,51 @@ export function ProjectTaskLayout({
         if (taskModeLayoutRef.current) renderMagicPlus(taskModeLayoutRef.current);
       }
     }
-    previewTaskTarget(String(active.id));
+    previewTaskTarget(activeKey);
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     const activeKey = String(active.id);
     if (isMagicPlus(activeKey)) {
       dropMagicPlus(over ? String(over.id) : null);
+      return;
+    }
+    if (activeKey.startsWith('project:')) {
+      const activeId = activeKey.slice('project:'.length);
+      const snapshot = dragStartLayoutRef.current;
+      if (!snapshot || activeProjectIdRef.current !== activeId) {
+        cleanupTaskDrag();
+        return;
+      }
+      if (!over) {
+        const finalLayout = layoutRef.current;
+        if (layoutsEqual(snapshot, finalLayout)) {
+          restoreTaskDrag();
+          return;
+        }
+        cleanupTaskDrag();
+        persist(finalLayout);
+        return;
+      }
+      const overKey = String(over.id);
+      const edge =
+        lastProjectTargetRef.current?.overKey === overKey
+          ? lastProjectTargetRef.current.edge
+          : keyboardTaskEdgeRef.current;
+      const placement = resolveProjectPlacement(layoutRef.current, overKey, edge);
+      if (!placement) {
+        restoreTaskDrag();
+        return;
+      }
+      const finalLayout =
+        moveProjectToPlacement(layoutRef.current, activeId, placement) ?? layoutRef.current;
+      if (!layoutsEqual(finalLayout, layoutRef.current)) updateRenderedLayout(finalLayout);
+      if (layoutsEqual(snapshot, finalLayout)) {
+        restoreTaskDrag();
+        return;
+      }
+      cleanupTaskDrag();
+      persist(finalLayout);
       return;
     }
     if (activeKey.startsWith('task:')) {
@@ -812,7 +1110,7 @@ export function ProjectTaskLayout({
   };
 
   const handleDragCancel = () => {
-    if (activeTaskIdRef.current !== null) restoreTaskDrag();
+    if (activeTaskIdRef.current !== null || activeProjectIdRef.current !== null) restoreTaskDrag();
     clearDraft();
   };
 
@@ -907,8 +1205,12 @@ export function ProjectTaskLayout({
     useSelectionStore.getState().setSelection([createdHeadingId]);
   }, [createdHeadingId, headings]);
 
-  /** 拖到侧边栏的载荷：被拖任务，多选时为整组（按显示顺序）。 */
+  /** 拖到侧边栏的载荷：被拖项目或被拖任务（多选时为整组，按显示顺序）。 */
   const sidebarPayload = (activeKey: string): SidebarDropPayload | null => {
+    if (activeKey.startsWith('project:')) {
+      const project = projectMap?.get(activeKey.slice('project:'.length));
+      return project ? { kind: 'project', project } : null;
+    }
     if (!activeKey.startsWith('task:')) return null;
     const ids = dragGroupRef.current ?? [activeKey.slice('task:'.length)];
     const tasks = ids.flatMap((id) => taskMap.get(id) ?? []);
@@ -919,7 +1221,7 @@ export function ProjectTaskLayout({
   const surface = useDndSurface({
     owns: ownLayoutKey,
     // 过滤视图不能整份写回布局（同拖拽），不接收 Magic Plus。
-    magicPlus: !visibleTaskIds,
+    magicPlus: !filtering,
     collisionDetection,
     keyboardCoordinates,
     sidebarPayload,
@@ -931,18 +1233,26 @@ export function ProjectTaskLayout({
   });
 
   const commonContainerProps = {
+    projectMap,
+    activeProjectId: activeProject?.id ?? null,
     taskMap,
     activeTaskId: activeTask?.id ?? null,
-    dragDisabled: !!visibleTaskIds,
+    dragDisabled: filtering,
     selectedIds,
     expandedId,
     onRowClick: handleRowClick,
     onToggleComplete: toggleComplete,
   };
-  // 含 Magic Plus 草稿：空项目里拖动时也渲染投放面。稍后任务全部隐藏时同空项目。
-  const hasContent = tasks.length > 0 || draftTask !== null || headings.length > 0;
+  // 含 Magic Plus 草稿：空项目 / 区域里拖动时也渲染投放面。稍后项全部隐藏时同空态。
+  const hasContent =
+    tasks.length > 0 ||
+    (unhiddenProjects?.length ?? 0) > 0 ||
+    draftTask !== null ||
+    headings.length > 0;
   const filteredEmpty =
-    !!visibleTaskIds && Object.values(shown.containers).every((ids) => ids.length === 0);
+    filtering &&
+    Object.values(shown.containers).every((ids) => ids.length === 0) &&
+    Object.values(shown.projectContainers ?? {}).every((ids) => ids.length === 0);
 
   return (
     <div
@@ -960,6 +1270,7 @@ export function ProjectTaskLayout({
           <TaskContainer
             {...commonContainerProps}
             id={UNGROUPED}
+            projectIds={shown.projectContainers?.[UNGROUPED]}
             taskIds={shown.containers[UNGROUPED] ?? []}
           />
           <SortableContext
@@ -974,6 +1285,7 @@ export function ProjectTaskLayout({
                   key={id}
                   {...commonContainerProps}
                   heading={heading}
+                  projectIds={shown.projectContainers?.[id]}
                   taskIds={shown.containers[id] ?? []}
                   placeholder={id === MAGIC_PLUS_HEADING_ID}
                 />
@@ -981,18 +1293,22 @@ export function ProjectTaskLayout({
             })}
           </SortableContext>
           {surface.overlayActive && (
-          <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
-            {activeTask ? (
-              <DragOverlayCard className="relative bg-card">
-                <TaskItem
-                  task={activeTask}
-                  selectionState="idle"
-                  onToggleComplete={() => undefined}
-                />
-                <DragCountBadge count={dragGroup?.length ?? 0} />
-              </DragOverlayCard>
-            ) : null}
-          </DragOverlay>
+            <DragOverlay className={dragOverlayWrapperClass} dropAnimation={surface.dropAnimation}>
+              {activeTask ? (
+                <DragOverlayCard className="relative bg-card">
+                  <TaskItem
+                    task={activeTask}
+                    selectionState="idle"
+                    onToggleComplete={() => undefined}
+                  />
+                  <DragCountBadge count={dragGroup?.length ?? 0} />
+                </DragOverlayCard>
+              ) : activeProject ? (
+                <DragOverlayCard className="bg-card">
+                  <ProjectFeedRow item={activeProject} selectionState="idle" />
+                </DragOverlayCard>
+              ) : null}
+            </DragOverlay>
           )}
         </>
       )}

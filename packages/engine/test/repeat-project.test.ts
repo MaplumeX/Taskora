@@ -78,8 +78,16 @@ describe('重复项目派生', () => {
       completedAt: null,
       trashedAt: null,
       areaId: 'area-1',
+      headingId: null,
       tagIds: ['tag-1'],
     });
+    const grouped = planRepeatProjectInstance(
+      { ...parent, headingId: 'heading-a' },
+      '2026-10-05T10:00:00.000Z',
+      UTC,
+      REVIEW,
+    )!;
+    expect(grouped.project.headingId).toBe('heading-a');
   });
 
   it('monthDays 规则：计划到集合中的下一个日子，截止日期按同一位移平移', () => {

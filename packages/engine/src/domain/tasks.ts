@@ -248,21 +248,29 @@ export interface ParentReactivationInput {
   project?: { status: unknown; trashedAt: unknown } | null;
   /** 任务所属分组（无归属或找不到时为 null/undefined）。 */
   heading?: { status: unknown } | null;
+  /** 父项目所属的区域分组（父项目联动重开时一并取消归档）。 */
+  projectHeading?: { status: unknown } | null;
 }
 
 export interface ParentReactivationPlan {
   project: { status: ProjectStatus; completedAt: null } | null;
   heading: { status: HeadingStatus; completedAt: null } | null;
+  projectHeading?: { status: HeadingStatus; completedAt: null } | null;
 }
 
 /**
  * 活跃任务落入已完成项目 / 已归档分组时的父级重开规则（对齐 Things 3）：
  * 已完成项目与已归档分组内不允许存在未了结的活跃任务；任务处于 ACTIVE 且不在
  * Trash 时，联动把已完成（且未进 Trash）的父项目、已归档的分组一并重开。
+ * 若父项目因此重开且归属已归档区域分组，该区域分组一并取消归档。
  */
 export function planParentReactivation(input: ParentReactivationInput): ParentReactivationPlan {
   if (input.status !== TaskStatus.ACTIVE || input.trashedAt != null) {
-    return { project: null, heading: null };
+    return {
+      project: null,
+      heading: null,
+      ...(input.projectHeading !== undefined ? { projectHeading: null } : {}),
+    };
   }
   const project =
     input.project &&
@@ -274,7 +282,17 @@ export function planParentReactivation(input: ParentReactivationInput): ParentRe
     input.heading && input.heading.status === HeadingStatus.COMPLETED
       ? { status: HeadingStatus.ACTIVE, completedAt: null as null }
       : null;
-  return { project, heading };
+  const projectHeading =
+    project !== null &&
+    input.projectHeading &&
+    input.projectHeading.status === HeadingStatus.COMPLETED
+      ? { status: HeadingStatus.ACTIVE, completedAt: null as null }
+      : null;
+  return {
+    project,
+    heading,
+    ...(input.projectHeading !== undefined ? { projectHeading } : {}),
+  };
 }
 
 /** Subtask 状态：终态写了结时间，回到 ACTIVE 清空。 */

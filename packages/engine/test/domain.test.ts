@@ -7,7 +7,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  HeadingContainsProjectsError,
   HeadingLayoutMismatchError,
+  assertHeadingHasNoLiveProjects,
   buildRepeatPreviews,
   buildTagTree,
   countProjectTasks,
@@ -19,13 +21,20 @@ import {
   feedIncludesProjects,
   hasSearchCriteria,
   hidesTasksInLoggedProjects,
+  isLayoutProject,
   loggedProjectIds,
+  mergeSlotOrder,
   planConvertTaskToProject,
   planEmptyTrash,
   planHeadingArchive,
   planHeadingDelete,
   planHeadingLayout,
+  planHeadingMove,
+  planHeadingProjectsArchive,
+  planHeadingProjectsDelete,
   planParentReactivation,
+  planProjectParentReactivation,
+  planProjectUpdate,
   planReorder,
   positionAfterRow,
   positionAtEnd,
@@ -732,6 +741,109 @@ describe('级联规则', () => {
     expect(() =>
       planHeadingLayout({ ...layout, ungroupedTaskIds: ['t1'] }, ['h1'], ['t1', 't2']),
     ).toThrow('Duplicate task id');
+  });
+
+  it('区域分组项目：校验嵌套限制、级联删除与归档、带项目布局、槽位合并与父级联动', () => {
+    const projects = [
+      { id: 'p-active', status: 'ACTIVE', trashedAt: null },
+      { id: 'p-done', status: 'COMPLETED', trashedAt: null },
+      { id: 'p-trashed', status: 'ACTIVE', trashedAt: now },
+    ];
+    const projectTasks = [
+      { id: 'pt1', projectId: 'p-active', status: 'ACTIVE', trashedAt: null },
+      { id: 'pt2', projectId: 'p-active', status: 'COMPLETED', trashedAt: null },
+      { id: 'pt3', projectId: 'p-active', status: 'ACTIVE', trashedAt: now },
+      { id: 'pt4', projectId: 'p-trashed', status: 'ACTIVE', trashedAt: null },
+    ];
+
+    expect(() => assertHeadingHasNoLiveProjects(projects, 'move-to-project')).toThrow(
+      HeadingContainsProjectsError,
+    );
+    expect(() => assertHeadingHasNoLiveProjects(projects, 'convert-to-project')).toThrow(
+      HeadingContainsProjectsError,
+    );
+    expect(() =>
+      assertHeadingHasNoLiveProjects([{ trashedAt: now }], 'move-to-project'),
+    ).not.toThrow();
+
+    const del = planHeadingProjectsDelete(now, projects, projectTasks);
+    expect(del.projects.map((p) => p.id)).toEqual(['p-active', 'p-done']);
+    expect(del.tasks.map((t) => t.id)).toEqual(['pt1', 'pt2']);
+
+    const arch = planHeadingProjectsArchive(now, projects, projectTasks);
+    expect(arch.projects.map((p) => p.id)).toEqual(['p-active']);
+    expect(arch.tasks.map((t) => t.id)).toEqual(['pt1']);
+
+    expect(planHeadingMove({ areaId: 'a2' }).projectPatch).toEqual({ areaId: 'a2' });
+    expect(planHeadingMove({ projectId: 'p2' }).projectPatch).toEqual({ headingId: null });
+
+    expect(isLayoutProject({ status: 'ACTIVE', trashedAt: null })).toBe(true);
+    expect(isLayoutProject({ status: 'COMPLETED', trashedAt: null })).toBe(false);
+    expect(
+      planHeadingLayout(
+        {
+          ungroupedTaskIds: ['t2'],
+          ungroupedProjectIds: ['p2'],
+          groups: [{ headingId: 'h1', taskIds: ['t1'], projectIds: ['p1'] }],
+        },
+        ['h1'],
+        ['t1', 't2'],
+        ['p1', 'p2'],
+      ),
+    ).toEqual({
+      headingOrder: ['h1'],
+      taskHeading: [
+        { id: 't2', headingId: null },
+        { id: 't1', headingId: 'h1' },
+      ],
+      visualTaskIds: ['t2', 't1'],
+      projectHeading: [
+        { id: 'p2', headingId: null },
+        { id: 'p1', headingId: 'h1' },
+      ],
+      visualProjectIds: ['p2', 'p1'],
+    });
+
+    expect(mergeSlotOrder(['b1', 'a1', 'b2', 'a2', 'a3'], ['a3', 'a1', 'a2'])).toEqual([
+      'b1',
+      'a3',
+      'b2',
+      'a1',
+      'a2',
+    ]);
+
+    expect(
+      planProjectParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: null,
+        heading: { status: 'COMPLETED' },
+      }),
+    ).toEqual({ heading: { status: 'ACTIVE', completedAt: null } });
+
+    expect(
+      planParentReactivation({
+        status: 'ACTIVE',
+        trashedAt: null,
+        project: { status: 'COMPLETED', trashedAt: null },
+        heading: null,
+        projectHeading: { status: 'COMPLETED' },
+      }),
+    ).toEqual({
+      project: { status: 'ACTIVE', completedAt: null },
+      heading: null,
+      projectHeading: { status: 'ACTIVE', completedAt: null },
+    });
+
+    expect(
+      planProjectUpdate(
+        { start: 'ANYTIME', scheduledDate: null, areaId: 'a1', headingId: 'h1' },
+        { areaId: 'a2' },
+        UTC,
+        { today: '2026-02-10', defaults: { project: { unit: 'week', count: 1 }, area: { unit: 'month', count: 1 } } },
+      ),
+    ).toMatchObject({ areaId: 'a2', headingId: null });
+
+    expect(projectUpdatePutsBack({ headingId: 'h1' })).toBe(true);
   });
 });
 

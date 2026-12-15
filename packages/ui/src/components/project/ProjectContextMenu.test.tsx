@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import React from 'react';
 
-import type { ProjectResponseDto } from '@taskora/shared';
-import { ProjectStatus, Start } from '@taskora/shared';
+import type { ProjectHeadingResponseDto, ProjectResponseDto } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus, Start } from '@taskora/shared';
 
 import { i18n, setWindowOpener } from '@taskora/api';
 
@@ -23,6 +23,7 @@ vi.mock('@taskora/api', async (importOriginal) => ({
       { id: 'homework', title: 'Homework' },
     ],
   }),
+  useActiveHeadingsQuery: () => ({ data: activeHeadings.current }),
   useUpdateProject: () => ({ mutate: updateMock, isPending: false }),
   useCompleteProject: () => ({ mutate: completeMock, isPending: false }),
   useUncompleteProject: () => ({ mutate: vi.fn(), isPending: false }),
@@ -40,6 +41,7 @@ const updateMock = vi.hoisted(() => vi.fn());
 const completeMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
 const groupProjects = vi.hoisted(() => ({ current: [] as ProjectResponseDto[] }));
+const activeHeadings = vi.hoisted(() => ({ current: [] as ProjectHeadingResponseDto[] }));
 const skipMock = vi.hoisted(() => vi.fn());
 const nextCopyMock = vi.hoisted(() => vi.fn());
 const duplicateMock = vi.hoisted(() => vi.fn(async (id: string) => ({ id: `${id}-copy` })));
@@ -174,6 +176,7 @@ describe('ProjectContextMenu — 在新窗口中打开（multi-window）', () =>
 describe('项目移动', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    activeHeadings.current = [];
     void i18n.changeLanguage('en');
   });
 
@@ -289,6 +292,66 @@ describe('项目移动', () => {
       expect.anything(),
     );
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('在区域下缩进列出活跃区域分组，可直接移入分组或从分组移回区域未分组', async () => {
+    activeHeadings.current = [
+      {
+        id: 'h-q1',
+        projectId: null,
+        areaId: 'work',
+        title: 'Q1 Focus',
+        status: HeadingStatus.ACTIVE,
+        completedAt: null,
+        createdAt: '2025-07-31T00:00:00.000Z',
+        updatedAt: '2025-07-31T00:00:00.000Z',
+      },
+      {
+        id: 'h-proj',
+        projectId: 'project-1',
+        areaId: null,
+        title: 'Ignored Project Heading',
+        status: HeadingStatus.ACTIVE,
+        completedAt: null,
+        createdAt: '2025-07-31T00:00:00.000Z',
+        updatedAt: '2025-07-31T00:00:00.000Z',
+      },
+    ];
+    await openMove({ ...baseProject, areaId: 'work', headingId: null });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'No Area',
+      'Work',
+      'Q1 Focus',
+      'Home',
+      'Homework',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Q1 Focus' }));
+    expect(updateMock).toHaveBeenCalledWith(
+      { id: 'project-1', data: { areaId: 'work', headingId: 'h-q1' } },
+      expect.anything(),
+    );
+  });
+
+  it('从区域分组移回同一区域时显式清空 headingId', async () => {
+    activeHeadings.current = [
+      {
+        id: 'h-q1',
+        projectId: null,
+        areaId: 'work',
+        title: 'Q1 Focus',
+        status: HeadingStatus.ACTIVE,
+        completedAt: null,
+        createdAt: '2025-07-31T00:00:00.000Z',
+        updatedAt: '2025-07-31T00:00:00.000Z',
+      },
+    ];
+    await openMove({ ...baseProject, areaId: 'work', headingId: 'h-q1' });
+    expect(screen.getByRole('option', { name: 'Q1 Focus' })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByRole('option', { name: 'Work' }));
+    expect(updateMock).toHaveBeenCalledWith(
+      { id: 'project-1', data: { areaId: 'work', headingId: null } },
+      expect.anything(),
+    );
   });
 });
 

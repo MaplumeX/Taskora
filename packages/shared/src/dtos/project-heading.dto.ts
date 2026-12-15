@@ -36,11 +36,13 @@ export interface ProjectHeadingResponseDto {
 export interface ProjectHeadingLayoutGroupDto {
   headingId: string;
   taskIds: string[];
+  projectIds?: string[];
 }
 
 export interface ReorderProjectHeadingLayoutDto {
   projectId?: string;
   areaId?: string;
   ungroupedTaskIds: string[];
+  ungroupedProjectIds?: string[];
   groups: ProjectHeadingLayoutGroupDto[];
 }

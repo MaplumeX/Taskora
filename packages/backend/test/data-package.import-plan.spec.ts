@@ -164,6 +164,28 @@ describe('buildImportPlan', () => {
     expect(taskWrite.fields.headingId).toBe(headingWrite.id);
   });
 
+  it('区域分组标题先于项目写入、项目分组标题后于项目写入，项目保留重映射后的 headingId', () => {
+    const result = plan({
+      area: [{ id: 'a1', fields: { title: '工作' } }],
+      project: [{ id: 'p1', fields: { title: '发布计划', areaId: 'a1', headingId: 'ha' } }],
+      'project-heading': [
+        { id: 'hp', fields: { title: '里程碑', projectId: 'p1', areaId: null } },
+        { id: 'ha', fields: { title: '核心方向', projectId: null, areaId: 'a1' } },
+      ],
+    });
+    const areaHeadingWrite = write(result, 'project-heading', '核心方向');
+    const projectWrite = write(result, 'project', '发布计划');
+    const projectHeadingWrite = write(result, 'project-heading', '里程碑');
+    expect(projectWrite.fields.headingId).toBe(areaHeadingWrite.id);
+    expect(projectHeadingWrite.fields.projectId).toBe(projectWrite.id);
+    const areaHeadingIdx = result.writes.indexOf(areaHeadingWrite);
+    const projectIdx = result.writes.indexOf(projectWrite);
+    const projectHeadingIdx = result.writes.indexOf(projectHeadingWrite);
+    expect(areaHeadingIdx).toBeLessThan(projectIdx);
+    expect(projectIdx).toBeLessThan(projectHeadingIdx);
+    expect(result.stats.created['project-heading']).toBe(2);
+  });
+
   it('附件内容在包内或账号里才导入，否则跳过', () => {
     const result = plan(
       {

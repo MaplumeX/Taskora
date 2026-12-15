@@ -40,3 +40,4 @@ Headings (`Heading` / 分组标题) belong to **either** a `Project` **or** an `
 - `Project` and `Area` share one heading entity, one drag/keyboard layout engine, one move picker, and one Quick Find pipeline, with zero sync protocol version bump.
 - Wire entity name (`'project-heading'`), Prisma model (`ProjectHeading`), and REST prefix (`/project-headings`) remain historically named even though the domain concept and `heading` i18n namespace are owner-agnostic.
 - `Local Replica` schema version increments from 20 to 21 (`project_heading.areaId` + index), and `CONTEXT.md` updates `Area`, `Heading`, and `Magic Plus` definitions to reflect Area headings.
+- Extended by [Area Heading Projects](2026-12-15-area-heading-projects.md) so `Area` headings also group `Project`s via `Project.headingId` alongside direct `Task`s.

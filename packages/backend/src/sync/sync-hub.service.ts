@@ -804,13 +804,15 @@ export class SyncHubService implements OnModuleInit {
     return statuses;
   }
 
-  /** 任务所挂分组的归属项目或区域（R4 探针；非任务 / 无分组 / 分组不存在时为 null）。 */
+  /** 任务或项目所挂分组的归属项目或区域（R4/R2 探针；其他实体 / 无分组 / 分组不存在时为 null）。 */
   private async loadHeadingOwner(
     tx: unknown,
     entity: SyncEntity,
     fields: Record<string, unknown>,
   ): Promise<{ id: string; projectId: string | null; areaId: string | null } | null> {
-    if (entity !== 'task' || typeof fields.headingId !== 'string') return null;
+    if ((entity !== 'task' && entity !== 'project') || typeof fields.headingId !== 'string') {
+      return null;
+    }
     const heading = await loadRow(tx, codecFor('project-heading'), fields.headingId);
     if (!heading) return null;
     const projectId = typeof heading.projectId === 'string' ? heading.projectId : null;

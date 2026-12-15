@@ -369,6 +369,7 @@ export function SidebarProjectSection({
     let remaining = ownershipChanges.length;
     let failed = false;
     for (const { id, areaId } of ownershipChanges) {
+      // areaId 变化时由 planProjectUpdate / useUpdateProject 自动清空 headingId（同区域拖拽保留 headingId）。
       updateProject.mutate(
         { id, data: { areaId } },
         {

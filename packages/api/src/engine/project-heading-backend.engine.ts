@@ -9,12 +9,17 @@
 
 import type { Engine, ListWhere } from '@taskora/engine';
 import {
+  assertHeadingHasNoLiveProjects,
   headingUnarchivePatch,
+  isLayoutProject,
   isLayoutTask,
+  mergeSlotOrder,
   planHeadingArchive,
   planHeadingDelete,
   planHeadingLayout,
   planHeadingMove,
+  planHeadingProjectsArchive,
+  planHeadingProjectsDelete,
   planHeadingToProject,
   planReorder,
   positionAfter,
@@ -88,7 +93,15 @@ export function createEngineProjectHeadingBackend(
     return engine.list('task', { where: { headingId } });
   }
 
+  /** heading 下的直接 projects（含 trashed）。 */
+  async function projectsUnderHeading(headingId: string) {
+    return engine.list('project', { where: { headingId } });
+  }
+
   const taskStates = (rows: Awaited<ReturnType<typeof tasksUnderHeading>>) =>
+    rows.map((row) => ({ id: row.id, status: row.fields.status, trashedAt: row.fields.trashedAt }));
+
+  const projectStates = (rows: Awaited<ReturnType<typeof projectsUnderHeading>>) =>
     rows.map((row) => ({ id: row.id, status: row.fields.status, trashedAt: row.fields.trashedAt }));
 
   return {
@@ -144,13 +157,40 @@ export function createEngineProjectHeadingBackend(
     async deleteProjectHeading(id) {
       const existing = await engine.get('project-heading', id);
       if (!existing) throw new Error(`Heading not found: ${id}`);
-      const trashes = planHeadingDelete(
-        new Date().toISOString(),
-        taskStates(await tasksUnderHeading(id)),
+      const now = new Date().toISOString();
+      const [directTasks, headingProjects] = await Promise.all([
+        tasksUnderHeading(id),
+        projectsUnderHeading(id),
+      ]);
+      const projectTasks =
+        headingProjects.length > 0
+          ? await engine.list('task', {
+              where: { projectId: { in: headingProjects.map((row) => row.id) } },
+            })
+          : [];
+      const trashes = planHeadingDelete(now, taskStates(directTasks));
+      const projectPlan = planHeadingProjectsDelete(
+        now,
+        projectStates(headingProjects),
+        projectTasks.map((row) => ({
+          id: row.id,
+          projectId: row.fields.projectId,
+          trashedAt: row.fields.trashedAt,
+        })),
       );
       await engine.updateMany(
         'task',
-        trashes.map(({ id: taskId, patch }) => ({ id: taskId, patch: { ...patch } })),
+        [...trashes, ...projectPlan.tasks].map(({ id: taskId, patch }) => ({
+          id: taskId,
+          patch: { ...patch },
+        })),
+      );
+      await engine.updateMany(
+        'project',
+        projectPlan.projects.map(({ id: projectId, patch }) => ({
+          id: projectId,
+          patch: { ...patch },
+        })),
       );
       // 分组本身物理删除（Delete Request，ADR 2026-09-20-device-initiated-delete-requests）
       await engine.delete('project-heading', [id]);
@@ -159,6 +199,10 @@ export function createEngineProjectHeadingBackend(
     async convertProjectHeadingToProject(id) {
       const heading = await engine.get('project-heading', id);
       if (!heading) throw new Error(`Heading not found: ${id}`);
+      assertHeadingHasNoLiveProjects(
+        projectStates(await projectsUnderHeading(id)),
+        'convert-to-project',
+      );
       let sourceAreaId: string | null = null;
       if (typeof heading.fields.projectId === 'string') {
         const source = await engine.get('project', heading.fields.projectId);
@@ -207,11 +251,15 @@ export function createEngineProjectHeadingBackend(
           : heading.fields.areaId === target.areaId && (heading.fields.projectId ?? null) === null;
       if (sameOwner) return projectHeadingRowToDto(heading);
       await assertOwner(target);
+      const headingProjects = await projectsUnderHeading(id);
+      if (target.kind === 'project') {
+        assertHeadingHasNoLiveProjects(projectStates(headingProjects), 'move-to-project');
+      }
       const plan = planHeadingMove(
         target.kind === 'project' ? { projectId: target.projectId } : { areaId: target.areaId },
       );
       const siblings = await engine.list('project-heading', { where: ownerWhere(target) });
-      // 先写分组再写任务（合并修复按分组当前归属校验任务的 headingId）
+      // 先写分组再写任务与项目（合并修复按分组当前归属校验 headingId）
       await engine.update('project-heading', id, {
         ...plan.headingPatch,
         position: positionAtEnd(positionedRows(siblings)),
@@ -221,12 +269,20 @@ export function createEngineProjectHeadingBackend(
         'task',
         tasks.map((row) => ({ id: row.id, patch: { ...plan.taskPatch } })),
       );
+      await engine.updateMany(
+        'project',
+        headingProjects.map((row) => ({ id: row.id, patch: { ...plan.projectPatch } })),
+      );
       return headingDto(id);
     },
 
     async reorderProjectHeadingLayout(data) {
       const owner = resolveOwner(data);
       await assertOwner(owner);
+      const includesProjects =
+        owner.kind === 'area' &&
+        (data.ungroupedProjectIds !== undefined ||
+          data.groups.some((group) => group.projectIds !== undefined));
       const headings = await engine.list('project-heading', {
         where: { ...ownerWhere(owner), status: HeadingStatus.ACTIVE },
       });
@@ -238,11 +294,20 @@ export function createEngineProjectHeadingBackend(
               : { areaId: owner.areaId, projectId: null, trashedAt: null },
         })
       ).filter((row) => isLayoutTask(row.fields as { status: unknown; trashedAt: unknown }));
+      const allProjects = includesProjects ? await engine.list('project') : [];
+      const areaLayoutProjects = includesProjects
+        ? allProjects.filter(
+            (row) =>
+              row.fields.areaId === owner.areaId &&
+              isLayoutProject(row.fields as { status: unknown; trashedAt: unknown }),
+          )
+        : undefined;
       // 校验（与当前数据不符 → HeadingLayoutMismatchError，要求刷新重试）并得到目标状态
       const plan = planHeadingLayout(
         data,
         headings.map((row) => row.id),
         ownerTasks.map((row) => row.id),
+        areaLayoutProjects?.map((row) => row.id),
       );
 
       // 只写真正变化的字段，一个事务一次通知：heading 的位次、task
@@ -268,6 +333,36 @@ export function createEngineProjectHeadingBackend(
       );
       for (const { id, position } of moved) patchOf(id).position = position;
 
+      const projectPatches = new Map<string, Record<string, unknown>>();
+      if (plan.projectHeading && plan.visualProjectIds) {
+        const projectById = new Map(allProjects.map((row) => [row.id, row]));
+        const projectPatchOf = (id: string) => {
+          const patch = projectPatches.get(id) ?? {};
+          projectPatches.set(id, patch);
+          return patch;
+        };
+        for (const { id, headingId } of plan.projectHeading) {
+          if ((projectById.get(id)?.fields.headingId ?? null) !== headingId) {
+            projectPatchOf(id).headingId = headingId;
+          }
+        }
+        // 合并回全量项目槽位，避免区域内项目重排影响其他区域在全局的相对顺序。
+        // See ADR 2026-12-15-area-heading-projects.
+        const mergedOrder = mergeSlotOrder(
+          allProjects.map((row) => row.id),
+          plan.visualProjectIds,
+        );
+        const movedProjects = repositionMinimal(
+          mergedOrder.flatMap((id) => {
+            const row = projectById.get(id);
+            if (!row) return [];
+            const position = row.fields.position;
+            return [{ id, position: typeof position === 'string' ? position : null }];
+          }),
+        );
+        for (const { id, position } of movedProjects) projectPatchOf(id).position = position;
+      }
+
       await engine.updateMany(
         'project-heading',
         planReorder(positionedRows(headings), plan.headingOrder).map(({ id, patch }) => ({
@@ -279,18 +374,52 @@ export function createEngineProjectHeadingBackend(
         'task',
         [...patches].map(([id, patch]) => ({ id, patch })),
       );
+      if (projectPatches.size > 0) {
+        await engine.updateMany(
+          'project',
+          [...projectPatches].map(([id, patch]) => ({ id, patch })),
+        );
+      }
     },
 
     async archiveProjectHeading(id) {
       const existing = await engine.get('project-heading', id);
       if (!existing) throw new Error(`Heading not found: ${id}`);
-      const plan = planHeadingArchive(
-        new Date().toISOString(),
-        taskStates(await tasksUnderHeading(id)),
+      const now = new Date().toISOString();
+      const [directTasks, headingProjects] = await Promise.all([
+        tasksUnderHeading(id),
+        projectsUnderHeading(id),
+      ]);
+      const projectTasks =
+        headingProjects.length > 0
+          ? await engine.list('task', {
+              where: { projectId: { in: headingProjects.map((row) => row.id) } },
+            })
+          : [];
+      const plan = planHeadingArchive(now, taskStates(directTasks));
+      const projectPlan = planHeadingProjectsArchive(
+        now,
+        projectStates(headingProjects),
+        projectTasks.map((row) => ({
+          id: row.id,
+          projectId: row.fields.projectId,
+          status: row.fields.status,
+          trashedAt: row.fields.trashedAt,
+        })),
       );
       await engine.updateMany(
         'task',
-        plan.tasks.map(({ id: taskId, patch }) => ({ id: taskId, patch: { ...patch } })),
+        [...plan.tasks, ...projectPlan.tasks].map(({ id: taskId, patch }) => ({
+          id: taskId,
+          patch: { ...patch },
+        })),
+      );
+      await engine.updateMany(
+        'project',
+        projectPlan.projects.map(({ id: projectId, patch }) => ({
+          id: projectId,
+          patch: { ...patch },
+        })),
       );
       await engine.update('project-heading', id, { ...plan.heading });
       return headingDto(id);

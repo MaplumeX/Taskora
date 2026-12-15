@@ -133,6 +133,7 @@ export function useCreateProject() {
         title: data.title,
         notes: data.notes ?? null,
         areaId: data.areaId ?? null,
+        headingId: data.areaId ? (data.headingId ?? null) : null,
         status: ProjectStatus.ACTIVE,
         start: resolveProjectStart(data.start),
         scheduledDate: data.start === Start.SOMEDAY ? null : (data.scheduledDate ?? null),
@@ -170,6 +171,7 @@ export function useCreateProject() {
     },
     onSettled: () => {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
     },
@@ -189,14 +191,25 @@ export function useUpdateProject() {
       const now = new Date().toISOString();
       // Trash 中改日期 / 区域 / 标签等即放回（同 projectUpdatePutsBack）
       const putBack = projectUpdatePutsBack(data) ? { trashedAt: null } : {};
-      patchProjectInLists(queryClient, id, (project) => ({
-        ...project,
-        ...data,
-        ...putBack,
-        updatedAt: now,
-      }));
+      const applyProjectUpdate = (project: ProjectResponseDto): ProjectResponseDto => {
+        const nextAreaId = data.areaId !== undefined ? data.areaId : project.areaId;
+        let nextHeadingId = project.headingId ?? null;
+        if (data.headingId !== undefined) {
+          nextHeadingId = nextAreaId ? data.headingId : null;
+        } else if (data.areaId !== undefined && data.areaId !== project.areaId) {
+          nextHeadingId = null;
+        }
+        return {
+          ...project,
+          ...data,
+          headingId: nextHeadingId,
+          ...putBack,
+          updatedAt: now,
+        };
+      };
+      patchProjectInLists(queryClient, id, applyProjectUpdate);
       queryClient.setQueryData<ProjectResponseDto>(projectKeys.detail(id), (old) =>
-        old ? { ...old, ...data, ...putBack, updatedAt: now } : old,
+        old ? applyProjectUpdate(old) : old,
       );
       return { snapshot, detailSnapshot, id };
     },
@@ -211,6 +224,7 @@ export function useUpdateProject() {
     onSettled: (_data, _error, { id }) => {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.detail(id) });
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
     },
@@ -245,6 +259,7 @@ export function useRestoreProject() {
     onSettled: (_data, _error, id) => {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.detail(id) });
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['tasks'] });
@@ -332,6 +347,7 @@ export function useUncompleteProject() {
     onSettled: (_data, _error, id) => {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.detail(id) });
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['tasks'] });
@@ -346,6 +362,7 @@ export function useCreateProjectNextCopy() {
     mutationFn: (id: string) => createProjectNextCopy(id),
     onSettled: () => {
       refreshAfterWrite(queryClient, { queryKey: projectKeys.all });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
       refreshAfterWrite(queryClient, { queryKey: ['review'] });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['tasks'] });

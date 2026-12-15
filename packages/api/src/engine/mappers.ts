@@ -221,6 +221,7 @@ export function projectRowToDto(
     title: (f.title as string) ?? '',
     notes: (f.notes as string | null) ?? null,
     areaId: (f.areaId as string | null) ?? null,
+    headingId: (f.headingId as string | null) ?? null,
     position: typeof f.position === 'string' ? f.position : null,
     status: (f.status as ProjectStatus) ?? ProjectStatus.ACTIVE,
     start: (f.start as Start) ?? Start.ANYTIME,

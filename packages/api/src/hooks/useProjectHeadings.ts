@@ -1,9 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
+import { mergeSlotOrder } from '@taskora/engine';
 
 import type { QueryCacheFacade } from '../engine/live-queries';
 import type {
   CreateProjectHeadingDto,
   ProjectHeadingResponseDto,
+  ProjectResponseDto,
   ReorderProjectHeadingLayoutDto,
   TaskResponseDto,
   UpdateProjectHeadingDto,
@@ -114,6 +116,7 @@ function refreshHeadingOwnerData(queryClient: QueryCacheFacade, owner: HeadingOw
   refreshAfterWrite(queryClient, { queryKey: ownerQueryFilter(owner) });
   refreshAfterWrite(queryClient, { queryKey: projectHeadingKeys.active });
   refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
+  refreshAfterWrite(queryClient, { queryKey: ['projects'] });
   refreshAfterWrite(queryClient, { queryKey: ['feed'] });
 }
 
@@ -124,6 +127,7 @@ function invalidateHeadingOwnerData(queryClient: QueryCacheFacade, owner: Headin
   });
   void queryClient.invalidateQueries({ queryKey: projectHeadingKeys.active });
   void queryClient.invalidateQueries({ queryKey: taskKeys.all });
+  void queryClient.invalidateQueries({ queryKey: ['projects'] });
   void queryClient.invalidateQueries({ queryKey: ['feed'] });
 }
 
@@ -230,11 +234,15 @@ export function useReorderProjectHeadingLayout() {
       const owner: HeadingOwnerInput = layout.projectId
         ? { projectId: layout.projectId }
         : { areaId: layout.areaId };
+      const hasProjects =
+        layout.ungroupedProjectIds !== undefined ||
+        layout.groups.some((group) => group.projectIds !== undefined);
       await Promise.all([
         queryClient.cancelQueries({
           queryKey: projectHeadingKeys.list(owner),
         }),
         queryClient.cancelQueries({ queryKey: taskKeys.all }),
+        ...(hasProjects ? [queryClient.cancelQueries({ queryKey: ['projects'] })] : []),
       ]);
 
       const headingOrder = new Map(layout.groups.map((group, index) => [group.headingId, index]));
@@ -286,6 +294,37 @@ export function useReorderProjectHeadingLayout() {
           return containerDelta || aLayout.index - bLayout.index;
         });
       });
+
+      if (hasProjects) {
+        const projectHeading = new Map<string, string | null>();
+        const visualProjectIds: string[] = [];
+        for (const id of layout.ungroupedProjectIds ?? []) {
+          projectHeading.set(id, null);
+          visualProjectIds.push(id);
+        }
+        for (const group of layout.groups) {
+          for (const id of group.projectIds ?? []) {
+            projectHeading.set(id, group.headingId);
+            visualProjectIds.push(id);
+          }
+        }
+        queryClient.setQueriesData<ProjectResponseDto[]>({ queryKey: ['projects'] }, (old) => {
+          if (!old) return old;
+          const updated = old.map((project) =>
+            projectHeading.has(project.id)
+              ? { ...project, headingId: projectHeading.get(project.id)! }
+              : project,
+          );
+          const mergedOrder = mergeSlotOrder(
+            updated.map((project) => project.id),
+            visualProjectIds,
+          );
+          const orderMap = new Map(mergedOrder.map((id, index) => [id, index]));
+          return [...updated].sort(
+            (a, b) => (orderMap.get(a.id) ?? Infinity) - (orderMap.get(b.id) ?? Infinity),
+          );
+        });
+      }
     },
     onError: (_error, layout) => {
       invalidateHeadingOwnerData(queryClient, {

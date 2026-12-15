@@ -325,6 +325,11 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       state.projectId ? engine.get('project', state.projectId) : Promise.resolve(null),
       state.headingId ? engine.get('project-heading', state.headingId) : Promise.resolve(null),
     ]);
+    const projectHeadingId =
+      typeof projectRow?.fields.headingId === 'string' ? projectRow.fields.headingId : null;
+    const projectHeadingRow = projectHeadingId
+      ? await engine.get('project-heading', projectHeadingId)
+      : null;
     const plan = planParentReactivation({
       status: state.status,
       trashedAt: state.trashedAt,
@@ -332,12 +337,16 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         ? { status: projectRow.fields.status, trashedAt: projectRow.fields.trashedAt }
         : null,
       heading: headingRow ? { status: headingRow.fields.status } : null,
+      projectHeading: projectHeadingRow ? { status: projectHeadingRow.fields.status } : null,
     });
     if (plan.project && state.projectId) {
       await engine.update('project', state.projectId, { ...plan.project });
     }
     if (plan.heading && state.headingId) {
       await engine.update('project-heading', state.headingId, { ...plan.heading });
+    }
+    if (plan.projectHeading && projectHeadingId) {
+      await engine.update('project-heading', projectHeadingId, { ...plan.projectHeading });
     }
   }
 

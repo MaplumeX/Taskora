@@ -57,6 +57,11 @@ export class ProjectHeadingLayoutGroupDto {
   @IsArray()
   @IsString({ each: true })
   taskIds!: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  projectIds?: string[];
 }
 
 export class ReorderProjectHeadingLayoutDto {
@@ -71,6 +76,11 @@ export class ReorderProjectHeadingLayoutDto {
   @IsArray()
   @IsString({ each: true })
   ungroupedTaskIds!: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  ungroupedProjectIds?: string[];
 
   @IsArray()
   @ValidateNested({ each: true })

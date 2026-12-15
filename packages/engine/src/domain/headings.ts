@@ -5,7 +5,11 @@
 import { HeadingStatus, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 
 import { sortByEffectivePosition, type Positioned } from './order';
-import type { ProjectFields } from './projects';
+import {
+  projectCompletePatch,
+  type ProjectFields,
+  type ProjectPatch,
+} from './projects';
 import { planReviewSchedule, type ReviewContext } from './review';
 import { taskTrashPatch, type TaskPatch } from './tasks';
 
@@ -20,6 +24,45 @@ interface HeadingTask {
   trashedAt: unknown;
 }
 
+export interface HeadingProject {
+  id: string;
+  status: unknown;
+  trashedAt: unknown;
+}
+
+export interface HeadingProjectTask {
+  id: string;
+  projectId: unknown;
+  status: unknown;
+  trashedAt: unknown;
+}
+
+/** 分组内包含未进 Trash 的项目，不允许移入另一个项目或转为项目（项目不可嵌套）。 */
+export class HeadingContainsProjectsError extends Error {
+  readonly name = 'HeadingContainsProjectsError';
+}
+
+export function hasLiveProjects(projects: ReadonlyArray<{ trashedAt: unknown }>): boolean {
+  return projects.some((project) => project.trashedAt == null);
+}
+
+/**
+ * 校验分组是否可执行「移入其他项目」或「转为项目」：含未进 Trash 的项目时拒绝。
+ * See ADR 2026-12-15-area-heading-projects.
+ */
+export function assertHeadingHasNoLiveProjects(
+  projects: ReadonlyArray<{ trashedAt: unknown }>,
+  action: 'move-to-project' | 'convert-to-project',
+): void {
+  if (hasLiveProjects(projects)) {
+    throw new HeadingContainsProjectsError(
+      action === 'move-to-project'
+        ? 'Cannot move a heading containing projects into a project'
+        : 'Cannot convert a heading containing projects to a project',
+    );
+  }
+}
+
 /**
  * 删除分组：其下直接任务进 Trash（Subtask 随父任务），分组本身物理删除
  * （调用方）。已在 Trash 的任务不动。
@@ -31,6 +74,35 @@ export function planHeadingDelete(
   return tasks
     .filter((task) => task.trashedAt == null)
     .map((task) => ({ id: task.id, patch: taskTrashPatch(now) }));
+}
+
+/**
+ * 删除区域分组时的项目级联：未进 Trash 的项目连同其下未进 Trash 的任务
+ * 以同一时间戳进 Trash（与 planProjectTrash / planAreaDelete 同口径）。
+ * 已在 Trash 里的项目与任务不动。
+ */
+export function planHeadingProjectsDelete(
+  now: string,
+  projects: ReadonlyArray<{ id: string; trashedAt: unknown }>,
+  projectTasks: ReadonlyArray<{ id: string; projectId: unknown; trashedAt: unknown }>,
+): {
+  projects: Array<{ id: string; patch: ProjectPatch }>;
+  tasks: Array<{ id: string; patch: TaskPatch }>;
+} {
+  const liveProjectIds = new Set(
+    projects.filter((project) => project.trashedAt == null).map((project) => project.id),
+  );
+  return {
+    projects: [...liveProjectIds].map((id) => ({ id, patch: { trashedAt: now } })),
+    tasks: projectTasks
+      .filter(
+        (task) =>
+          task.trashedAt == null &&
+          typeof task.projectId === 'string' &&
+          liveProjectIds.has(task.projectId),
+      )
+      .map((task) => ({ id: task.id, patch: taskTrashPatch(now) })),
+  };
 }
 
 /**
@@ -49,6 +121,41 @@ export function planHeadingArchive(
     heading: { status: HeadingStatus.COMPLETED, completedAt: now },
     tasks: tasks
       .filter((task) => task.status === TaskStatus.ACTIVE && task.trashedAt == null)
+      .map((task) => ({
+        id: task.id,
+        patch: { status: TaskStatus.COMPLETED, settledAt: now, reminderTime: null },
+      })),
+  };
+}
+
+/**
+ * 归档区域分组时的项目级联：其下未了结、未进 Trash 的项目一并标记完成，
+ * 这些项目内的未了结、未进 Trash 任务一并完成（清除提醒，不派生 Repeat Instance）。
+ * See ADR 2026-12-15-area-heading-projects.
+ */
+export function planHeadingProjectsArchive(
+  now: string,
+  projects: readonly HeadingProject[],
+  projectTasks: readonly HeadingProjectTask[],
+): {
+  projects: Array<{ id: string; patch: ProjectPatch }>;
+  tasks: Array<{ id: string; patch: TaskPatch }>;
+} {
+  const activeProjectIds = new Set(
+    projects
+      .filter((project) => project.status === ProjectStatus.ACTIVE && project.trashedAt == null)
+      .map((project) => project.id),
+  );
+  return {
+    projects: [...activeProjectIds].map((id) => ({ id, patch: projectCompletePatch(now) })),
+    tasks: projectTasks
+      .filter(
+        (task) =>
+          task.status === TaskStatus.ACTIVE &&
+          task.trashedAt == null &&
+          typeof task.projectId === 'string' &&
+          activeProjectIds.has(task.projectId),
+      )
       .map((task) => ({
         id: task.id,
         patch: { status: TaskStatus.COMPLETED, settledAt: now, reminderTime: null },
@@ -85,6 +192,7 @@ export function planHeadingToProject(
       completedAt: null,
       trashedAt: null,
       areaId: sourceAreaId,
+      headingId: null,
       tagIds: [],
     },
     taskPatch: (projectId) => ({ projectId, areaId: null, headingId: null }),
@@ -106,6 +214,7 @@ export type HeadingMoveTarget =
 export function planHeadingMove(target: HeadingMoveTarget): {
   headingPatch: { projectId: string | null; areaId: string | null };
   taskPatch: TaskPatch;
+  projectPatch: ProjectPatch;
 } {
   const projectId = typeof target === 'string' ? target : (target.projectId ?? null);
   const areaId = typeof target === 'string' ? null : (target.areaId ?? null);
@@ -113,11 +222,14 @@ export function planHeadingMove(target: HeadingMoveTarget): {
     return {
       headingPatch: { projectId, areaId: null },
       taskPatch: { projectId, areaId: null, graphPosition: null },
+      // 移入项目时（已校验无未进 Trash 的项目），清理仍在 Trash 中的项目的 headingId 以满足 R2。
+      projectPatch: { headingId: null },
     };
   }
   return {
     headingPatch: { projectId: null, areaId },
     taskPatch: { projectId: null, areaId, graphPosition: null },
+    projectPatch: { areaId },
   };
 }
 
@@ -128,7 +240,8 @@ export class HeadingLayoutMismatchError extends Error {
 
 export interface HeadingLayout {
   ungroupedTaskIds: string[];
-  groups: Array<{ headingId: string; taskIds: string[] }>;
+  ungroupedProjectIds?: string[];
+  groups: Array<{ headingId: string; taskIds: string[]; projectIds?: string[] }>;
 }
 
 function assertExactIdSet(submittedIds: string[], expectedIds: string[], kind: string): void {
@@ -142,24 +255,43 @@ function assertExactIdSet(submittedIds: string[], expectedIds: string[], kind: s
   }
 }
 
-/** 布局参与者：项目下 ACTIVE 分组，与未了结、不在 Trash 的任务。 */
+/** 布局参与者：项目 / 区域下 ACTIVE 分组，与未了结、不在 Trash 的任务 / 项目。 */
 export function isLayoutTask(task: { status: unknown; trashedAt: unknown }): boolean {
   return task.status === TaskStatus.ACTIVE && task.trashedAt == null;
 }
 
+export function isLayoutProject(project: { status: unknown; trashedAt: unknown }): boolean {
+  return project.status === ProjectStatus.ACTIVE && project.trashedAt == null;
+}
+
 /**
- * 项目页布局重排：提交的分组与任务必须恰好是当前的参与者（否则抛
- * HeadingLayoutMismatchError）。返回目标状态：分组顺序、每个任务的
- * 分组归属，以及整页视觉顺序（未分组在前、各分组依次）——位次按它分配。
+ * 将子集的新顺序合并回全量顺序：子集之外的 id 留在原下标不动，
+ * 子集占据的槽位依次填入新顺序（防止局部区域重排干扰其他区域在全局的相对顺序）。
+ * See ADR 2026-12-15-area-heading-projects.
+ */
+export function mergeSlotOrder(allIds: readonly string[], subsetOrder: readonly string[]): string[] {
+  const subset = new Set(subsetOrder);
+  const queue = [...subsetOrder];
+  const merged = allIds.map((id) => (subset.has(id) && queue.length > 0 ? queue.shift()! : id));
+  return [...merged, ...queue];
+}
+
+/**
+ * 项目页 / 区域页布局重排：提交的分组与任务（及区域下的项目）必须恰好是
+ * 当前的参与者（否则抛 HeadingLayoutMismatchError）。返回目标状态：分组顺序、
+ * 每个任务与项目的分组归属，以及整页视觉顺序（未分组在前、各分组依次）。
  */
 export function planHeadingLayout(
   layout: HeadingLayout,
   activeHeadingIds: string[],
   layoutTaskIds: string[],
+  layoutProjectIds?: string[],
 ): {
   headingOrder: string[];
   taskHeading: Array<{ id: string; headingId: string | null }>;
   visualTaskIds: string[];
+  projectHeading?: Array<{ id: string; headingId: string | null }>;
+  visualProjectIds?: string[];
 } {
   assertExactIdSet(
     layout.groups.map((group) => group.headingId),
@@ -171,7 +303,8 @@ export function planHeadingLayout(
     ...layout.groups.flatMap((group) => group.taskIds),
   ];
   assertExactIdSet(visualTaskIds, layoutTaskIds, 'task');
-  return {
+
+  const base = {
     headingOrder: layout.groups.map((group) => group.headingId),
     taskHeading: [
       ...layout.ungroupedTaskIds.map((id) => ({ id, headingId: null })),
@@ -180,5 +313,25 @@ export function planHeadingLayout(
       ),
     ],
     visualTaskIds,
+  };
+
+  if (layoutProjectIds === undefined) return base;
+
+  const ungroupedProjectIds = layout.ungroupedProjectIds ?? [];
+  const visualProjectIds = [
+    ...ungroupedProjectIds,
+    ...layout.groups.flatMap((group) => group.projectIds ?? []),
+  ];
+  assertExactIdSet(visualProjectIds, layoutProjectIds, 'project');
+
+  return {
+    ...base,
+    projectHeading: [
+      ...ungroupedProjectIds.map((id) => ({ id, headingId: null })),
+      ...layout.groups.flatMap((group) =>
+        (group.projectIds ?? []).map((id) => ({ id, headingId: group.headingId })),
+      ),
+    ],
+    visualProjectIds,
   };
 }

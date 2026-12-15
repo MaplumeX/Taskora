@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { HeadingStatus } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus } from '@taskora/shared';
 import type { ProjectHeadingResponseDto } from '@taskora/shared';
 
 import { Button } from '@/components/ui/button';
@@ -23,16 +23,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
   useArchiveProjectHeading,
   useConvertProjectHeadingToProject,
   useDeleteProjectHeading,
   useMoveProjectHeading,
+  useProjectsQuery,
   useUnarchiveProjectHeading,
   useUpdateProjectHeading,
 } from '@taskora/api';
@@ -41,7 +36,7 @@ import { cn } from '@/lib/utils';
 import { useIsDesktop } from '../../lib/use-media-query';
 import { MenuItems, type MenuItem } from '@/components/common/MenuItems';
 import { ActionSheet, ActionSheetContent, ActionSheetTrigger } from '@/components/ui/action-sheet';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { FieldPickerDialog } from '@/components/common/FieldPicker';
 import { HeadingMovePicker } from './HeadingMovePicker';
 
@@ -67,13 +62,33 @@ export function ProjectHeadingRow({
   const [editing, setEditing] = React.useState(autoEdit);
   const [draft, setDraft] = React.useState(heading.title);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false);
   const [convertOpen, setConvertOpen] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
-  // 菜单关闭时不把焦点还给「…」：否则刚打开的移动选择器会因失焦关闭
-  const keepMenuFocusRef = React.useRef(false);
+  // 菜单关闭退场期间与移动选择器交接焦点：用 ref 镜像状态（幂等，StrictMode 下不被消费丢）
+  const moveOpenRef = React.useRef(false);
+  const setMovePickerOpen = React.useCallback((open: boolean) => {
+    moveOpenRef.current = open;
+    setMoveOpen(open);
+  }, []);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const rowRef = React.useRef<HTMLDivElement>(null);
   const archived = heading.status === HeadingStatus.COMPLETED;
+  const { data: allProjects = [] } = useProjectsQuery();
+  const headingProjects = React.useMemo(
+    () =>
+      heading.areaId
+        ? allProjects.filter(
+            (project) => project.headingId === heading.id && project.trashedAt == null,
+          )
+        : [],
+    [allProjects, heading.areaId, heading.id],
+  );
+  const hasProjects = headingProjects.length > 0;
+  const hasActiveProjects = headingProjects.some(
+    (project) => project.status === ProjectStatus.ACTIVE,
+  );
   const owner = React.useMemo(
     () => ({ projectId: heading.projectId, areaId: heading.areaId }),
     [heading.projectId, heading.areaId],
@@ -147,7 +162,7 @@ export function ProjectHeadingRow({
     </Button>
   );
   const moveTo = (target: { projectId?: string; areaId?: string }) => {
-    setMoveOpen(false);
+    setMovePickerOpen(false);
     moveHeading.mutate(
       { id: heading.id, targetProjectId: target.projectId, targetAreaId: target.areaId },
       { onError: () => toast.error(t('heading:moveFailed')) },
@@ -157,6 +172,7 @@ export function ProjectHeadingRow({
     <HeadingMovePicker
       currentProjectId={heading.projectId}
       currentAreaId={heading.areaId}
+      areaOnly={hasProjects}
       onSelect={moveTo}
     />
   );
@@ -167,40 +183,59 @@ export function ProjectHeadingRow({
       label: t('heading:move'),
       disabled: moveHeading.isPending,
       onSelect: () => {
-        keepMenuFocusRef.current = true;
-        setMoveOpen(true);
+        setMenuOpen(false);
+        setMovePickerOpen(true);
       },
     },
-    {
-      icon: FolderInput,
-      label: t('heading:convertToProject'),
-      disabled: convertHeading.isPending,
-      onSelect: () => setConvertOpen(true),
-    },
+    // 含未删项目时不可转为项目（项目不能嵌套，See ADR 2026-12-15-area-heading-projects）。
+    ...(!hasProjects
+      ? [
+          {
+            icon: FolderInput,
+            label: t('heading:convertToProject'),
+            disabled: convertHeading.isPending,
+            onSelect: () => {
+              setMenuOpen(false);
+              setConvertOpen(true);
+            },
+          },
+        ]
+      : []),
     archived
       ? {
           icon: RotateCcw,
           label: t('heading:unarchive'),
           disabled: unarchiveHeading.isPending,
-          onSelect: () =>
+          onSelect: () => {
+            setMenuOpen(false);
             unarchiveHeading.mutate(heading.id, {
               onError: () => toast.error(t('heading:unarchiveFailed')),
-            }),
+            });
+          },
         }
       : {
           icon: Archive,
           label: t('heading:archive'),
           disabled: archiveHeading.isPending,
-          onSelect: () =>
+          onSelect: () => {
+            setMenuOpen(false);
+            if (hasActiveProjects) {
+              setArchiveConfirmOpen(true);
+              return;
+            }
             archiveHeading.mutate(heading.id, {
               onError: () => toast.error(t('heading:archiveFailed')),
-            }),
+            });
+          },
         },
     {
       icon: Trash2,
       label: t('heading:delete'),
       destructive: true,
-      onSelect: () => setConfirmOpen(true),
+      onSelect: () => {
+        setMenuOpen(false);
+        setConfirmOpen(true);
+      },
     },
   ];
 
@@ -271,34 +306,23 @@ export function ProjectHeadingRow({
           </button>
         )}
         {isDesktop ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-            <DropdownMenuContent
+          // 与 ProjectContextMenu / AreaMoreMenu 一致使用非模态 Popover 承载菜单，避免
+          // Radix DropdownMenu 的 MenuItem onPointerLeave 在退场动画期间抢焦点导致移动选择器闪退。
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+            <PopoverContent
               align="end"
+              className="w-44 p-1"
               onCloseAutoFocus={(event) => {
-                if (!keepMenuFocusRef.current) return;
-                keepMenuFocusRef.current = false;
-                event.preventDefault();
+                if (moveOpenRef.current) event.preventDefault();
               }}
+              onClick={(event) => event.stopPropagation()}
             >
-              {items.map(({ icon: Icon, label, disabled, destructive, onSelect }) => (
-                <DropdownMenuItem
-                  key={label}
-                  disabled={disabled}
-                  className={cn(
-                    destructive &&
-                      'text-destructive focus:bg-destructive focus:text-destructive-foreground',
-                  )}
-                  onSelect={onSelect}
-                >
-                  <Icon className="h-4 w-4" />
-                  {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <MenuItems items={items} />
+            </PopoverContent>
+          </Popover>
         ) : (
-          <ActionSheet>
+          <ActionSheet open={menuOpen} onOpenChange={setMenuOpen}>
             <ActionSheetTrigger asChild>{trigger}</ActionSheetTrigger>
             <ActionSheetContent title={heading.title || t('heading:placeholder')}>
               <MenuItems items={items} sheet />
@@ -308,7 +332,7 @@ export function ProjectHeadingRow({
       </div>
 
       {isDesktop ? (
-        <Popover open={moveOpen} onOpenChange={setMoveOpen}>
+        <Popover open={moveOpen} onOpenChange={setMovePickerOpen}>
           <PopoverAnchor virtualRef={rowRef} />
           <PopoverContent align="end" onClick={(event) => event.stopPropagation()}>
             {movePicker}
@@ -318,7 +342,7 @@ export function ProjectHeadingRow({
         <FieldPickerDialog
           label={t('heading:move')}
           open={moveOpen}
-          onOpenChange={setMoveOpen}
+          onOpenChange={setMovePickerOpen}
         >
           {movePicker}
         </FieldPickerDialog>
@@ -350,11 +374,39 @@ export function ProjectHeadingRow({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('heading:archiveTitle')}</DialogTitle>
+            <DialogDescription>{t('heading:archiveDescriptionWithProjects')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setArchiveConfirmOpen(false)}>
+              {t('common:cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={archiveHeading.isPending}
+              onClick={() => {
+                archiveHeading.mutate(heading.id, {
+                  onSuccess: () => setArchiveConfirmOpen(false),
+                  onError: () => toast.error(t('heading:archiveFailed')),
+                });
+              }}
+            >
+              {t('heading:archive')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('heading:deleteTitle')}</DialogTitle>
-            <DialogDescription>{t('heading:deleteDescription')}</DialogDescription>
+            <DialogDescription>
+              {hasProjects ? t('heading:deleteDescriptionWithProjects') : t('heading:deleteDescription')}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>

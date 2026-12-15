@@ -17,6 +17,7 @@ import {
   planProjectComplete,
   planProjectCreate,
   planProjectDuplicate,
+  planProjectParentReactivation,
   planProjectRepeatSkip,
   nextCopySettledAt,
   projectNextCopyBlock,
@@ -34,13 +35,14 @@ import {
   type ProjectContentsSource,
   type RepeatProjectCopy,
 } from '@taskora/engine';
-import type {
-  CompleteProjectDto,
-  CreateProjectDto,
-  ProjectResponseDto,
-  ReviewQueue,
-  TagResponseDto,
-  UpdateProjectDto,
+import {
+  ProjectStatus,
+  type CompleteProjectDto,
+  type CreateProjectDto,
+  type ProjectResponseDto,
+  type ReviewQueue,
+  type TagResponseDto,
+  type UpdateProjectDto,
 } from '@taskora/shared';
 
 import type { ProjectBackend } from '../api/project-backend';
@@ -97,6 +99,43 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
     return projectRowToDto(row, await tagIndex(), counts.total, counts.completed);
   }
 
+  /** 校验项目所挂区域分组必须归属同一 Area 且非项目分组。 */
+  async function assertAreaHeading(
+    areaId: string | null,
+    headingId: string | null | undefined,
+  ): Promise<void> {
+    if (!headingId) return;
+    if (!areaId) throw new Error('Project heading requires an area');
+    const heading = await engine.get('project-heading', headingId);
+    if (
+      !heading ||
+      (heading.fields.projectId ?? null) !== null ||
+      (heading.fields.areaId ?? null) !== areaId
+    ) {
+      throw new Error('Heading does not belong to target area');
+    }
+  }
+
+  /** 活跃项目进入已归档区域分组时自动取消归档该分组（See ADR 2026-12-15-area-heading-projects）。 */
+  async function reactivateAreaHeading(state: {
+    status: unknown;
+    trashedAt: unknown;
+    headingId: string | null;
+  }): Promise<void> {
+    if (state.status !== ProjectStatus.ACTIVE || state.trashedAt != null || !state.headingId) {
+      return;
+    }
+    const heading = await engine.get('project-heading', state.headingId);
+    const plan = planProjectParentReactivation({
+      status: state.status,
+      trashedAt: state.trashedAt,
+      heading: heading ? { status: heading.fields.status } : null,
+    });
+    if (plan.heading) {
+      await engine.update('project-heading', state.headingId, { ...plan.heading });
+    }
+  }
+
   /**
    * 重复项目派生（recurring-projects spec / ADR 2026-09-23-deterministic-repeat-instance-ids）：完成的设备在本地
    * 派生下一轮项目（规则见 domain planRepeatProjectInstance），连同
@@ -121,6 +160,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
         reviewInterval: f.reviewInterval,
         viewMode: f.viewMode,
         areaId: (f.areaId as string | null) ?? null,
+        headingId: (f.headingId as string | null) ?? null,
         tagIds: tagIdsOf(parent),
       },
       completedAt,
@@ -151,6 +191,11 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
       ...(target === 'planned' ? { id: plan.id } : {}),
       ...plan.project,
       position: positionAfter(projects, parent.id),
+    });
+    await reactivateAreaHeading({
+      status: plan.project.status,
+      trashedAt: plan.project.trashedAt,
+      headingId: plan.project.headingId,
     });
 
     await writeProjectCopy(plan.copyFor(instanceId, await contentsOf(parent.id, tasks)));
@@ -228,14 +273,21 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
     },
 
     async createProject(data: CreateProjectDto): Promise<ProjectResponseDto> {
+      const fields = planProjectCreate(data, zones(), currentReviewContext());
+      await assertAreaHeading(fields.areaId, fields.headingId);
       // 新项目排末尾（Position 追加）
       const existing = await engine.list('project');
       const id = await engine.create('project', {
-        ...planProjectCreate(data, zones(), currentReviewContext()),
+        ...fields,
         position: positionAfter(
           existing,
           existing.length > 0 ? existing[existing.length - 1].id : null,
         ),
+      });
+      await reactivateAreaHeading({
+        status: fields.status,
+        trashedAt: fields.trashedAt,
+        headingId: fields.headingId,
       });
       return projectDto(id);
     },
@@ -250,6 +302,13 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
         zones(),
         currentReviewContext(),
       );
+      const nextAreaId =
+        patch.areaId !== undefined ? patch.areaId : ((f.areaId as string | null) ?? null);
+      const nextHeadingId =
+        patch.headingId !== undefined ? patch.headingId : ((f.headingId as string | null) ?? null);
+      if (patch.headingId !== undefined) {
+        await assertAreaHeading(nextAreaId, patch.headingId);
+      }
       // Trash 中改日期 / 区域 / 标签等即放回，级联同 restoreProject
       if (f.trashedAt != null && projectUpdatePutsBack(data)) {
         const tasks = await engine.list('task', {
@@ -267,9 +326,19 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
             patch: { ...taskPatch },
           })),
         );
+        await reactivateAreaHeading({
+          status: f.status,
+          trashedAt: null,
+          headingId: nextHeadingId,
+        });
         return projectDto(id);
       }
       await engine.update('project', id, { ...patch });
+      await reactivateAreaHeading({
+        status: f.status,
+        trashedAt: f.trashedAt,
+        headingId: nextHeadingId,
+      });
       return projectDto(id);
     },
 
@@ -301,6 +370,11 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
         'task',
         plan.tasks.map(({ id: taskId, patch }) => ({ id: taskId, patch: { ...patch } })),
       );
+      await reactivateAreaHeading({
+        status: existing.fields.status,
+        trashedAt: null,
+        headingId: (existing.fields.headingId as string | null) ?? null,
+      });
       return projectDto(id);
     },
 
@@ -421,6 +495,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
           reviewInterval: f.reviewInterval,
           viewMode: f.viewMode,
           areaId: (f.areaId as string | null) ?? null,
+          headingId: (f.headingId as string | null) ?? null,
           tagIds: tagIdsOf(source),
         },
         zones(),
@@ -432,13 +507,25 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
         ...plan.project,
         position: positionAfter(projects, id),
       });
+      await reactivateAreaHeading({
+        status: plan.project.status,
+        trashedAt: plan.project.trashedAt,
+        headingId: plan.project.headingId,
+      });
       const tasks = await engine.list('task', { where: { projectId: id } });
       await writeProjectCopy(plan.copyFor(copyId, await contentsOf(id, tasks)));
       return projectDto(copyId);
     },
 
     async uncompleteProject(id: string): Promise<ProjectResponseDto> {
+      const existing = await engine.get('project', id);
+      if (!existing) throw new Error(`Project not found: ${id}`);
       await engine.update('project', id, { ...projectReopenPatch() });
+      await reactivateAreaHeading({
+        status: ProjectStatus.ACTIVE,
+        trashedAt: existing.fields.trashedAt,
+        headingId: (existing.fields.headingId as string | null) ?? null,
+      });
       return projectDto(id);
     },
 

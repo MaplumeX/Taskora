@@ -3,40 +3,30 @@ import * as React from 'react';
 import { useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { DragOverlay, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 
 import { isTaskBlocked, ProjectStatus } from '@taskora/shared';
-import type { FeedItem, ProjectResponseDto } from '@taskora/shared';
+import type { FeedItem } from '@taskora/shared';
 
 import {
   useAreaHeadingsQuery,
   useAreasQuery,
   useEffectiveTags,
   useFeatureEnabled,
-  useSelectionScope,
-  useTaskRowSelection,
-  useUpdateArea,
-} from '@taskora/api';
-import {
-  selectionStateOf,
   useIsLogged,
   useLaterProjectKind,
   useLaterTaskKind,
   useProjectsQuery,
-  useReorderProjects,
+  useTaskRowSelection,
+  useTasksQuery,
+  useUiInteractionStore,
+  useUpdateArea,
 } from '@taskora/api';
-import { useUiInteractionStore } from '@taskora/api';
-import { useTasksQuery } from '@taskora/api';
-import { ProjectFeedRow } from '@/components/feed/ProjectFeedRow';
-import { SortableProjectRow } from '@/components/project/DraggableProjectRow';
 import { LaterItemSections } from '@/components/project/LaterItemSections';
 import { projectFeedItem, taskFeedItem } from '@/components/feed/feedItems';
 import { BlockedItemsToggle } from '@/components/common/BlockedItemsToggle';
 import { LaterItemsToggle } from '@/components/common/LaterItemsToggle';
 import { Collapse } from '@/components/ui/collapse';
 import { flashRevealedRows } from '../lib/laterReveal';
-import { mergeVisibleProjectOrder } from '@/components/layout/sidebarProjectLayout';
 import { ProjectTaskLayout } from '@/components/project/ProjectTaskLayout';
 import { ProjectSettledTasks } from '@/components/project/ProjectSettledTasks';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -45,12 +35,6 @@ import { AreaMoreMenu } from '@/components/area/AreaMoreMenu';
 import { AreaMetaRow } from '@/components/area/AreaMetaRow';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
 import { toast } from 'sonner';
-import {
-  dndListProps,
-  dragOverlayWrapperClass,
-  useHeldOrder,
-} from '../lib/dnd';
-import { DragOverlayCard, useDndSurface } from '../lib/appDnd';
 
 export default function AreaDetail() {
   const { t } = useTranslation();
@@ -77,6 +61,10 @@ export default function AreaDetail() {
     () => allProjects.filter((p) => p.areaId === id),
     [allProjects, id],
   );
+  const layoutProjects = useMemo(
+    () => areaProjects.filter(shownProject),
+    [areaProjects, shownProject],
+  );
   const { data: tasks = [], isLoading, isError } = useTasksQuery({ areaId: id });
   const {
     data: headings = [],
@@ -87,10 +75,10 @@ export default function AreaDetail() {
   const effectiveTags = useEffectiveTags();
   const filterItems = useMemo(
     () => [
-      ...areaProjects.filter(shownProject).map((project) => ({ project, task: null })),
+      ...layoutProjects.map((project) => ({ project, task: null })),
       ...tasks.map((task) => ({ project: null, task })),
     ],
-    [areaProjects, tasks, shownProject],
+    [layoutProjects, tasks],
   );
   const effectiveOfItem = React.useCallback(
     (item: (typeof filterItems)[number]) =>
@@ -123,15 +111,6 @@ export default function AreaDetail() {
     (item: FeedItem) => (item.type === 'project' ? kindOf(item) : taskKindOf(item)),
     [kindOf, taskKindOf],
   );
-  // 活跃项目可拖拽排序；稍后项目放在下方「计划」/「Someday」小节，已移入 Logbook 的
-  // 已完成项目不显示。
-  const projects = useMemo(
-    () => shownAreaProjects.filter((p) => shownProject(p) && kindOf(p) === null),
-    [shownAreaProjects, kindOf, shownProject],
-  );
-  // 松手后先按本地顺序渲染，等乐观更新追上，避免条目闪回原位。
-  const [orderedProjects, holdProjectOrder] = useHeldOrder(projects, projectKey);
-  const reorderProjects = useReorderProjects();
   const updateArea = useUpdateArea();
   const hideLater = area?.hideLaterItems === true;
   const toggleLaterItems = () => {
@@ -141,13 +120,17 @@ export default function AreaDetail() {
       { onError: () => toast.error(t('common:saveFailed')) },
     );
   };
-  const { selectedIds, expandedId } = useTaskRowSelection();
+  const { expandedId } = useTaskRowSelection();
   const depsEnabled = useFeatureEnabled('taskDependencies');
   const hideBlocked = depsEnabled && area?.hideBlockedItems === true;
   const blockedCount = useMemo(
     () => (depsEnabled ? activeTasks.filter((task) => isTaskBlocked(task)).length : 0),
     [depsEnabled, activeTasks],
   );
+  const laterProjectIds = useMemo(() => {
+    const ids = layoutProjects.filter((p) => kindOf(p) !== null).map((p) => p.id);
+    return ids.length > 0 ? new Set(ids) : null;
+  }, [layoutProjects, kindOf]);
   const laterTaskIds = useMemo(
     () => new Set(tasks.filter((task) => taskKindOf(task) !== null).map((task) => task.id)),
     [tasks, taskKindOf],
@@ -159,8 +142,8 @@ export default function AreaDetail() {
         : new Set<string>(),
     [depsEnabled, tasks],
   );
-  // 区域页的稍后任务在下方「计划」/「某天」小节展示，不出现在上方任务与分组区；
-  // 经 hiddenTaskIds 传给 ProjectTaskLayout，拖拽写回布局时按原位合并回去（mergeHiddenTasks）。
+  // 区域页的稍后任务与稍后项目在下方「计划」/「某天」小节展示，不出现在上方分组区；
+  // 经 hiddenTaskIds / hiddenProjectIds 传给 ProjectTaskLayout，拖拽写回布局时按原位合并回去。
   const hiddenTaskIds = useMemo(() => {
     if (laterTaskIds.size === 0 && (!hideBlocked || blockedTaskIds.size === 0)) return null;
     const merged = new Set<string>(laterTaskIds);
@@ -175,6 +158,10 @@ export default function AreaDetail() {
     () => (filtering ? new Set(visibleTasks.map((task) => task.id)) : null),
     [filtering, visibleTasks],
   );
+  const visibleProjectIds = useMemo(
+    () => (filtering ? new Set(visibleProjects.map((project) => project.id)) : null),
+    [filtering, visibleProjects],
+  );
   const toggleBlockedItems = () => {
     if (!area) return;
     updateArea.mutate(
@@ -182,51 +169,6 @@ export default function AreaDetail() {
       { onError: () => toast.error(t('common:saveFailed')) },
     );
   };
-
-  const [activeProjectId, setActiveProjectId] = React.useState<string | null>(null);
-  const projectIds = useMemo(() => new Set(orderedProjects.map((p) => p.id)), [orderedProjects]);
-
-  const handleProjectDragEnd = (e: DragEndEvent) => {
-    const { active, over } = e;
-    setActiveProjectId(null);
-    if (!over || active.id === over.id) return;
-    const ids = orderedProjects.map((p) => p.id);
-    const oldIndex = ids.indexOf(active.id as string);
-    const newIndex = ids.indexOf(over.id as string);
-    if (oldIndex < 0 || newIndex < 0) return;
-    const reordered = arrayMove(ids, oldIndex, newIndex);
-    holdProjectOrder(reordered);
-    // 以全量顺序为底写回，其他区域 / 隐藏项目原位不动。
-    reorderProjects.mutate(mergeVisibleProjectOrder(allProjects, reordered));
-  };
-
-  // 活跃项目行的排序是共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context），可拖到侧边栏。
-  const projectSurface = useDndSurface({
-    owns: (dndId) => projectIds.has(dndId),
-    sidebarPayload: (dndId) => {
-      const project = orderedProjects.find((p) => p.id === dndId);
-      return project ? { kind: 'project', project } : null;
-    },
-    onDragStart: ({ active }: DragStartEvent) => setActiveProjectId(String(active.id)),
-    onDragEnd: handleProjectDragEnd,
-    onDragCancel: () => setActiveProjectId(null),
-  });
-  const activeProject = orderedProjects.find((p) => p.id === activeProjectId);
-
-  // 注册项目段可遍历行（Project 行仅作遍历停留点，⌘K/⌫ 对其无效）。
-  // 键盘遍历顺序与页面一致：活跃项目（0）→ 任务（1）→ 稍后项目（2）。
-  const projectRows = useMemo(
-    () =>
-      orderedProjects.map((p) => ({
-        id: p.id,
-        kind: 'project' as const,
-        completed: false,
-        tagIds: (p.tags ?? []).map((tag) => tag.id),
-        item: p,
-      })),
-    [orderedProjects],
-  );
-  useSelectionScope(projectRows, 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -253,48 +195,26 @@ export default function AreaDetail() {
           )}
         </div>
         {area && <AreaMoreMenu area={area} />}
-        </div>
+      </div>
 
       {area ? <AreaMetaRow area={area} /> : null}
 
       {!isLoading && !isError && <TagFilterBar {...bar} />}
       {filtering && visible.length === 0 && <EmptyState hint={t('tag:filterEmpty')} />}
 
-      {orderedProjects.length > 0 && (
-        <>
-          <SortableContext items={orderedProjects.map((p) => p.id)} strategy={verticalListSortingStrategy}>
-            <div {...dndListProps} className="flex flex-col">
-              {orderedProjects.map((p) => (
-                <SortableProjectRow
-                  key={p.id}
-                  project={p}
-                  selectionState={selectionStateOf(selectedIds, expandedId, p.id)}
-                />
-              ))}
-            </div>
-          </SortableContext>
-          {projectSurface.overlayActive && (
-            <DragOverlay className={dragOverlayWrapperClass} dropAnimation={projectSurface.dropAnimation}>
-              {activeProject ? (
-                <DragOverlayCard className="bg-card">
-                  <ProjectFeedRow item={activeProject} selectionState="idle" />
-                </DragOverlayCard>
-              ) : null}
-            </DragOverlay>
-          )}
-        </>
-      )}
-
       {isLoading || headingsLoading ? null : isError || headingsError ? (
         <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
       ) : (
-        // 页头已表达区域归属，行上不再重复归属小字；空状态由上方过滤提示负责，不显示任务空态。
+        // 活跃项目与直属任务统一按 Heading 块内分层展示（项目在上、任务在下，See ADR 2026-12-15-area-heading-projects）。
         <ProjectTaskLayout
           areaId={id ?? ''}
+          projects={layoutProjects}
           tasks={tasks}
           headings={headings}
           emptyHint={null}
+          visibleProjectIds={visibleProjectIds}
           visibleTaskIds={visibleTaskIds}
+          hiddenProjectIds={laterProjectIds}
           hiddenTaskIds={hiddenTaskIds}
           selectionRank={1}
         />
@@ -328,11 +248,6 @@ export default function AreaDetail() {
       ) : null}
 
       {id ? <ProjectSettledTasks areaId={id} /> : null}
-
-      </div>
+    </div>
   );
-}
-
-function projectKey(project: ProjectResponseDto) {
-  return project.id;
 }
