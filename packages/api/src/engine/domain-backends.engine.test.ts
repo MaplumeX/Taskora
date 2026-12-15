@@ -599,4 +599,73 @@ describe('每域 Engine backends（V2：全实体离线）', () => {
     expect(after).toContain(inSomeday.id);
     expect(ids(await tasks.getFeed('someday'))).toContain(somedayTask.id);
   });
+
+  it('Area Heading：区域支持创建分组标题、布局重排、跨项目/区域移动、转项目与区域删除级联', async () => {
+    const areaA = await areas.createArea({ title: '工作' });
+    const areaB = await areas.createArea({ title: '生活' });
+    const proj = await projects.createProject({ title: '发布', areaId: areaA.id });
+
+    // 1. 区域内创建分组标题与直属任务，并按布局重排
+    const h1 = await headings.createProjectHeading({ areaId: areaA.id, title: '本周重点' });
+    const h2 = await headings.createProjectHeading({ areaId: areaA.id, title: '待跟进' });
+    expect(h1.projectId).toBeNull();
+    expect(h1.areaId).toBe(areaA.id);
+    expect((await headings.getProjectHeadings({ areaId: areaA.id })).map((h) => h.id)).toEqual([
+      h1.id,
+      h2.id,
+    ]);
+
+    const t1 = await tasks.createTask({ title: 'A1', areaId: areaA.id, headingId: h1.id });
+    const t2 = await tasks.createTask({ title: 'A2', areaId: areaA.id });
+    expect(t1.headingId).toBe(h1.id);
+
+    await headings.reorderProjectHeadingLayout({
+      areaId: areaA.id,
+      ungroupedTaskIds: [],
+      groups: [
+        { headingId: h2.id, taskIds: [t2.id] },
+        { headingId: h1.id, taskIds: [t1.id] },
+      ],
+    });
+    expect((await headings.getProjectHeadings({ areaId: areaA.id })).map((h) => h.id)).toEqual([
+      h2.id,
+      h1.id,
+    ]);
+    expect((await tasks.getTask(t2.id)).headingId).toBe(h2.id);
+
+    // 2. 任务换区域或移入项目时清空 headingId
+    await tasks.updateTask(t2.id, { areaId: areaB.id });
+    expect((await tasks.getTask(t2.id)).headingId).toBeNull();
+    await tasks.updateTask(t2.id, { areaId: areaA.id });
+
+    // 3. 分组在区域与项目间移动：任务随分组切换归属并保留分组归属
+    const movedToProject = await headings.moveProjectHeading(h1.id, { projectId: proj.id });
+    expect(movedToProject.projectId).toBe(proj.id);
+    expect(movedToProject.areaId).toBeNull();
+    const t1InProject = await tasks.getTask(t1.id);
+    expect(t1InProject.projectId).toBe(proj.id);
+    expect(t1InProject.areaId).toBeNull();
+    expect(t1InProject.headingId).toBe(h1.id);
+
+    const movedToAreaB = await headings.moveProjectHeading(h1.id, { areaId: areaB.id });
+    expect(movedToAreaB.projectId).toBeNull();
+    expect(movedToAreaB.areaId).toBe(areaB.id);
+    const t1InAreaB = await tasks.getTask(t1.id);
+    expect(t1InAreaB.projectId).toBeNull();
+    expect(t1InAreaB.areaId).toBe(areaB.id);
+    expect(t1InAreaB.headingId).toBe(h1.id);
+
+    // 4. 区域分组转项目：新项目继承源区域，其下任务移入新项目且清空 areaId 与 headingId
+    const converted = await headings.convertProjectHeadingToProject(h1.id);
+    expect(converted.title).toBe('本周重点');
+    expect(converted.areaId).toBe(areaB.id);
+    const t1Converted = await tasks.getTask(t1.id);
+    expect(t1Converted.projectId).toBe(converted.id);
+    expect(t1Converted.areaId).toBeNull();
+    expect(t1Converted.headingId).toBeNull();
+
+    // 5. 删除区域时级联物理删除该区域的分组标题，不留孤儿
+    await areas.deleteArea(areaA.id);
+    expect(await engine.get('project-heading', h2.id)).toBeNull();
+  });
 });

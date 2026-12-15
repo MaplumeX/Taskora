@@ -27,7 +27,15 @@ import { resolveProjectStart, resolveTaskStart } from './domain/start';
 import { tagParentCreatesCycle } from './domain/tags';
 import { normalizeRepeatRule } from './repeat';
 
-/** 分组归属探针：返回分组所属项目 id；未知（尚未到达 / 已删除）返回 undefined。 */
+/** 分组归属探针：返回分组所属项目或区域；未知（尚未到达 / 已删除）返回 undefined。 */
+export interface HeadingOwner {
+  projectId: string | null;
+  areaId: string | null;
+}
+
+export type HeadingOwnerProbe = (headingId: string) => HeadingOwner | undefined;
+
+/** 兼容旧探针：返回分组所属项目 id；未知返回 undefined。 */
 export type HeadingProjectProbe = (headingId: string) => string | undefined;
 
 /** 父 Tag 探针：返回 Tag 当前的 parentId；未知返回 undefined。 */
@@ -35,6 +43,7 @@ export type TagParentProbe = (tagId: string) => string | null | undefined;
 
 /** 修复时需要读的其他行（hub 预加载后传入）。 */
 export interface RepairProbes {
+  headingOwner?: HeadingOwnerProbe;
   headingProject?: HeadingProjectProbe;
   tagParent?: TagParentProbe;
   taskBlockedBy?: TaskBlockedByProbe;
@@ -91,10 +100,28 @@ export function repairEntity(
       if (has('start') && date !== undefined) {
         fix('start', resolveTaskStart(fields.start, date, fields.projectId, fields.areaId));
       }
-      // R4：分组必须属于任务所在项目（换项目清空分组）
-      if (typeof fields.headingId === 'string' && has('projectId')) {
-        const owner = probes.headingProject?.(fields.headingId);
-        if (owner !== undefined && owner !== fields.projectId) fix('headingId', null);
+      // R4：分组必须属于任务所在项目或区域（换归属清空分组）
+      if (typeof fields.headingId === 'string') {
+        const owner =
+          probes.headingOwner?.(fields.headingId) ??
+          (probes.headingProject
+            ? (() => {
+                const projectId = probes.headingProject(fields.headingId);
+                return projectId !== undefined ? { projectId, areaId: null } : undefined;
+              })()
+            : undefined);
+        if (owner !== undefined) {
+          if (owner.projectId != null) {
+            if (has('projectId') && fields.projectId !== owner.projectId) fix('headingId', null);
+          } else if (owner.areaId != null) {
+            if (
+              (has('projectId') && fields.projectId != null) ||
+              (has('areaId') && fields.areaId !== owner.areaId)
+            ) {
+              fix('headingId', null);
+            }
+          }
+        }
       }
       // R5：未了结没有了结时间
       if (fields.status === TaskStatus.ACTIVE) fix('settledAt', null);
@@ -127,6 +154,13 @@ export function repairEntity(
       // 项目不停留在 Inbox
       if (has('start')) fix('start', resolveProjectStart(fields.start));
       if (fields.status === ProjectStatus.ACTIVE) fix('completedAt', null);
+      break;
+    }
+    case 'project-heading': {
+      // 项目与区域互斥：并发移动同时写出两个归属时，项目优先、区域清空。
+      if (typeof fields.projectId === 'string' && typeof fields.areaId === 'string') {
+        fix('areaId', null);
+      }
       break;
     }
     case 'subtask': {

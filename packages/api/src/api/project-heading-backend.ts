@@ -13,12 +13,15 @@ import type {
 
 import * as rest from './project-headings.api.rest';
 
+/** 分组归属参数：传字符串视为 projectId，或显式传 { projectId } / { areaId }。 */
+export type HeadingOwnerInput = string | { projectId?: string | null; areaId?: string | null };
+
 export interface ProjectHeadingBackend {
   getProjectHeadings(
-    projectId: string,
+    owner: HeadingOwnerInput,
     options?: { includeArchived?: boolean },
   ): Promise<ProjectHeadingResponseDto[]>;
-  /** 所有项目中未归档的 Heading（Quick Find 的导航目标），按位次。 */
+  /** 所有项目与区域中未归档的 Heading（Quick Find 的导航目标），按位次。 */
   getActiveHeadings(): Promise<ProjectHeadingResponseDto[]>;
   createProjectHeading(data: CreateProjectHeadingDto): Promise<ProjectHeadingResponseDto>;
   updateProjectHeading(
@@ -27,8 +30,11 @@ export interface ProjectHeadingBackend {
   ): Promise<ProjectHeadingResponseDto>;
   deleteProjectHeading(id: string): Promise<void>;
   convertProjectHeadingToProject(id: string): Promise<ProjectResponseDto>;
-  /** 分组连同其下任务移到另一个项目，排在目标项目分组末尾。 */
-  moveProjectHeading(id: string, projectId: string): Promise<ProjectHeadingResponseDto>;
+  /** 分组连同其下任务移到另一个项目或区域，排在目标分组末尾。 */
+  moveProjectHeading(
+    id: string,
+    target: HeadingOwnerInput,
+  ): Promise<ProjectHeadingResponseDto>;
   reorderProjectHeadingLayout(data: ReorderProjectHeadingLayoutDto): Promise<void>;
   archiveProjectHeading(id: string): Promise<ProjectHeadingResponseDto>;
   unarchiveProjectHeading(id: string): Promise<ProjectHeadingResponseDto>;

@@ -10,6 +10,7 @@ import { isTaskBlocked, ProjectStatus } from '@taskora/shared';
 import type { FeedItem, ProjectResponseDto } from '@taskora/shared';
 
 import {
+  useAreaHeadingsQuery,
   useAreasQuery,
   useEffectiveTags,
   useFeatureEnabled,
@@ -36,7 +37,8 @@ import { LaterItemsToggle } from '@/components/common/LaterItemsToggle';
 import { Collapse } from '@/components/ui/collapse';
 import { flashRevealedRows } from '../lib/laterReveal';
 import { mergeVisibleProjectOrder } from '@/components/layout/sidebarProjectLayout';
-import { TaskListView } from '@/components/task/TaskListView';
+import { ProjectTaskLayout } from '@/components/project/ProjectTaskLayout';
+import { ProjectSettledTasks } from '@/components/project/ProjectSettledTasks';
 import { EmptyState } from '@/components/common/EmptyState';
 import { InlineTitleEdit } from '@/components/common/InlineTitleEdit';
 import { AreaMoreMenu } from '@/components/area/AreaMoreMenu';
@@ -76,6 +78,11 @@ export default function AreaDetail() {
     [allProjects, id],
   );
   const { data: tasks = [], isLoading, isError } = useTasksQuery({ areaId: id });
+  const {
+    data: headings = [],
+    isLoading: headingsLoading,
+    isError: headingsError,
+  } = useAreaHeadingsQuery(id);
   // Tag 过滤（tags-things3 issue 05）：项目与任务各按有效 Tag 判定，过滤栏合并两者的选项。
   const effectiveTags = useEffectiveTags();
   const filterItems = useMemo(
@@ -141,10 +148,33 @@ export default function AreaDetail() {
     () => (depsEnabled ? activeTasks.filter((task) => isTaskBlocked(task)).length : 0),
     [depsEnabled, activeTasks],
   );
-  const shownActiveTasks = useMemo(() => {
-    if (!hideBlocked || blockedCount === 0) return activeTasks;
-    return activeTasks.filter((task) => !isTaskBlocked(task) || task.id === expandedId);
-  }, [hideBlocked, blockedCount, activeTasks, expandedId]);
+  const laterTaskIds = useMemo(
+    () => new Set(tasks.filter((task) => taskKindOf(task) !== null).map((task) => task.id)),
+    [tasks, taskKindOf],
+  );
+  const blockedTaskIds = useMemo(
+    () =>
+      depsEnabled
+        ? new Set(tasks.filter((task) => isTaskBlocked(task)).map((task) => task.id))
+        : new Set<string>(),
+    [depsEnabled, tasks],
+  );
+  // 区域页的稍后任务在下方「计划」/「某天」小节展示，不出现在上方任务与分组区；
+  // 经 hiddenTaskIds 传给 ProjectTaskLayout，拖拽写回布局时按原位合并回去（mergeHiddenTasks）。
+  const hiddenTaskIds = useMemo(() => {
+    if (laterTaskIds.size === 0 && (!hideBlocked || blockedTaskIds.size === 0)) return null;
+    const merged = new Set<string>(laterTaskIds);
+    if (hideBlocked) {
+      for (const taskId of blockedTaskIds) {
+        if (taskId !== expandedId) merged.add(taskId);
+      }
+    }
+    return merged;
+  }, [laterTaskIds, hideBlocked, blockedTaskIds, expandedId]);
+  const visibleTaskIds = useMemo(
+    () => (filtering ? new Set(visibleTasks.map((task) => task.id)) : null),
+    [filtering, visibleTasks],
+  );
   const toggleBlockedItems = () => {
     if (!area) return;
     updateArea.mutate(
@@ -255,11 +285,19 @@ export default function AreaDetail() {
         </>
       )}
 
-      {isLoading ? null : isError ? (
+      {isLoading || headingsLoading ? null : isError || headingsError ? (
         <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
       ) : (
-        // 页头已表达区域归属，行上不再重复归属小字。
-        <TaskListView tasks={shownActiveTasks} hideEmptyState hideOwnership selectionRank={1} />
+        // 页头已表达区域归属，行上不再重复归属小字；空状态由上方过滤提示负责，不显示任务空态。
+        <ProjectTaskLayout
+          areaId={id ?? ''}
+          tasks={tasks}
+          headings={headings}
+          emptyHint={null}
+          visibleTaskIds={visibleTaskIds}
+          hiddenTaskIds={hiddenTaskIds}
+          selectionRank={1}
+        />
       )}
 
       {/* 稍后项放在页面最下方（活跃项目与任务之后），可整块隐藏（Hide Later Items）。
@@ -288,6 +326,8 @@ export default function AreaDetail() {
           )}
         </div>
       ) : null}
+
+      {id ? <ProjectSettledTasks areaId={id} /> : null}
 
       </div>
   );

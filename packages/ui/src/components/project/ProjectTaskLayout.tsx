@@ -106,7 +106,8 @@ export {
 };
 
 interface Props {
-  projectId: string;
+  projectId?: string;
+  areaId?: string;
   tasks: TaskResponseDto[];
   headings: ProjectHeadingResponseDto[];
   emptyHint: string | null;
@@ -122,14 +123,20 @@ interface Props {
    * 拖拽照常可用：写回布局时隐藏任务按原位合并回去（mergeHiddenTasks）。
    */
   hiddenTaskIds?: ReadonlySet<string> | null;
+  /** 同页多个列表时，该列表在键盘遍历中的先后（见 useSelectionScope）。 */
+  selectionRank?: number;
 }
 
 /** Magic Plus 草稿 Heading（只用于占位渲染）。 */
-function draftHeadingOf(projectId: string): ProjectHeadingResponseDto {
+function draftHeadingOf(owner: {
+  projectId?: string;
+  areaId?: string;
+}): ProjectHeadingResponseDto {
   const now = new Date(0).toISOString();
   return {
     id: MAGIC_PLUS_HEADING_ID,
-    projectId,
+    projectId: owner.projectId ?? null,
+    areaId: owner.areaId ?? null,
     title: '',
     status: HeadingStatus.ACTIVE,
     completedAt: null,
@@ -313,21 +320,27 @@ function SortableHeadingBlock({
 
 export function ProjectTaskLayout({
   projectId,
+  areaId,
   tasks: sourceTasks,
   headings,
   emptyHint,
   visibleTaskIds = null,
   filteredEmptyHint,
   hiddenTaskIds = null,
+  selectionRank = 0,
 }: Props) {
   const { t } = useTranslation();
+  const headingOwner = React.useMemo(
+    () => (projectId ? { projectId } : { areaId }),
+    [projectId, areaId],
+  );
   const unhiddenTasks = React.useMemo(
     () => (hiddenTaskIds ? sourceTasks.filter((task) => !hiddenTaskIds.has(task.id)) : sourceTasks),
     [sourceTasks, hiddenTaskIds],
   );
-  // 展开中的任务编辑后离开本项目视图（如立即模式下完成、隐藏稍后项时改为
-  // Someday）时留在原位，收起后才离开。
-  const tasks = useLingeringExpanded(unhiddenTasks, taskIdOf);
+  // 展开中的任务编辑后离开本视图（如立即模式下完成、隐藏稍后项时改为
+  // Someday）时留在原位，收起后才离开；若已出现在同页其他列表（如区域页的稍后小节）则不暂留。
+  const tasks = useLingeringExpanded(unhiddenTasks, taskIdOf, { unlessShownElsewhere: true });
   // 含隐藏稍后任务的全量布局：写回时把隐藏任务合并回原位。
   const fullLayoutRef = React.useRef<LayoutState | null>(null);
   fullLayoutRef.current = React.useMemo(
@@ -348,7 +361,10 @@ export function ProjectTaskLayout({
   const [draftHeading, setDraftHeading] = React.useState<ProjectHeadingResponseDto | null>(null);
   /** Magic Plus 新建好的 Heading：等它出现在 props 里再替换草稿、写布局。 */
   const [createdHeadingId, setCreatedHeadingId] = React.useState<string | null>(null);
-  const magicPlusContext = React.useMemo(() => ({ projectId }), [projectId]);
+  const magicPlusContext = React.useMemo(
+    () => (projectId ? { projectId } : areaId ? { areaId } : {}),
+    [projectId, areaId],
+  );
   const magicPlus = useMagicPlusCreate(magicPlusContext);
   /** 多项拖拽的整组任务 id（单项拖拽为 null）。 */
   const [dragGroup, setDragGroup] = React.useState<string[] | null>(null);
@@ -431,17 +447,17 @@ export function ProjectTaskLayout({
               persistRef.current(layoutFromRowOrder(layoutRef.current, ids)),
             headingFromSelection: (taskIds: string[]) =>
               createHeadingMutate(
-                { projectId, title: '' },
+                { ...headingOwner, title: '' },
                 {
                   onSuccess: (heading) => setPendingHeading({ headingId: heading.id, taskIds }),
-                  onError: () => toast.error(t('project:createHeadingFailed')),
+                  onError: () => toast.error(t('heading:createFailed')),
                 },
               ),
           }
         : undefined,
-    [reorderable, createHeadingMutate, projectId, t],
+    [reorderable, createHeadingMutate, headingOwner, t],
   );
-  useSelectionScope(selectionRows, 0, scopeActions);
+  useSelectionScope(selectionRows, selectionRank, scopeActions);
   const keyboardCoordinates = React.useCallback<KeyboardCoordinateGetter>((event, args) => {
     if (event.code === 'ArrowDown' || event.code === 'ArrowRight') {
       keyboardTaskEdgeRef.current = 'after';
@@ -504,7 +520,7 @@ export function ProjectTaskLayout({
     updateRenderedLayout(next);
     const full = fullLayoutRef.current;
     const submitted = full ? mergeHiddenTasks(full, next) : next;
-    saveLayout.mutate(serializeLayout(projectId, submitted), {
+    saveLayout.mutate(serializeLayout(headingOwner, submitted), {
       onError: () => {
         updateRenderedLayout(rollbackLayout);
         toast.error(t('common:saveFailed'));
@@ -547,24 +563,41 @@ export function ProjectTaskLayout({
     if (restoredLayout) updateRenderedLayout(restoredLayout);
   };
 
+  /** 仅认领本列表当前布局中的拖拽源与落点，避免与同页其他列表（如区域页稍后小节）的 `task:` 键冲突。 */
+  const ownLayoutKey = React.useCallback((key: string): boolean => {
+    if (!isLayoutKey(key)) return false;
+    if (key.startsWith('task:')) {
+      const id = key.slice('task:'.length);
+      if (id === MAGIC_PLUS_DRAFT_ID) return true;
+      return findTaskContainer(layoutRef.current, id) !== undefined;
+    }
+    if (key.startsWith('heading:')) {
+      const id = key.slice('heading:'.length);
+      return id === MAGIC_PLUS_HEADING_ID || layoutRef.current.headingIds.includes(id);
+    }
+    if (key.startsWith('container:')) {
+      const id = key.slice('container:'.length);
+      return id in layoutRef.current.containers;
+    }
+    return false;
+  }, []);
+
   const collisionDetection = React.useCallback<CollisionDetection>((args) => {
     const activeKey = String(args.active.id);
     if (activeKey.startsWith('heading:')) {
       return closestCenter({
         ...args,
-        droppableContainers: args.droppableContainers.filter((container) =>
-          String(container.id).startsWith('heading:'),
-        ),
+        droppableContainers: args.droppableContainers.filter((container) => {
+          const id = String(container.id);
+          return id.startsWith('heading:') && ownLayoutKey(id);
+        }),
       });
     }
     if (!activeKey.startsWith('task:') && !isMagicPlus(activeKey)) return [];
 
-    const compatibleContainers = args.droppableContainers.filter((container) => {
-      const id = String(container.id);
-      return (
-        id.startsWith('task:') || id.startsWith('container:') || id.startsWith('heading:')
-      );
-    });
+    const compatibleContainers = args.droppableContainers.filter((container) =>
+      ownLayoutKey(String(container.id)),
+    );
     const collisions = args.pointerCoordinates
       ? pointerWithin({ ...args, droppableContainers: compatibleContainers })
       : closestCenter({ ...args, droppableContainers: compatibleContainers });
@@ -656,7 +689,7 @@ export function ProjectTaskLayout({
     const split = headingModeRef.current
       ? splitAtTask(taskMode, MAGIC_PLUS_HEADING_ID, MAGIC_PLUS_DRAFT_ID)
       : null;
-    setDraftHeading(split ? draftHeadingOf(projectId) : null);
+    setDraftHeading(split ? draftHeadingOf(headingOwner) : null);
     flip.capture();
     updateRenderedLayout(split ?? taskMode);
   };
@@ -683,7 +716,7 @@ export function ProjectTaskLayout({
   const handleDragOver = ({ active, over }: DragOverEvent) => {
     if (!over) return;
     const overKey = String(over.id);
-    if (!isLayoutKey(overKey)) {
+    if (!ownLayoutKey(overKey)) {
       // 指针在列表外的落点上（侧边栏）：空位回到原处，不暗示列表内重排。
       lastTaskTargetRef.current = null;
       const snapshot = dragStartLayoutRef.current;
@@ -804,7 +837,7 @@ export function ProjectTaskLayout({
         ? lastTaskTargetRef.current.edge
         : 'before';
     const placement =
-      overKey !== null && isLayoutKey(overKey) ? resolveTaskPlacement(base, overKey, edge) : null;
+      overKey !== null && ownLayoutKey(overKey) ? resolveTaskPlacement(base, overKey, edge) : null;
     const placed = placement
       ? (placeTask(base, MAGIC_PLUS_DRAFT_ID, placement) ?? base)
       : base;
@@ -829,15 +862,15 @@ export function ProjectTaskLayout({
       const split = splitAtTask(placed, MAGIC_PLUS_HEADING_ID, MAGIC_PLUS_DRAFT_ID);
       if (!split) return restore();
       setDraftTask(null);
-      setDraftHeading(draftHeadingOf(projectId));
+      setDraftHeading(draftHeadingOf(headingOwner));
       updateRenderedLayout(split);
       createHeadingMutate(
-        { projectId, title: '' },
+        { ...headingOwner, title: '' },
         {
           onSuccess: (heading) => setCreatedHeadingId(heading.id),
           onError: () => {
             restore();
-            toast.error(t('project:createHeadingFailed'));
+            toast.error(t('heading:createFailed'));
           },
         },
       );
@@ -884,7 +917,7 @@ export function ProjectTaskLayout({
 
   // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）。
   const surface = useDndSurface({
-    owns: isLayoutKey,
+    owns: ownLayoutKey,
     // 过滤视图不能整份写回布局（同拖拽），不接收 Magic Plus。
     magicPlus: !visibleTaskIds,
     collisionDetection,

@@ -61,8 +61,8 @@ export function headingUnarchivePatch(): { status: HeadingStatus; completedAt: n
 }
 
 /**
- * 分组转项目：新项目用分组标题、继承源项目的区域，其余取新建默认值；
- * 分组下的全部任务（含 Trash 里的）移入新项目，只改归属，状态与其余
+ * 分组转项目：新项目用分组标题、继承源项目或源区域的区域，其余取新建默认值；
+ * 分组下的全部任务（含 Trash 里的）移入新项目，清空区域与分组归属，状态与其余
  * 字段不变。分组随后物理删除（调用方）。
  */
 export function planHeadingToProject(
@@ -87,23 +87,37 @@ export function planHeadingToProject(
       areaId: sourceAreaId,
       tagIds: [],
     },
-    taskPatch: (projectId) => ({ projectId, headingId: null }),
+    taskPatch: (projectId) => ({ projectId, areaId: null, headingId: null }),
   };
 }
 
+/** 分组移动目标：项目或区域（互斥）。 */
+export type HeadingMoveTarget =
+  | string
+  | { projectId: string; areaId?: null }
+  | { areaId: string; projectId?: null };
+
 /**
- * 分组移到另一个项目（对齐 Things 3 的 Move）：分组排到目标项目分组的
- * 末尾，其下全部任务（含已了结、Trash 里的）随之换项目、保留分组归属，
- * 其余字段不变。调用方须先写分组再写任务：合并修复 R4 按分组当前所属
- * 项目校验任务的 headingId。
+ * 分组移到另一个项目或区域：分组排到目标容器分组的末尾，其下全部任务
+ * （含已了结、Trash 里的）随之换归属、保留分组归属，清除依赖图坐标，
+ * 其余字段不变。调用方须先写分组再写任务：合并修复 R4 按分组当前归属
+ * 校验任务的 headingId。
  */
-export function planHeadingMove(targetProjectId: string): {
-  headingPatch: { projectId: string };
+export function planHeadingMove(target: HeadingMoveTarget): {
+  headingPatch: { projectId: string | null; areaId: string | null };
   taskPatch: TaskPatch;
 } {
+  const projectId = typeof target === 'string' ? target : (target.projectId ?? null);
+  const areaId = typeof target === 'string' ? null : (target.areaId ?? null);
+  if (projectId) {
+    return {
+      headingPatch: { projectId, areaId: null },
+      taskPatch: { projectId, areaId: null, graphPosition: null },
+    };
+  }
   return {
-    headingPatch: { projectId: targetProjectId },
-    taskPatch: { projectId: targetProjectId, areaId: null },
+    headingPatch: { projectId: null, areaId },
+    taskPatch: { projectId: null, areaId, graphPosition: null },
   };
 }
 

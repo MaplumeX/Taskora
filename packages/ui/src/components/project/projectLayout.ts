@@ -86,11 +86,17 @@ export function mergeHiddenTasks(full: LayoutState, visible: LayoutState): Layou
 }
 
 export function serializeLayout(
-  projectId: string,
+  owner: string | { projectId?: string; areaId?: string },
   layout: LayoutState,
 ): ReorderProjectHeadingLayoutDto {
+  const ownerFields =
+    typeof owner === 'string'
+      ? { projectId: owner }
+      : owner.projectId
+        ? { projectId: owner.projectId }
+        : { areaId: owner.areaId };
   return {
-    projectId,
+    ...ownerFields,
     ungroupedTaskIds: layout.containers[UNGROUPED] ?? [],
     groups: layout.headingIds.map((headingId) => ({
       headingId,

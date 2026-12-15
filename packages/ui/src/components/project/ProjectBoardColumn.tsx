@@ -168,7 +168,7 @@ export function HeadingBoardColumn({
       ref={setNodeRef}
       data-board-column={heading.id}
       data-testid={placeholder ? `heading-placeholder-${heading.id}` : undefined}
-      aria-label={heading.title || t('project:headingPlaceholder')}
+      aria-label={heading.title || t('heading:placeholder')}
       aria-hidden={placeholder || undefined}
       {...(flipColumn && !placeholder ? flipId(headingId(heading.id)) : undefined)}
       className={cn(

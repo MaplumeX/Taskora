@@ -75,7 +75,7 @@ export function planTaskCreate(input: CreateTaskDto, zones: CalendarZones): Task
     settledAt: null,
     trashedAt: null,
     projectId: input.projectId ?? null,
-    headingId: input.projectId ? (input.headingId ?? null) : null,
+    headingId: input.projectId || input.areaId ? (input.headingId ?? null) : null,
     areaId: input.areaId ?? null,
     tagIds: input.tagIds ?? [],
     blockedByIds: normalizeBlockedByIds(input.blockedByIds, input.id),
@@ -188,7 +188,10 @@ export function planTaskUpdate(
     // See ADR 2026-12-14-task-dependency-graph-canvas.
     patch.graphPosition = null;
   }
-  if (projectId !== (existing.projectId ?? null) && existing.headingId != null) {
+  if (
+    (projectId !== (existing.projectId ?? null) || areaId !== (existing.areaId ?? null)) &&
+    existing.headingId != null
+  ) {
     patch.headingId = null;
   }
   if (existing.trashedAt != null && taskUpdatePutsBack(input)) patch.trashedAt = null;

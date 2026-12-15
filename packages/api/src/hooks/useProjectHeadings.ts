@@ -9,6 +9,7 @@ import type {
   UpdateProjectHeadingDto,
 } from '@taskora/shared';
 
+import type { HeadingOwnerInput } from '@/api/project-heading-backend';
 import {
   archiveProjectHeading,
   convertProjectHeadingToProject,
@@ -25,19 +26,42 @@ import { taskKeys } from './useTasks';
 import { refreshAfterWrite, useQueryCache } from './cache-patches';
 import { useReplicaQuery } from './useEngineQuery';
 
+type HeadingOwnerScope = { projectId: string } | { areaId: string };
+
+function normalizeOwner(owner: HeadingOwnerInput): HeadingOwnerScope | null {
+  if (typeof owner === 'string') return owner ? { projectId: owner } : null;
+  if (owner.projectId) return { projectId: owner.projectId };
+  if (owner.areaId) return { areaId: owner.areaId };
+  return null;
+}
+
 export const projectHeadingKeys = {
   all: ['project-headings'] as const,
-  list: (projectId: string, includeArchived?: boolean) =>
-    ['project-headings', { projectId, includeArchived: includeArchived ?? false }] as const,
+  list: (owner: HeadingOwnerInput, includeArchived?: boolean) => {
+    const scope = normalizeOwner(owner);
+    if (scope && 'areaId' in scope) {
+      return ['project-headings', { areaId: scope.areaId, includeArchived: includeArchived ?? false }] as const;
+    }
+    const projectId = scope && 'projectId' in scope ? scope.projectId : '';
+    return ['project-headings', { projectId, includeArchived: includeArchived ?? false }] as const;
+  },
   active: ['project-headings', 'active'] as const,
 };
 
-export function projectHeadingsQueryDefinition(projectId: string, includeArchived?: boolean) {
+export function projectHeadingsQueryDefinition(
+  owner: HeadingOwnerInput,
+  includeArchived?: boolean,
+) {
+  const scope = normalizeOwner(owner);
+  const dep =
+    scope && 'areaId' in scope
+      ? ({ entity: 'area', ids: [scope.areaId] } as const)
+      : ({ entity: 'project', ids: [scope && 'projectId' in scope ? scope.projectId : ''] } as const);
   return {
-    queryKey: projectHeadingKeys.list(projectId, includeArchived),
-    queryFn: () => getProjectHeadings(projectId, { includeArchived }),
-    // 项目不存在时查询报错：项目行也是依赖
-    dependsOn: ['project-heading', { entity: 'project', ids: [projectId] }] as const,
+    queryKey: projectHeadingKeys.list(owner, includeArchived),
+    queryFn: () => getProjectHeadings(owner, { includeArchived }),
+    // 项目 / 区域不存在时查询报错：父行也是依赖
+    dependsOn: ['project-heading', dep] as const,
   };
 }
 
@@ -51,7 +75,25 @@ export function useProjectHeadingsQuery(
   });
 }
 
-/** 所有项目中未归档的 Heading（Quick Find 的导航目标）。 */
+export function useAreaHeadingsQuery(areaId?: string, options?: { includeArchived?: boolean }) {
+  return useReplicaQuery({
+    ...projectHeadingsQueryDefinition({ areaId: areaId ?? '' }, options?.includeArchived),
+    enabled: !!areaId,
+  });
+}
+
+export function useOwnerHeadingsQuery(
+  owner: { projectId?: string; areaId?: string },
+  options?: { includeArchived?: boolean },
+) {
+  const enabled = !!(owner.projectId || owner.areaId);
+  return useReplicaQuery({
+    ...projectHeadingsQueryDefinition(owner, options?.includeArchived),
+    enabled,
+  });
+}
+
+/** 所有项目与区域中未归档的 Heading（Quick Find 的导航目标）。 */
 export function useActiveHeadingsQuery(options?: { enabled?: boolean }) {
   return useReplicaQuery({
     queryKey: projectHeadingKeys.active,
@@ -61,19 +103,24 @@ export function useActiveHeadingsQuery(options?: { enabled?: boolean }) {
   });
 }
 
+function ownerQueryFilter(owner: HeadingOwnerInput) {
+  const scope = normalizeOwner(owner);
+  if (!scope) return ['project-headings'] as const;
+  return ['project-headings', scope] as const;
+}
+
 /** 写入成功后的刷新：Engine 模式下由 Engine 变更通知负责（见 refreshAfterWrite）。 */
-function refreshProjectData(queryClient: QueryCacheFacade, projectId: string) {
-  refreshAfterWrite(queryClient, { queryKey: ['project-headings', { projectId }] });
+function refreshHeadingOwnerData(queryClient: QueryCacheFacade, owner: HeadingOwnerInput) {
+  refreshAfterWrite(queryClient, { queryKey: ownerQueryFilter(owner) });
   refreshAfterWrite(queryClient, { queryKey: projectHeadingKeys.active });
   refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
   refreshAfterWrite(queryClient, { queryKey: ['feed'] });
 }
 
 /** 失败恢复：无论哪种模式都重新读取（重排的乐观补丁没有快照可恢复）。 */
-function invalidateProjectData(queryClient: QueryCacheFacade, projectId: string) {
-  // Invalidate all heading query variants (active-only + includeArchived) for this project.
+function invalidateHeadingOwnerData(queryClient: QueryCacheFacade, owner: HeadingOwnerInput) {
   void queryClient.invalidateQueries({
-    queryKey: ['project-headings', { projectId }],
+    queryKey: ownerQueryFilter(owner),
   });
   void queryClient.invalidateQueries({ queryKey: projectHeadingKeys.active });
   void queryClient.invalidateQueries({ queryKey: taskKeys.all });
@@ -85,75 +132,92 @@ export function useCreateProjectHeading() {
   return useMutation({
     mutationFn: (data: CreateProjectHeadingDto) => createProjectHeading(data),
     onSuccess: (heading) => {
-      refreshProjectData(queryClient, heading.projectId);
+      refreshHeadingOwnerData(queryClient, {
+        projectId: heading.projectId,
+        areaId: heading.areaId,
+      });
     },
   });
 }
 
-export function useUpdateProjectHeading(projectId: string) {
+export function useUpdateProjectHeading(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateProjectHeadingDto }) =>
       updateProjectHeading(id, data),
     onSuccess: () => {
-      refreshProjectData(queryClient, projectId);
+      refreshHeadingOwnerData(queryClient, owner);
     },
   });
 }
 
-export function useDeleteProjectHeading(projectId: string) {
+export function useDeleteProjectHeading(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
     mutationFn: (id: string) => deleteProjectHeading(id),
     onSuccess: () => {
-      refreshProjectData(queryClient, projectId);
+      refreshHeadingOwnerData(queryClient, owner);
     },
   });
 }
 
-export function useConvertProjectHeadingToProject(projectId: string) {
+export function useConvertProjectHeadingToProject(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
     mutationFn: (id: string) => convertProjectHeadingToProject(id),
     onSuccess: () => {
-      // Heading list + tasks + feed for the source project, and the sidebar
+      // Heading list + tasks + feed for the source container, and the sidebar
       // project list so the newly created project appears.
-      refreshProjectData(queryClient, projectId);
+      refreshHeadingOwnerData(queryClient, owner);
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
     },
   });
 }
 
-export function useMoveProjectHeading(projectId: string) {
+export function useMoveProjectHeading(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
-    mutationFn: ({ id, targetProjectId }: { id: string; targetProjectId: string }) =>
-      moveProjectHeading(id, targetProjectId),
+    mutationFn: ({
+      id,
+      targetProjectId,
+      targetAreaId,
+    }: {
+      id: string;
+      targetProjectId?: string;
+      targetAreaId?: string;
+    }) =>
+      moveProjectHeading(
+        id,
+        targetProjectId ? { projectId: targetProjectId } : { areaId: targetAreaId },
+      ),
     onSuccess: (heading) => {
-      // 源项目与目标项目的分组、任务，以及侧边栏项目的任务计数
-      refreshProjectData(queryClient, projectId);
-      refreshProjectData(queryClient, heading.projectId);
+      // 源容器与目标容器的分组、任务，以及侧边栏项目的任务计数
+      refreshHeadingOwnerData(queryClient, owner);
+      refreshHeadingOwnerData(queryClient, {
+        projectId: heading.projectId,
+        areaId: heading.areaId,
+      });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
     },
   });
 }
 
-export function useArchiveProjectHeading(projectId: string) {
+export function useArchiveProjectHeading(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
     mutationFn: (id: string) => archiveProjectHeading(id),
     onSuccess: () => {
-      refreshProjectData(queryClient, projectId);
+      refreshHeadingOwnerData(queryClient, owner);
     },
   });
 }
 
-export function useUnarchiveProjectHeading(projectId: string) {
+export function useUnarchiveProjectHeading(owner: HeadingOwnerInput) {
   const queryClient = useQueryCache();
   return useMutation({
     mutationFn: (id: string) => unarchiveProjectHeading(id),
     onSuccess: () => {
-      refreshProjectData(queryClient, projectId);
+      refreshHeadingOwnerData(queryClient, owner);
     },
   });
 }
@@ -163,16 +227,19 @@ export function useReorderProjectHeadingLayout() {
   return useMutation({
     mutationFn: (data: ReorderProjectHeadingLayoutDto) => reorderProjectHeadingLayout(data),
     onMutate: async (layout) => {
+      const owner: HeadingOwnerInput = layout.projectId
+        ? { projectId: layout.projectId }
+        : { areaId: layout.areaId };
       await Promise.all([
         queryClient.cancelQueries({
-          queryKey: projectHeadingKeys.list(layout.projectId),
+          queryKey: projectHeadingKeys.list(owner),
         }),
         queryClient.cancelQueries({ queryKey: taskKeys.all }),
       ]);
 
       const headingOrder = new Map(layout.groups.map((group, index) => [group.headingId, index]));
       queryClient.setQueryData<ProjectHeadingResponseDto[]>(
-        projectHeadingKeys.list(layout.projectId),
+        projectHeadingKeys.list(owner),
         (old) =>
           old
             ? [...old].sort(
@@ -221,10 +288,16 @@ export function useReorderProjectHeadingLayout() {
       });
     },
     onError: (_error, layout) => {
-      invalidateProjectData(queryClient, layout.projectId);
+      invalidateHeadingOwnerData(queryClient, {
+        projectId: layout.projectId,
+        areaId: layout.areaId,
+      });
     },
     onSettled: (_data, _error, layout) => {
-      refreshProjectData(queryClient, layout.projectId);
+      refreshHeadingOwnerData(queryClient, {
+        projectId: layout.projectId,
+        areaId: layout.areaId,
+      });
     },
   });
 }

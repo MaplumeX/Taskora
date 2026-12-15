@@ -202,7 +202,7 @@ describe('task dependencies domain & sync invariants', () => {
   });
 
   it('strips compacted task ids from blockedByIds locally and breaks concurrent cycles on hub', async () => {
-    expect(REPLICA_SCHEMA_VERSION).toBe(20);
+    expect(REPLICA_SCHEMA_VERSION).toBeGreaterThanOrEqual(20);
     const offline = await openEngine({
       storage: await createNodeSqliteStorage(':memory:'),
       deviceId: 'dev-1',

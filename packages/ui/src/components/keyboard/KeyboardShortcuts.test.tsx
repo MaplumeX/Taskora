@@ -1001,7 +1001,7 @@ describe('KeyboardShortcuts — 输入法打字唤起（隐藏输入框）', () 
     );
 
     await user.click(screen.getByRole('button', { name: 'Build' }));
-    const input = screen.getByRole('textbox', { name: 'project:headingPlaceholder' });
+    const input = screen.getByRole('textbox', { name: 'heading:placeholder' });
     await waitFor(() => expect(input).toHaveFocus());
     await user.click(input);
     await settle();

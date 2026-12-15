@@ -136,6 +136,7 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('status'),
       f('completedAt'),
       f('projectId'),
+      f('areaId'),
       f('createdAt'),
       f('updatedAt'),
     ],
@@ -216,10 +217,11 @@ export const DELETE_CASCADES: Partial<
     { entity: 'subtask', foreignKey: 'taskId' },
     { entity: 'attachment', foreignKey: 'taskId' },
   ],
-  // Project 物理删除时级联其 ProjectHeading（对齐 Prisma onDelete:
-  // Cascade）。hub 侧 DB 级联不产生事件，副本靠本表在收到 project
+  // Project / Area 物理删除时级联其 Heading（对齐 Prisma onDelete:
+  // Cascade）。hub 侧 DB 级联不产生事件，副本靠本表在收到 project / area
   // Compact Event 时本地级联，否则孤儿 heading 永久残留副本。
   project: [{ entity: 'project-heading', foreignKey: 'projectId' }],
+  area: [{ entity: 'project-heading', foreignKey: 'areaId' }],
 };
 
 /**
@@ -265,6 +267,10 @@ export const REFERENCE_FIELDS: Partial<
   },
   project: {
     tagIds: { entity: 'tag', array: true },
+    areaId: { entity: 'area' },
+  },
+  'project-heading': {
+    projectId: { entity: 'project' },
     areaId: { entity: 'area' },
   },
   area: { tagIds: { entity: 'tag', array: true } },
@@ -322,6 +328,7 @@ export function schemaDdl(): string[] {
     'CREATE INDEX IF NOT EXISTS subtask_task ON subtask (taskId)',
     'CREATE INDEX IF NOT EXISTS attachment_task ON attachment (taskId)',
     'CREATE INDEX IF NOT EXISTS project_heading_project ON project_heading (projectId)',
+    'CREATE INDEX IF NOT EXISTS project_heading_area ON project_heading (areaId)',
     'CREATE INDEX IF NOT EXISTS tag_parent ON tag (parentId)',
     // Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被物理删除的实体 id，跨会话持久。
     // 只有 id，没有值与时钟——与 hub 的 CompactedEntity 同构。

@@ -67,14 +67,31 @@ describe('repairEntity — task', () => {
     });
   });
 
-  it('R4：分组必须属于任务所在项目；未知分组不动', () => {
-    const owners: Record<string, string> = { h1: 'p1' };
-    const probe = { headingProject: (id: string) => owners[id] };
+  it('R4：分组必须属于任务所在项目或区域；未知分组不动', () => {
+    const owners: Record<string, { projectId: string | null; areaId: string | null }> = {
+      h1: { projectId: 'p1', areaId: null },
+      ha: { projectId: null, areaId: 'a1' },
+    };
+    const probe = { headingOwner: (id: string) => owners[id] };
     const inProject = (projectId: string, headingId: string) =>
       task({ start: 'ANYTIME', projectId, headingId });
+    const inArea = (areaId: string, headingId: string) =>
+      task({ start: 'ANYTIME', areaId, headingId });
     expect(repairEntity('task', inProject('p2', 'h1'), probe)).toEqual({ headingId: null });
     expect(repairEntity('task', inProject('p1', 'h1'), probe)).toEqual({});
     expect(repairEntity('task', inProject('p2', 'unknown'), probe)).toEqual({});
+    expect(repairEntity('task', inArea('a1', 'ha'), probe)).toEqual({});
+    expect(repairEntity('task', inArea('a2', 'ha'), probe)).toEqual({ headingId: null });
+    expect(repairEntity('task', inProject('p1', 'ha'), probe)).toEqual({ headingId: null });
+    expect(repairEntity('task', inArea('a1', 'h1'), probe)).toEqual({ headingId: null });
+  });
+
+  it('project-heading：项目与区域互斥，并发写出两者时项目优先、区域清空', () => {
+    expect(repairEntity('project-heading', { projectId: 'p1', areaId: 'a1' })).toEqual({
+      areaId: null,
+    });
+    expect(repairEntity('project-heading', { projectId: null, areaId: 'a1' })).toEqual({});
+    expect(repairEntity('project-heading', { projectId: 'p1', areaId: null })).toEqual({});
   });
 
   it('R5：未了结没有了结时间', () => {

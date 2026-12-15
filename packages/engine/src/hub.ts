@@ -382,9 +382,13 @@ export class InMemorySyncHub {
       event.id,
       outcome,
       {
-        headingProject: (headingId) => {
-          const owner = state.entities.get(`project-heading:${headingId}`)?.fields.projectId;
-          return typeof owner === 'string' ? owner : undefined;
+        headingOwner: (headingId) => {
+          const row = state.entities.get(`project-heading:${headingId}`);
+          if (!row) return undefined;
+          return {
+            projectId: typeof row.fields.projectId === 'string' ? row.fields.projectId : null,
+            areaId: typeof row.fields.areaId === 'string' ? row.fields.areaId : null,
+          };
         },
         tagParent: (tagId) => {
           const row = state.entities.get(`tag:${tagId}`);
@@ -607,6 +611,15 @@ export function scrubReferences(
     if (probe(ref.entity, value) !== 'dead') continue;
     if (isTaskChildEntity(entity) && field === 'taskId') return false;
     applyScrub(field, null, current, outcome, bumpClock);
+    // 分组的所属项目或区域被物理删除（compact）且没有另一个归属时，丢弃孤儿事件。
+    if (
+      entity === 'project-heading' &&
+      (field === 'projectId' || field === 'areaId') &&
+      outcome.fields.projectId == null &&
+      outcome.fields.areaId == null
+    ) {
+      return false;
+    }
   }
   return true;
 }

@@ -2,16 +2,26 @@ import { Transform, Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsOptional, IsString, ValidateNested } from 'class-validator';
 
 export class CreateProjectHeadingDto {
+  @IsOptional()
   @IsString()
-  projectId!: string;
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  areaId?: string;
 
   @IsString()
   title!: string;
 }
 
 export class ProjectHeadingQueryDto {
+  @IsOptional()
   @IsString()
-  projectId!: string;
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  areaId?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -31,8 +41,13 @@ export class UpdateProjectHeadingDto {
 }
 
 export class MoveProjectHeadingDto {
+  @IsOptional()
   @IsString()
-  projectId!: string;
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  areaId?: string;
 }
 
 export class ProjectHeadingLayoutGroupDto {
@@ -45,8 +60,13 @@ export class ProjectHeadingLayoutGroupDto {
 }
 
 export class ReorderProjectHeadingLayoutDto {
+  @IsOptional()
   @IsString()
-  projectId!: string;
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  areaId?: string;
 
   @IsArray()
   @IsString({ each: true })
