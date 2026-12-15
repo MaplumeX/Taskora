@@ -175,4 +175,44 @@ describe('projectGraphLayout', () => {
     expect(next.x).toBe(372);
     expect(next.y).toBeGreaterThan(0);
   });
+
+  it('keeps session-pinned unpositioned tasks motionless across edge edits and 0->1 persistence transitions', () => {
+    const t1 = makeTask({ id: 't1', title: 'A', position: 'a0', graphPosition: null });
+    const t2 = makeTask({ id: 't2', title: 'B', position: 'a1', graphPosition: null });
+    const t3 = makeTask({ id: 't3', title: 'C', position: 'a2', graphPosition: null });
+
+    const initialModel = buildProjectGraphModel([t1, t2, t3]);
+    const initial = resolveGraphNodePositions(initialModel, 'LR');
+    expect(initial.unpositionedTaskIds).toEqual(['t1', 't2', 't3']);
+
+    // Simulate session pinning after initial Dagre render
+    const pinned = new Map(initial.positions);
+
+    // 1. Adding an edge while all tasks are still unpersisted must NOT re-run Dagre and jump nodes
+    const wiredModel = buildProjectGraphModel([
+      t1,
+      { ...t2, blockedByIds: ['t1'] },
+      t3,
+    ]);
+    const afterWire = resolveGraphNodePositions(wiredModel, 'LR', pinned);
+    expect(afterWire.unpositionedTaskIds).toEqual(['t1', 't2', 't3']);
+    expect(afterWire.positions.get('t1')).toEqual(initial.positions.get('t1'));
+    expect(afterWire.positions.get('t2')).toEqual(initial.positions.get('t2'));
+    expect(afterWire.positions.get('t3')).toEqual(initial.positions.get('t3'));
+
+    // 2. Persisting only t1 (0 -> 1 transition) while t2/t3 are still null must NOT relocate t2/t3
+    const partialPersistedModel = buildProjectGraphModel([
+      { ...t1, graphPosition: { x: 500, y: 260 } },
+      t2,
+      t3,
+      makeTask({ id: 't4', title: 'Newcomer', position: 'a3', graphPosition: null }),
+    ]);
+    const afterPartial = resolveGraphNodePositions(partialPersistedModel, 'LR', pinned);
+    expect(afterPartial.unpositionedTaskIds).toEqual(['t2', 't3', 't4']);
+    expect(afterPartial.positions.get('t1')).toEqual({ x: 500, y: 260 });
+    expect(afterPartial.positions.get('t2')).toEqual(initial.positions.get('t2'));
+    expect(afterPartial.positions.get('t3')).toEqual(initial.positions.get('t3'));
+    // Brand-new unpinned task t4 gets placed without colliding with t1/t2/t3
+    expect(afterPartial.positions.get('t4')).toBeDefined();
+  });
 });

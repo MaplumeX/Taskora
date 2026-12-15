@@ -328,37 +328,49 @@ function findNonOverlappingPosition(
 /**
  * 解析当前画布展示坐标：
  * - 已有同步 graphPosition 的项目内任务原样保留；
- * - 若所有项目内任务都尚未落位，则整体用 Dagre 计算首次默认布局；
- * - 若部分任务新增/移入（graphPosition == null），只对这些任务增量找空位，不打乱已摆好的节点；
+ * - 尚无同步坐标但本会话已锚定（pinnedPositions）的任务保持原位，避免连线/完成/局部写入时整图跳位；
+ * - 若所有项目内任务既无持久化坐标也无会话锚定坐标，则整体用 Dagre 计算首次默认布局；
+ * - 仅对真正新加入画布、既无持久化又无会话锚定的任务增量找空位，不打乱已摆好的节点；
+ * - unpositionedTaskIds 始终反映「尚未落盘（graphPosition == null）」的任务集合，供画布交互顺带固化；
  * - 外部跨项目桥接节点始终按其相连项目内节点贴边自动计算，不持久化。
  * See ADR 2026-12-14-task-dependency-graph-canvas.
  */
 export function resolveGraphNodePositions(
   model: ProjectGraphModel,
   direction: GraphLayoutDirection = 'LR',
+  pinnedPositions?: ReadonlyMap<string, TaskGraphPosition>,
 ): { positions: Map<string, TaskGraphPosition>; unpositionedTaskIds: string[] } {
-  const persisted = new Map<string, TaskGraphPosition>();
+  const anchored = new Map<string, TaskGraphPosition>();
   const unpositionedTaskIds: string[] = [];
+  const needPlacementIds: string[] = [];
 
   for (const task of model.projectTasks) {
     const norm = normalizeTaskGraphPosition(task.graphPosition);
     if (norm) {
-      persisted.set(task.id, norm);
+      anchored.set(task.id, norm);
+      continue;
+    }
+    unpositionedTaskIds.push(task.id);
+    const pinned = pinnedPositions
+      ? normalizeTaskGraphPosition(pinnedPositions.get(task.id))
+      : null;
+    if (pinned) {
+      anchored.set(task.id, pinned);
     } else {
-      unpositionedTaskIds.push(task.id);
+      needPlacementIds.push(task.id);
     }
   }
 
-  // 全项目尚无任何持久化坐标：直接输出干净的 Dagre 自动布局。
-  if (persisted.size === 0) {
+  // 全项目尚无任何持久化或会话已锚定坐标：直接输出干净的 Dagre 自动布局。
+  if (anchored.size === 0) {
     return {
       positions: computeAutoLayoutPositions(model, direction),
       unpositionedTaskIds,
     };
   }
 
-  const positions = new Map<string, TaskGraphPosition>(persisted);
-  const occupied: Box[] = [...persisted.values()].map((pos) => ({
+  const positions = new Map<string, TaskGraphPosition>(anchored);
+  const occupied: Box[] = [...anchored.values()].map((pos) => ({
     x: pos.x,
     y: pos.y,
     width: GRAPH_NODE_WIDTH,
@@ -373,9 +385,9 @@ export function resolveGraphNodePositions(
   }
   if (!Number.isFinite(minX)) minX = 0;
 
-  // 为尚未有坐标的新增/移入任务寻找不重叠落位。
+  // 仅为既无同步坐标也未在本会话锚定过的新增/移入任务寻找不重叠落位。
   let fallbackIndex = 0;
-  for (const taskId of unpositionedTaskIds) {
+  for (const taskId of needPlacementIds) {
     const predPositions: TaskGraphPosition[] = [];
     const succPositions: TaskGraphPosition[] = [];
     for (const edge of model.edges) {
