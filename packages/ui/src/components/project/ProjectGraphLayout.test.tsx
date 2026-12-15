@@ -1,8 +1,22 @@
+import * as React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { Start, TaskStatus, type TaskResponseDto } from '@taskora/shared';
+
+let latestReactFlowProps: Record<string, unknown> = {};
+
+vi.mock('@xyflow/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@xyflow/react')>();
+  return {
+    ...actual,
+    ReactFlow: (props: Record<string, unknown>) => {
+      latestReactFlowProps = props;
+      return React.createElement(actual.ReactFlow as React.ComponentType<Record<string, unknown>>, props);
+    },
+  };
+});
 
 const mutateUpdateTask = vi.fn();
 const mutateUpdateGraphPositions = vi.fn();
@@ -120,6 +134,7 @@ function renderGraph(ui: React.ReactElement) {
 describe('ProjectGraphLayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    latestReactFlowProps = {};
     window.localStorage.clear();
     mockExpandedId = null;
     mockRevealId = null;
@@ -248,5 +263,157 @@ describe('ProjectGraphLayout', () => {
     expect(
       screen.getByRole('button', { name: /Top to bottom|从上到下/i }),
     ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps unpositioned nodes pinned across task/edge changes without writing on read-only view', () => {
+    const t1 = makeTask({ id: 't1', title: 'Alpha', position: 'a0', graphPosition: null });
+    const t2 = makeTask({ id: 't2', title: 'Beta', position: 'a1', graphPosition: null });
+    const t3 = makeTask({ id: 't3', title: 'Gamma', position: 'a2', graphPosition: null });
+
+    const { rerender } = renderGraph(
+      <ProjectGraphLayout projectId="proj-pin" tasks={[t1, t2, t3]} headings={[]} />,
+    );
+
+    // Pure viewing must not trigger any coordinate writes
+    expect(mutateUpdateGraphPositions).not.toHaveBeenCalled();
+    expect(mutateUpdateTask).not.toHaveBeenCalled();
+
+    const initialNodes = latestReactFlowProps.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    const posById = new Map(initialNodes.map((n) => [n.id, n.position]));
+
+    // Simulate external/expanded-card edge addition and removing t3 (e.g. completed):
+    // remaining unpositioned tasks t1 and t2 must stay pinned at their exact positions
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ProjectGraphLayout
+            projectId="proj-pin"
+            tasks={[t1, { ...t2, blockedByIds: ['t1'] }]}
+            headings={[]}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const updatedNodes = latestReactFlowProps.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    expect(updatedNodes.find((n) => n.id === 't1')?.position).toEqual(posById.get('t1'));
+    expect(updatedNodes.find((n) => n.id === 't2')?.position).toEqual(posById.get('t2'));
+  });
+
+  it('freezes all unpositioned nodes when connecting or unlinking an edge', () => {
+    const t1 = makeTask({ id: 't1', title: 'A', position: 'a0', graphPosition: null });
+    const t2 = makeTask({ id: 't2', title: 'B', position: 'a1', graphPosition: null });
+    const t3 = makeTask({ id: 't3', title: 'C', position: 'a2', graphPosition: null });
+
+    renderGraph(<ProjectGraphLayout projectId="proj-wire" tasks={[t1, t2, t3]} headings={[]} />);
+    const initialNodes = latestReactFlowProps.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    const posById = new Map(initialNodes.map((n) => [n.id, n.position]));
+
+    const onConnect = latestReactFlowProps.onConnect as (conn: {
+      source: string;
+      target: string;
+    }) => void;
+    act(() => {
+      onConnect({ source: 't1', target: 't2' });
+    });
+
+    // Target task gets both blockedByIds and its current graphPosition in one update
+    expect(mutateUpdateTask).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateTask.mock.calls[0][0]).toEqual({
+      id: 't2',
+      data: { blockedByIds: ['t1'], graphPosition: posById.get('t2') },
+    });
+    // Remaining unpositioned tasks (t1, t3) are batch-frozen at their on-screen coordinates
+    expect(mutateUpdateGraphPositions).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateGraphPositions.mock.calls[0][0]).toEqual([
+      { id: 't1', graphPosition: posById.get('t1') },
+      { id: 't3', graphPosition: posById.get('t3') },
+    ]);
+  });
+
+  it('freezes remaining unpositioned nodes in one batch when dragging a node or creating a task', () => {
+    const t1 = makeTask({ id: 't1', title: 'A', position: 'a0', graphPosition: null });
+    const t2 = makeTask({ id: 't2', title: 'B', position: 'a1', graphPosition: null });
+
+    const { container } = renderGraph(
+      <ProjectGraphLayout projectId="proj-drag" tasks={[t1, t2]} headings={[]} />,
+    );
+    const initialNodes = latestReactFlowProps.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    const posById = new Map(initialNodes.map((n) => [n.id, n.position]));
+
+    // Dragging t1 commits t1's new position AND freezes t2 in a single batch call
+    const onNodeDragStop = latestReactFlowProps.onNodeDragStop as (
+      event: unknown,
+      node: { id: string; position: { x: number; y: number } },
+    ) => void;
+    act(() => {
+      onNodeDragStop({}, { id: 't1', position: { x: 420, y: 180 } });
+    });
+
+    expect(mutateUpdateTask).not.toHaveBeenCalled();
+    expect(mutateUpdateGraphPositions).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateGraphPositions.mock.calls[0][0]).toEqual([
+      { id: 't1', graphPosition: { x: 420, y: 180 } },
+      { id: 't2', graphPosition: posById.get('t2') },
+    ]);
+
+    // Double-clicking blank pane while unpositioned tasks exist also freezes them
+    mutateUpdateGraphPositions.mockClear();
+    const pane = container.querySelector('.react-flow__pane')!;
+    fireEvent.doubleClick(pane);
+    expect(mutateCreateTask).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateGraphPositions).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateGraphPositions.mock.calls[0][0]).toEqual([
+      { id: 't1', graphPosition: { x: 420, y: 180 } },
+      { id: 't2', graphPosition: posById.get('t2') },
+    ]);
+  });
+
+  it('freezes unpositioned nodes when unlinking an existing edge', () => {
+    const t1 = makeTask({ id: 't1', title: 'A', position: 'a0', graphPosition: null });
+    const t2 = makeTask({
+      id: 't2',
+      title: 'B',
+      position: 'a1',
+      blockedByIds: ['t1'],
+      graphPosition: null,
+    });
+
+    renderGraph(<ProjectGraphLayout projectId="proj-unlink" tasks={[t1, t2]} headings={[]} />);
+    const initialNodes = latestReactFlowProps.nodes as Array<{
+      id: string;
+      position: { x: number; y: number };
+    }>;
+    const posById = new Map(initialNodes.map((n) => [n.id, n.position]));
+    const edges = latestReactFlowProps.edges as Array<{
+      data: { onUnlink: (sourceId: string, targetId: string) => void };
+    }>;
+
+    act(() => {
+      edges[0].data.onUnlink('t1', 't2');
+    });
+
+    expect(mutateUpdateTask).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateTask.mock.calls[0][0]).toEqual({
+      id: 't2',
+      data: { blockedByIds: [], graphPosition: posById.get('t2') },
+    });
+    expect(mutateUpdateGraphPositions).toHaveBeenCalledTimes(1);
+    expect(mutateUpdateGraphPositions.mock.calls[0][0]).toEqual([
+      { id: 't1', graphPosition: posById.get('t1') },
+    ]);
   });
 });

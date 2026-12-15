@@ -148,6 +148,18 @@ function inferGraphDirection(tasks: readonly TaskResponseDto[]): GraphLayoutDire
   return sumDy > sumDx ? 'TB' : 'LR';
 }
 
+function samePositionMap(
+  a: ReadonlyMap<string, TaskGraphPosition>,
+  b: ReadonlyMap<string, TaskGraphPosition>,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, posA] of a) {
+    const posB = b.get(id);
+    if (!posB || posA.x !== posB.x || posA.y !== posB.y) return false;
+  }
+  return true;
+}
+
 /**
  * Project 依赖图画布工作台（@xyflow/react + @dagrejs/dagre）：
  * - 自由拖拽节点并同步 Task.graphPosition（字段级 LWW）；
@@ -216,7 +228,14 @@ function ProjectGraphCanvasInner({
     const timer = window.setTimeout(() => setCollapsingId(null), COLLAPSE_Z_INDEX_MS);
     return () => window.clearTimeout(timer);
   }, [collapsingId]);
-  const batchLayoutPendingRef = React.useRef(false);
+  const batchLayoutPendingCountRef = React.useRef(0);
+  const pinnedRef = React.useRef<{
+    projectId: string;
+    positions: Map<string, TaskGraphPosition>;
+  }>({
+    projectId,
+    positions: new Map(),
+  });
   const fitViewRafRef = React.useRef<number | null>(null);
   const prevDirectionRef = React.useRef<GraphLayoutDirection>(direction);
 
@@ -242,7 +261,7 @@ function ProjectGraphCanvasInner({
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setDragOverrides({});
-    batchLayoutPendingRef.current = false;
+    batchLayoutPendingCountRef.current = 0;
   }, [projectId]);
 
   React.useEffect(
@@ -279,15 +298,35 @@ function ProjectGraphCanvasInner({
     [graphModel.projectTasks],
   );
 
+  const activePinnedPositions =
+    pinnedRef.current.projectId === projectId ? pinnedRef.current.positions : undefined;
+
   const resolved = React.useMemo(
-    () => resolveGraphNodePositions(graphModel, direction),
-    [graphModel, direction],
+    () => resolveGraphNodePositions(graphModel, direction, activePinnedPositions),
+    [graphModel, direction, activePinnedPositions],
   );
 
-  // 当服务端/本地副本最新坐标追上拖动覆盖值时清除临时覆盖；
-  // 批量自动整理落盘期间暂不清理，防止 REST+SSE 中途部分回包导致节点回弹。
+  // 将尚未落盘（graphPosition == null）但已展示在画布上的任务坐标锚定在本会话内存里，
+  // 避免连线、完成、展开编辑或远端同步触发整图重排或 0 → 1 切分支跳位。
   React.useEffect(() => {
-    if (batchLayoutPendingRef.current) return;
+    const next = new Map<string, TaskGraphPosition>();
+    for (const id of resolved.unpositionedTaskIds) {
+      const pos = resolved.positions.get(id);
+      if (pos) next.set(id, pos);
+    }
+    if (
+      pinnedRef.current.projectId === projectId &&
+      samePositionMap(pinnedRef.current.positions, next)
+    ) {
+      return;
+    }
+    pinnedRef.current = { projectId, positions: next };
+  }, [projectId, resolved]);
+
+  // 当服务端/本地副本最新坐标追上拖动覆盖值时清除临时覆盖；
+  // 批量自动整理/坐标固化落盘期间暂不清理，防止 REST+SSE 中途部分回包导致节点回弹。
+  React.useEffect(() => {
+    if (batchLayoutPendingCountRef.current > 0) return;
     setDragOverrides((prev) => {
       const entries = Object.entries(prev);
       if (entries.length === 0) return prev;
@@ -367,11 +406,65 @@ function ProjectGraphCanvasInner({
     setExpandedId(null);
   }, [setExpandedId]);
 
+  const collectUnpositionedPatches = React.useCallback(
+    (excludeTaskId?: string): Array<{ id: string; graphPosition: TaskGraphPosition }> => {
+      const patches: Array<{ id: string; graphPosition: TaskGraphPosition }> = [];
+      for (const id of resolved.unpositionedTaskIds) {
+        if (id === excludeTaskId) continue;
+        const pos = normalizeTaskGraphPosition(effectivePositions.get(id));
+        if (pos) patches.push({ id, graphPosition: pos });
+      }
+      return patches;
+    },
+    [resolved.unpositionedTaskIds, effectivePositions],
+  );
+
+  const commitBatchGraphPositions = React.useCallback(
+    (
+      patches: ReadonlyArray<{ id: string; graphPosition: TaskGraphPosition }>,
+      options?: { silentError?: boolean },
+    ) => {
+      if (patches.length === 0) return;
+      const overrides: Record<string, TaskGraphPosition> = {};
+      for (const patch of patches) overrides[patch.id] = patch.graphPosition;
+      batchLayoutPendingCountRef.current += 1;
+      setDragOverrides((prev) => ({ ...prev, ...overrides }));
+
+      updateGraphPositions.mutate(patches, {
+        onError: () => {
+          if (!options?.silentError) {
+            toast.error(t('common:saveFailed'));
+          }
+        },
+        onSettled: () => {
+          batchLayoutPendingCountRef.current = Math.max(0, batchLayoutPendingCountRef.current - 1);
+          setDragOverrides((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            for (const patch of patches) {
+              const curr = next[patch.id];
+              if (curr && curr.x === patch.graphPosition.x && curr.y === patch.graphPosition.y) {
+                delete next[patch.id];
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
+        },
+      });
+    },
+    [updateGraphPositions, t],
+  );
+
   const handleCreateSuccessor = React.useCallback(
     (source: TaskResponseDto) => {
       const sourcePos = effectivePositions.get(source.id) ?? { x: 0, y: 0 };
       const occupied = [...effectivePositions.values()];
       const nextPos = suggestSuccessorPosition(sourcePos, occupied, direction);
+      const freezePatches = collectUnpositionedPatches();
+      if (freezePatches.length > 0) {
+        commitBatchGraphPositions(freezePatches, { silentError: true });
+      }
       createSuccessor.mutate(
         {
           source,
@@ -388,7 +481,15 @@ function ProjectGraphCanvasInner({
         },
       );
     },
-    [effectivePositions, direction, createSuccessor, t, setExpandedId],
+    [
+      effectivePositions,
+      direction,
+      collectUnpositionedPatches,
+      commitBatchGraphPositions,
+      createSuccessor,
+      t,
+      setExpandedId,
+    ],
   );
 
   const createTaskAtFlowPosition = React.useCallback(
@@ -407,6 +508,11 @@ function ProjectGraphCanvasInner({
         ? suggestSuccessorPosition(preferred, occupied, direction)
         : preferred;
 
+      const freezePatches = collectUnpositionedPatches();
+      if (freezePatches.length > 0) {
+        commitBatchGraphPositions(freezePatches, { silentError: true });
+      }
+
       createTask.mutate(
         {
           title: '',
@@ -423,7 +529,16 @@ function ProjectGraphCanvasInner({
         },
       );
     },
-    [effectivePositions, direction, createTask, projectId, t, setExpandedId],
+    [
+      effectivePositions,
+      direction,
+      collectUnpositionedPatches,
+      commitBatchGraphPositions,
+      createTask,
+      projectId,
+      t,
+      setExpandedId,
+    ],
   );
 
   const handleCreateTask = React.useCallback(() => {
@@ -454,20 +569,41 @@ function ProjectGraphCanvasInner({
       const target = taskById.get(targetTaskId);
       if (!target) return;
       const next = (target.blockedByIds ?? []).filter((id) => id !== sourceTaskId);
+      const targetPos = resolved.unpositionedTaskIds.includes(target.id)
+        ? normalizeTaskGraphPosition(effectivePositions.get(target.id))
+        : null;
+      const otherUnpositioned = collectUnpositionedPatches(target.id);
+      if (otherUnpositioned.length > 0) {
+        commitBatchGraphPositions(otherUnpositioned, { silentError: true });
+      }
       updateTask.mutate(
-        { id: target.id, data: { blockedByIds: next } },
+        {
+          id: target.id,
+          data: targetPos
+            ? { blockedByIds: next, graphPosition: targetPos }
+            : { blockedByIds: next },
+        },
         {
           onSuccess: () => setSelectedEdgeId(null),
           onError: () => toast.error(t('common:saveFailed')),
         },
       );
     },
-    [taskById, updateTask, t],
+    [
+      taskById,
+      resolved.unpositionedTaskIds,
+      effectivePositions,
+      collectUnpositionedPatches,
+      commitBatchGraphPositions,
+      updateTask,
+      t,
+    ],
   );
 
   const handleAutoLayout = React.useCallback(
     (nextDirection: GraphLayoutDirection) => {
       writeStoredGraphDirection(projectId, nextDirection);
+      pinnedRef.current = { projectId, positions: new Map() };
       setDirection(nextDirection);
       const nextPositions = computeAutoLayoutPositions(graphModel, nextDirection);
       const changedPatches = graphModel.projectTasks
@@ -488,37 +624,9 @@ function ProjectGraphCanvasInner({
         void reactFlow.fitView({ padding: GRAPH_FIT_VIEW_PADDING, duration: 220 });
       });
 
-      if (changedPatches.length === 0) return;
-
-      const overrides: Record<string, TaskGraphPosition> = {};
-      for (const patch of changedPatches) overrides[patch.id] = patch.graphPosition;
-      batchLayoutPendingRef.current = true;
-      setDragOverrides((prev) => ({ ...prev, ...overrides }));
-
-      updateGraphPositions.mutate(changedPatches, {
-        onError: () => {
-          batchLayoutPendingRef.current = false;
-          setDragOverrides({});
-          toast.error(t('common:saveFailed'));
-        },
-        onSettled: () => {
-          batchLayoutPendingRef.current = false;
-          setDragOverrides((prev) => {
-            const next = { ...prev };
-            let changed = false;
-            for (const patch of changedPatches) {
-              const curr = next[patch.id];
-              if (curr && curr.x === patch.graphPosition.x && curr.y === patch.graphPosition.y) {
-                delete next[patch.id];
-                changed = true;
-              }
-            }
-            return changed ? next : prev;
-          });
-        },
-      });
+      commitBatchGraphPositions(changedPatches);
     },
-    [projectId, graphModel, updateGraphPositions, reactFlow, t],
+    [projectId, graphModel, commitBatchGraphPositions, reactFlow],
   );
 
   const handleRevealExternal = React.useCallback(
@@ -695,6 +803,13 @@ function ProjectGraphCanvasInner({
       if (!next) return;
       const current = taskById.get(node.id)?.graphPosition;
       if (current && current.x === next.x && current.y === next.y) return;
+
+      const otherUnpositioned = collectUnpositionedPatches(node.id);
+      if (otherUnpositioned.length > 0) {
+        commitBatchGraphPositions([{ id: node.id, graphPosition: next }, ...otherUnpositioned]);
+        return;
+      }
+
       updateTask.mutate(
         { id: node.id, data: { graphPosition: next } },
         {
@@ -709,7 +824,7 @@ function ProjectGraphCanvasInner({
         },
       );
     },
-    [taskById, updateTask, t],
+    [taskById, collectUnpositionedPatches, commitBatchGraphPositions, updateTask, t],
   );
 
   const isValidConnection = React.useCallback(
@@ -740,8 +855,20 @@ function ProjectGraphCanvasInner({
         toast.error(t('task:dependencyCycleError'));
         return;
       }
+      const targetPos = resolved.unpositionedTaskIds.includes(target)
+        ? normalizeTaskGraphPosition(effectivePositions.get(target))
+        : null;
+      const otherUnpositioned = collectUnpositionedPatches(target);
+      if (otherUnpositioned.length > 0) {
+        commitBatchGraphPositions(otherUnpositioned, { silentError: true });
+      }
       updateTask.mutate(
-        { id: target, data: { blockedByIds: next } },
+        {
+          id: target,
+          data: targetPos
+            ? { blockedByIds: next, graphPosition: targetPos }
+            : { blockedByIds: next },
+        },
         {
           onError: (err) => {
             const msg = err instanceof Error ? err.message : '';
@@ -752,7 +879,16 @@ function ProjectGraphCanvasInner({
         },
       );
     },
-    [taskById, blockedByProbe, updateTask, t],
+    [
+      taskById,
+      blockedByProbe,
+      resolved.unpositionedTaskIds,
+      effectivePositions,
+      collectUnpositionedPatches,
+      commitBatchGraphPositions,
+      updateTask,
+      t,
+    ],
   );
 
   // Backspace / Delete 仅在明确选中某条可删除连线且浮层编辑关闭时断连，绝不误删任务节点。
