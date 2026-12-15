@@ -12,6 +12,7 @@ import {
 import { AreasService } from './areas.service';
 import { CreateAreaDto, UpdateAreaDto, ReorderDto } from './dto/areas.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePatScope } from '../auth/pat-scope.decorator';
 
 @UseGuards(JwtAuthGuard)
 @Controller('areas')
@@ -56,6 +57,7 @@ export class AreasController {
     return this.areasService.markReviewed(req.user.id, id);
   }
 
+  @RequirePatScope('admin')
   @Delete(':id')
   remove(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.areasService.remove(req.user.id, id);

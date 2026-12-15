@@ -16,6 +16,7 @@ import type { Request, Response } from 'express';
 import { DATA_PACKAGE_EXTENSION } from '@taskora/shared';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { DataImportService } from './data-import.service';
 import { DataPackageService } from './data-package.service';
 import { ImportDataPackageDto } from './dto/data-import.dto';
@@ -32,6 +33,7 @@ async function asUnprocessable<T>(run: () => Promise<T>): Promise<T> {
 }
 
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('users/me')
 export class DataPackageController {
   constructor(

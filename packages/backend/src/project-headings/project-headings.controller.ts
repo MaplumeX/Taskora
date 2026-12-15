@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePatScope } from '../auth/pat-scope.decorator';
 import {
   CreateProjectHeadingDto,
   MoveProjectHeadingDto,
@@ -85,6 +86,7 @@ export class ProjectHeadingsController {
     return this.headingsService.update(req.user.id, id, dto);
   }
 
+  @RequirePatScope('admin')
   @Delete(':id')
   remove(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.headingsService.remove(req.user.id, id);

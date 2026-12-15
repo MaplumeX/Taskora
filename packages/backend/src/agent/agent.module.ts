@@ -8,6 +8,7 @@ import { TagsModule } from '../tags/tags.module';
 import { SubtasksModule } from '../subtasks/subtasks.module';
 import { FeedModule } from '../feed/feed.module';
 import { ProjectHeadingsModule } from '../project-headings/project-headings.module';
+import { ReviewModule } from '../review/review.module';
 
 import { AgentConfigController } from './byok/agent-config.controller';
 import { AgentConfigService } from './byok/agent-config.service';
@@ -33,6 +34,7 @@ import { AgentRuntimeService } from './runtime/agent-runtime.service';
     SubtasksModule,
     FeedModule,
     ProjectHeadingsModule,
+    ReviewModule,
   ],
   controllers: [AgentConversationsController, AgentConfigController],
   providers: [
@@ -43,5 +45,6 @@ import { AgentRuntimeService } from './runtime/agent-runtime.service';
     AgentEventHub,
     AgentRuntimeService,
   ],
+  exports: [AgentToolsService],
 })
 export class AgentModule {}

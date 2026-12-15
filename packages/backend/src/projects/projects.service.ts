@@ -22,9 +22,11 @@ import {
   planRepeatProjectInstance,
   planReorder,
   positionBetween,
+  projectMatchesView,
   projectReopenPatch,
   projectUpdatePutsBack,
   repeatDerivationTarget,
+  sortForView,
   topologicalTaskOrder,
   type ProjectContentsSource,
   type RepeatProjectCopy,
@@ -35,7 +37,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SyncHubService, type HubWriteBatch } from '../sync/sync-hub.service';
 import { parseGraphPosition, parseRepeatRule, withRepeatRuleDto } from '../tasks/task-dto.mapper';
 import { sortByPosition } from '../common/position-order';
-import { countedTasksOf, edgePositions, toWireFields } from '../common/domain-storage';
+import { calendarContextFor, countedTasksOf, edgePositions, toWireFields } from '../common/domain-storage';
 import { parseReviewInterval, withReviewDto } from '../common/review-dto';
 import { userCalendarZones, userReviewSettings } from '../users/account-time-zone';
 import { CompleteProjectDto, CreateProjectDto, UpdateProjectDto } from './dto/projects.dto';
@@ -161,19 +163,31 @@ export class ProjectsService {
     };
   }
 
-  async findAll(userId: string) {
+  async findAll(userId: string, view?: 'active' | 'all' | 'logged') {
     // 软删除（trashedAt != null）的项目不进入常规列表，仅在废纸篓 feed 中展示
     const projects = await this.prisma.project.findMany({
-      where: { userId, trashedAt: null },
+      where: {
+        userId,
+        trashedAt: null,
+        ...(view === 'active' || view === 'all' ? { status: ProjectStatus.ACTIVE } : {}),
+        ...(view === 'logged' ? { status: ProjectStatus.COMPLETED } : {}),
+      },
       include: { tags: { include: { tag: true } } },
     });
 
+    let ordered = sortByPosition(projects);
+    if (view === 'logged') {
+      const context = await calendarContextFor(this.prisma, userId);
+      const logged = projects.filter((p) => projectMatchesView(p, 'logbook', context));
+      ordered = sortForView(logged, 'logbook', (p) => p.completedAt);
+    }
+
     const counts = await this.counts(
       userId,
-      projects.map((p) => p.id),
+      ordered.map((p) => p.id),
     );
-    // 按有效 Position 排序（与桌面端副本同一口径）
-    return sortByPosition(projects).map((p) => {
+    // 按有效 Position 排序（Logged Projects 按了结时间倒序，与桌面端副本同一口径）
+    return ordered.map((p) => {
       const { total, completed } = counts.get(p.id)!;
       return {
         ...withReviewDto(withRepeatRuleDto(p)),

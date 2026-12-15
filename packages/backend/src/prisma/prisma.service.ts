@@ -46,6 +46,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get refreshToken() {
     return this.extended.refreshToken;
   }
+  get personalAccessToken() {
+    return this.extended.personalAccessToken;
+  }
   get area() {
     return this.extended.area;
   }

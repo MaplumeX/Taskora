@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { CalendarService } from './calendar.service';
 import {
   CalendarEventsQuery,
@@ -21,6 +22,7 @@ import {
 
 /** 日历订阅与日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）。 */
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('calendar')
 export class CalendarController {
   constructor(private readonly calendar: CalendarService) {}

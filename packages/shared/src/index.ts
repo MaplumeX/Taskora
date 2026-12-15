@@ -9,6 +9,7 @@ export * from './logging';
 export * from './features';
 export * from './task-dependencies';
 export * from './data-package';
+export * from './pat';
 export * from './enums/task.enum';
 export * from './enums/project.enum';
 export * from './enums/heading.enum';

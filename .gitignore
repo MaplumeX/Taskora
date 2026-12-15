@@ -14,3 +14,5 @@ coverage/
 packages/backend/data/
 # 快速添加浮层的构建产物（pnpm --filter @taskora/mobile build:quick-add）
 packages/mobile/plugins/statusbar/android/src/main/assets/quick-add/
+# CLI 构建期从 skills/taskora/ 复制的 Skill 静态资产
+packages/cli/assets/

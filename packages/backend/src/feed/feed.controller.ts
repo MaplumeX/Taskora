@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Query, UseGuards, Request } from '@nestjs/
 import { FeedService } from './feed.service';
 import { FeedQueryDto, LogbookArchiveQueryDto, ReorderFeedDto } from './dto/feed.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePatScope } from '../auth/pat-scope.decorator';
 
 @UseGuards(JwtAuthGuard)
 @Controller('feed')
@@ -14,9 +15,16 @@ export class FeedController {
     return this.feedService.reorder(req.user.id, dto.items);
   }
 
+  @RequirePatScope('admin')
   @Post('trash/empty')
   emptyTrash(@Request() req: { user: { id: string } }) {
     return this.feedService.emptyTrash(req.user.id);
+  }
+
+  /** Log Completed（移入已了结）：把账号水位线 loggedThrough 推进到当前时刻。 */
+  @Post('log-completed')
+  logCompleted(@Request() req: { user: { id: string } }) {
+    return this.feedService.logCompleted(req.user.id);
   }
 
   /** Logbook 的归档部分（local-first-v3 issue 08）：副本不保留的旧 Logbook Entry。 */

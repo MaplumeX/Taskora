@@ -1,0 +1,44 @@
+{
+  "name": "@maplume/taskora-cli",
+  "version": "1.1.0",
+  "description": "Command-line interface and Agent Skill installer for Taskora",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MaplumeX/Taskora.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/MaplumeX/Taskora#readme",
+  "bugs": {
+    "url": "https://github.com/MaplumeX/Taskora/issues"
+  },
+  "type": "module",
+  "bin": {
+    "taskora": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@taskora/shared": "workspace:*",
+    "@types/node": "^22.0.0",
+    "commander": "^14.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.2",
+    "vitest": "^2.1.0"
+  }
+}

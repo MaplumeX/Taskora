@@ -6,8 +6,10 @@ import {
   UpdateAttachmentDto,
 } from './dto/attachments.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller()
 export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}

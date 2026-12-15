@@ -141,6 +141,12 @@ export class CompleteProjectDto {
   settleRemaining?: SettleRemainingTasks;
 }
 
+export class ProjectListQueryDto {
+  @IsOptional()
+  @IsIn(['active', 'all', 'logged'])
+  view?: 'active' | 'all' | 'logged';
+}
+
 export class ReorderDto {
   @IsArray()
   @IsString({ each: true })

@@ -128,8 +128,15 @@ describe('AgentToolsService', () => {
   });
 
   it('marks exactly the irreversible tools as destructive', () => {
+    const irreversible = [
+      'empty_trash',
+      'delete_area',
+      'delete_project_heading',
+      'delete_subtask',
+      'delete_tag',
+    ];
     // Truly irreversible: permanent delete / hard delete.
-    for (const name of ['empty_trash', 'delete_area', 'delete_project_heading']) {
+    for (const name of irreversible) {
       expect(tool(name).destructive, `${name} should be destructive`).toBe(true);
     }
     // Everything else — including restorable soft deletes (delete_task /
@@ -138,7 +145,7 @@ describe('AgentToolsService', () => {
     // lost) — must run without an approval card so the approval signal
     // stays meaningful.
     for (const name of tools.map((t) => t.name)) {
-      if (['empty_trash', 'delete_area', 'delete_project_heading'].includes(name)) continue;
+      if (irreversible.includes(name)) continue;
       expect(tool(name).destructive, `${name} should not be destructive`).toBeFalsy();
     }
   });
@@ -506,6 +513,91 @@ describe('AgentToolsService', () => {
       expect(t.label.length).toBeGreaterThan(0);
       expect(t.description.length).toBeGreaterThan(10);
     }
+  });
+
+  it('exposes shared catalog with scope, annotations, and extended workflow tools', async () => {
+    const review = {
+      getQueue: vi.fn().mockResolvedValue({ today: '2026-12-15', items: [], upcoming: null }),
+    };
+    const extended = {
+      ...service,
+      tasks: {
+        ...service.tasks,
+        duplicate: vi.fn().mockResolvedValue({ id: 't-dup', title: 'Copy', start: 'ANYTIME' }),
+        nextCopy: vi.fn().mockResolvedValue({ id: 't-next', title: 'Next', scheduledDate: '2026-12-22', repeatSourceId: 't1' }),
+        convertToProject: vi.fn().mockResolvedValue({ id: 'p-conv', title: 'Task', areaId: null }),
+      },
+      projects: {
+        ...service.projects,
+        duplicate: vi.fn().mockResolvedValue({ id: 'p-dup', title: 'Copy', start: 'ANYTIME' }),
+        nextCopy: vi.fn().mockResolvedValue({ id: 'p-next', title: 'Next', scheduledDate: '2026-12-22', repeatSourceId: 'p1' }),
+        skip: vi.fn().mockResolvedValue({ id: 'p1', title: 'Project', scheduledDate: '2026-12-22', status: 'ACTIVE' }),
+        markReviewed: vi.fn().mockResolvedValue({ id: 'p1', title: 'Project', lastReviewedOn: '2026-12-15', nextReviewDate: '2026-12-22' }),
+      },
+      areas: {
+        ...service.areas,
+        markReviewed: vi.fn().mockResolvedValue({ id: 'a1', title: 'Area', lastReviewedOn: '2026-12-15', nextReviewDate: '2027-01-15' }),
+      },
+      projectHeadings: {
+        ...service.projectHeadings,
+        findActive: vi.fn().mockResolvedValue([]),
+        archive: vi.fn().mockResolvedValue({ id: 'h1', status: 'ARCHIVED' }),
+        unarchive: vi.fn().mockResolvedValue({ id: 'h1', status: 'ACTIVE' }),
+        move: vi.fn().mockResolvedValue({ id: 'h1', projectId: 'p2', areaId: null }),
+        convertToProject: vi.fn().mockResolvedValue({ id: 'p-h', title: 'Heading', areaId: null }),
+      },
+      subtasks: {
+        ...service.subtasks,
+        remove: vi.fn().mockResolvedValue({}),
+      },
+      tags: {
+        ...service.tags,
+        remove: vi.fn().mockResolvedValue({}),
+      },
+      feed: {
+        ...service.feed,
+        logCompleted: vi.fn().mockResolvedValue({ loggedThrough: '2026-12-15T12:00:00.000Z' }),
+      },
+    };
+    const catalog = new AgentToolsService(
+      extended.tasks as never,
+      extended.projects as never,
+      extended.areas as never,
+      extended.tags as never,
+      extended.subtasks as never,
+      extended.projectHeadings as never,
+      extended.feed as never,
+      review as never,
+    ).buildCatalog('user-1');
+
+    const byName = new Map(catalog.map((c) => [c.name, c]));
+    expect(byName.get('list_review_queue')?.scope).toBe('read');
+    expect(byName.get('mark_reviewed')?.scope).toBe('write');
+    expect(byName.get('postpone_review')?.scope).toBe('write');
+    expect(byName.get('log_completed')?.scope).toBe('write');
+    expect(byName.get('delete_task')?.scope).toBe('write');
+    expect(byName.get('delete_area')?.scope).toBe('admin');
+    expect(byName.get('delete_tag')?.scope).toBe('admin');
+    expect(byName.get('delete_subtask')?.scope).toBe('admin');
+    expect(byName.get('empty_trash')?.annotations.destructiveHint).toBe(true);
+
+    await byName.get('list_review_queue')!.execute({});
+    expect(review.getQueue).toHaveBeenCalledWith('user-1');
+
+    await byName.get('mark_reviewed')!.execute({ kind: 'project', id: 'p1' });
+    expect(extended.projects.markReviewed).toHaveBeenCalledWith('user-1', 'p1');
+
+    await byName.get('postpone_review')!.execute({ kind: 'area', id: 'a1', nextReviewDate: '2026-12-30' });
+    expect(extended.areas.update).toHaveBeenCalledWith('user-1', 'a1', { nextReviewDate: '2026-12-30' });
+
+    await byName.get('log_completed')!.execute({});
+    expect(extended.feed.logCompleted).toHaveBeenCalledWith('user-1');
+
+    await byName.get('duplicate_task')!.execute({ id: 't1' });
+    expect(extended.tasks.duplicate).toHaveBeenCalledWith('user-1', 't1');
+
+    await byName.get('delete_tag')!.execute({ id: 'g1' });
+    expect(extended.tags.remove).toHaveBeenCalledWith('user-1', 'g1');
   });
 });
 

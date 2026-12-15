@@ -96,3 +96,23 @@ export interface ReviewQueue {
   /** 下一次回顾日（今天之后最早的下次回顾日）与当天的数量；没有则 null。 */
   upcoming: { date: string; count: number } | null;
 }
+
+export interface ReviewQueueEntryDto {
+  kind: 'project' | 'area';
+  id: string;
+  title: string;
+  notes: string | null;
+  areaId: string | null;
+  nextReviewDate: string | null;
+  lastReviewedOn: string | null;
+  reviewInterval: ReviewInterval | null;
+  isLater?: boolean;
+  taskTotalCount?: number;
+  taskCompletedCount?: number;
+}
+
+export interface ReviewQueueResponseDto {
+  today: string;
+  items: ReviewQueueEntryDto[];
+  upcoming: { date: string; count: number } | null;
+}

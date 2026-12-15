@@ -147,6 +147,18 @@ Not yet. On iOS, use the web app in Safari.
 **Is the Assistant required?**
 No. It stays out of the way until you add an API key in Settings → Assistant.
 
+## External Agents (MCP, CLI & Agent Skill)
+
+Create a scoped Personal Access Token (`read`, `write`, or `admin`) in **Settings → Integrations**:
+
+- **Streamable HTTP MCP**: point any MCP client (Claude Code, Codex, Cursor, etc.) to `https://<your-host>/api/v1/mcp` with `Authorization: Bearer tsk_...`.
+- **CLI + Agent Skill**:
+  ```bash
+  npm install -g @maplume/taskora-cli
+  taskora auth login --url https://<your-host>
+  taskora skill install --target all
+  ```
+
 ## Development
 
 Taskora is a pnpm monorepo (React + Vite, NestJS + PostgreSQL, Tauri 2). Domain terms are defined in [`CONTEXT.md`](CONTEXT.md), design decisions in [`.agents/ADR/`](.agents/ADR/), and release notes in [`CHANGELOG.md`](CHANGELOG.md).

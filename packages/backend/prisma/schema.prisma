@@ -30,6 +30,29 @@ model User {
   syncCounter           SyncCounter?
   calendarSubscriptions CalendarSubscription[]
   dataImports           DataImport[]
+  personalAccessTokens  PersonalAccessToken[]
+}
+
+enum PatScope {
+  READ
+  WRITE
+  ADMIN
+}
+
+model PersonalAccessToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  prefix     String
+  tokenHash  String    @unique
+  scope      PatScope  @default(WRITE)
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model RefreshToken {

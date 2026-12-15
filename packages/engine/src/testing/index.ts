@@ -192,6 +192,7 @@ export const VIEW_CONTRACT = {
       't-due-someday',
       't-due-later',
     ],
+    tomorrow: ['t-upcoming'],
     upcoming: ['t-upcoming', 't-due-later'],
     someday: ['t-someday', 't-due-someday'],
     // 截止日期升序，同一天按位次

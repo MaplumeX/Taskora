@@ -11,8 +11,9 @@
  *   3. git commit -am "release: v<x.y.z>"
  *   4. git tag v<x.y.z> && git push origin main --tags
  *      tag v<x.y.z> 同时触发 release.yml（推双镜像）、
- *      desktop-release.yml（三平台桌面打包）和 android-release.yml
- *      （Android APK 签名构建，GitHub Releases 侧载分发）。
+ *      desktop-release.yml（三平台桌面打包）、android-release.yml
+ *      （Android APK 签名构建，GitHub Releases 侧载分发）和
+ *      cli-release.yml（发布 @maplume/taskora-cli 到 npm Registry）。
  *
  * 版本载体：
  *   - 根 package.json + 全部子包 package.json（含 desktop / mobile）
@@ -28,7 +29,7 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 全部子包：共享统一版本号，随 v* tag 发版。 */
-const PACKAGES = ['backend', 'frontend', 'api', 'ui', 'shared', 'desktop', 'engine', 'mobile'];
+const PACKAGES = ['backend', 'frontend', 'api', 'ui', 'shared', 'desktop', 'engine', 'mobile', 'cli'];
 
 /** Tauri 版本载体（tauri.conf.json / Cargo.toml / Cargo.lock）：desktop 与 mobile。 */
 const TAURI_DIRS = [

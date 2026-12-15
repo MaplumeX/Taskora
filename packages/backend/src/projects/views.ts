@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 export type ProjectView =
   | 'inbox'
   | 'today'
+  | 'tomorrow'
   | 'upcoming'
   | 'anytime'
   | 'someday'
@@ -44,6 +45,7 @@ export function buildProjectViewWhere(
       ];
       where.trashedAt = null;
       break;
+    case 'tomorrow':
     case 'upcoming':
       where.status = listed;
       where.scheduledDate = { not: null };

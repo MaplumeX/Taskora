@@ -37,6 +37,7 @@ export class FeedQueryDto {
   @IsEnum([
     'inbox',
     'today',
+    'tomorrow',
     'upcoming',
     'anytime',
     'someday',

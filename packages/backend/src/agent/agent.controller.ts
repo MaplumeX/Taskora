@@ -14,6 +14,7 @@ import {
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { ConversationsService } from './conversations.service';
 import { AgentRuntimeService } from './runtime/agent-runtime.service';
 import { AgentEventHub } from './runtime/agent-event-hub';
@@ -26,6 +27,7 @@ import {
 } from './dto/conversations.dto';
 
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('agent/conversations')
 export class AgentConversationsController {
   constructor(

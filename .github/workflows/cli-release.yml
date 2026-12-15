@@ -1,0 +1,61 @@
+name: CLI Release (npm)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      # npm Trusted Publishing (OIDC) requires npm >= 11.5.1 and works best without
+      # setup-node's registry-url authToken stub.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package version
+        id: meta
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION=$(node -p 'require("./packages/cli/package.json").version')
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match packages/cli/package.json ($PKG_VERSION)"
+            exit 1
+          fi
+          if [[ "$TAG_VERSION" == *-* ]]; then
+            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build, test, and smoke-test packed tarball
+        run: |
+          pnpm --filter @taskora/shared build
+          pnpm --filter @maplume/taskora-cli typecheck
+          pnpm --filter @maplume/taskora-cli build
+          pnpm --filter @maplume/taskora-cli test
+          TARBALL=$(cd packages/cli && npm pack --silent)
+          TMPDIR=$(mktemp -d)
+          (cd "$TMPDIR" && npm init -y >/dev/null && npm install --no-audit --no-fund "$GITHUB_WORKSPACE/packages/cli/$TARBALL" >/dev/null)
+          "$TMPDIR/node_modules/.bin/taskora" --version
+          "$TMPDIR/node_modules/.bin/taskora" skill path --json
+          rm -rf "$TMPDIR" "packages/cli/$TARBALL"
+
+      - name: Publish @maplume/taskora-cli via npm Trusted Publishing (OIDC)
+        working-directory: packages/cli
+        run: |
+          npm --version
+          npm publish --access public --provenance --tag "${{ steps.meta.outputs.dist_tag }}"

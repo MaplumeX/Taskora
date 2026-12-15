@@ -9,6 +9,7 @@ import {
   Info,
   Bot,
   CalendarDays,
+  KeyRound,
   Keyboard,
   SlidersHorizontal,
   type LucideIcon,
@@ -34,6 +35,7 @@ const SettingsAccount = lazy(settingsLoaders.account);
 const SettingsData = lazy(settingsLoaders.data);
 const SettingsAbout = lazy(settingsLoaders.about);
 const SettingsAssistant = lazy(settingsLoaders.assistant);
+const SettingsIntegrations = lazy(settingsLoaders.integrations);
 const SettingsCalendars = lazy(settingsLoaders.calendars);
 
 interface SettingsNavItem {
@@ -51,6 +53,7 @@ const settingsNav: SettingsNavItem[] = [
   { tab: 'account', labelKey: 'settings:account', icon: User },
   { tab: 'data', labelKey: 'settings:data', icon: Download },
   { tab: 'assistant', labelKey: 'settings:assistant', icon: Bot },
+  { tab: 'integrations', labelKey: 'settings:integrations', icon: KeyRound },
   { tab: 'about', labelKey: 'settings:about', icon: Info },
 ];
 
@@ -86,6 +89,8 @@ export function SettingsModal() {
         return <SettingsData />;
       case 'assistant':
         return <SettingsAssistant />;
+      case 'integrations':
+        return <SettingsIntegrations />;
       case 'calendars':
         return <SettingsCalendars />;
       case 'about':

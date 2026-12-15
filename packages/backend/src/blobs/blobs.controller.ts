@@ -17,6 +17,7 @@ import type { Request, Response } from 'express';
 import { BLOB_HASH_PATTERN } from '@taskora/shared';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { BlobHashMismatchError, BlobStore } from './blob-store';
 
 /** 内容寻址：hash 只能是 sha256 的 64 位小写 hex（也挡住路径穿越）。 */
@@ -55,6 +56,7 @@ export function parseRange(
  * Attachment 元数据决定，服务端从不内联渲染。
  */
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('blobs')
 export class BlobsController {
   constructor(private readonly store: BlobStore) {}
