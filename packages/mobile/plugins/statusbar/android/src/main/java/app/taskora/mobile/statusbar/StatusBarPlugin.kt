@@ -72,6 +72,9 @@ class StatusBarPlugin(private val activity: Activity) : Plugin(activity) {
         private const val PENDING_QUICK_ADD_QUEUE_KEY = "pendingQuickAddQueue"
         /** 队列里已送达 hub 的条目 id（JSON 数组，android-out-of-app-writes）。 */
         private const val DELIVERED_QUICK_ADD_IDS_KEY = "deliveredQuickAddIds"
+        /** 通知桌面小组件插件有新的 App 外快速添加入队（解耦两个插件模块）。 */
+        private const val ACTION_WIDGET_QUICK_ADD_ENQUEUED = "app.taskora.mobile.widgets.ACTION_QUICK_ADD_ENQUEUED"
+        private const val EXTRA_WIDGET_DRAFT_JSON = "draftJson"
         private const val FAILURE_CHANNEL_ID = "quick-add-failed"
         private const val FAILURE_NOTIFICATION_BASE = 621000
         private val queueLock = Any()
@@ -119,13 +122,20 @@ class StatusBarPlugin(private val activity: Activity) : Plugin(activity) {
          * QuickAddDelivery 直接交给 hub，JS 落库时也用它，两边得到同一任务。
          */
         fun submitQuickAdd(context: Context, payload: String) {
+            val withId = withEntryId(payload)
             synchronized(queueLock) {
                 val prefs = context.getSharedPreferences(STATUS_BAR_PREFS, Context.MODE_PRIVATE)
                 val queue = readQueue(prefs)
-                queue.put(withEntryId(payload))
+                queue.put(withId)
                 prefs.edit().putString(PENDING_QUICK_ADD_QUEUE_KEY, queue.toString()).commit()
             }
             QuickAddDelivery.schedule(context)
+            // 通知桌面小组件乐观展示新任务（App 未运行时用户点「+」即可立刻在桌面上看到）。
+            context.sendBroadcast(
+                Intent(ACTION_WIDGET_QUICK_ADD_ENQUEUED)
+                    .setPackage(context.packageName)
+                    .putExtra(EXTRA_WIDGET_DRAFT_JSON, withId),
+            )
             val act = activityRef ?: return
             act.runOnUiThread { instance?.trigger("quick-add-available", JSObject()) }
         }
@@ -310,6 +320,16 @@ class StatusBarPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** 登出时清空快速添加浮层的数据快照（状态栏关闭不再清它，小组件「+」继续可用）。 */
+    @Command
+    fun clearQuickAddData(invoke: Invoke) {
+        activity.getSharedPreferences(STATUS_BAR_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(QUICK_ADD_DATA_KEY)
+            .apply()
+        invoke.resolve()
+    }
+
     /** 取走排队的快速添加提交（JS 注册监听后、收到 quick-add-available 时调用）。 */
     @Command
     fun takePendingQuickAdds(invoke: Invoke) {
@@ -396,12 +416,14 @@ class StatusBarPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun cancel(invoke: Invoke) {
         // stopService 停掉 FGS 会连带撤下其前台通知，且自停服务不受后台
-        // 启动限制影响；服务不在时通知兜底撤下。内容快照一并清除（登出
-        // 场景不应在系统栏残留任务信息）。
+        // 启动限制影响；服务不在时通知兜底撤下。只清通知快照，不碰快速添加
+        // 数据与待落库队列（小组件「+」共用；登出时由 clearQuickAddData 清除）。
         activity.stopService(Intent(activity, StatusBarService::class.java))
         val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         manager.cancel(NOTIFICATION_ID)
-        activity.getSharedPreferences(STATUS_BAR_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        StatusBarService.Snapshot.clear(
+            activity.getSharedPreferences(STATUS_BAR_PREFS, Context.MODE_PRIVATE),
+        )
         invoke.resolve()
     }
 }

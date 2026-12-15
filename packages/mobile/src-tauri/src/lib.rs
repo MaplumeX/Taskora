@@ -97,6 +97,8 @@ pub fn run() {
         .plugin(tauri_plugin_reminders::init())
         // 状态栏快速添加（android-status-bar issue 02）：单行自定义布局。
         .plugin(tauri_plugin_statusbar::init())
+        // 桌面小组件：可配置列表小组件、桌面直接勾选完成与跨天自动刷新。
+        .plugin(tauri_plugin_widgets::init())
         // 根页返回退到后台（android-app issue 08）：moveTaskToBack，不结束
         // 进程（对齐标准 Android 语义；onBackButtonPress 注册即接管默认返回，
         // 收尾动作由壳层显式选择）。

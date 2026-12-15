@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+
+import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import type {
+  AreaResponseDto,
+  ProjectResponseDto,
+  TagResponseDto,
+  TaskResponseDto,
+} from '@taskora/shared';
+
+import { buildWidgetSnapshot, WIDGET_SNAPSHOT_VERSION, type WidgetSnapshotLabels } from './snapshot';
+
+const LABELS: WidgetSnapshotLabels = {
+  today: '今天',
+  inbox: '收件箱',
+  upcoming: '计划',
+  empty: '暂无待办事项',
+  signedOut: '打开 Taskora 登录以查看任务',
+  missingSource: '此列表已不存在',
+  configureTitle: '选择列表',
+  sectionBuckets: '视图',
+  sectionProjects: '项目',
+  sectionAreas: '区域',
+  sectionTags: '标签',
+  dueToday: '今天',
+  dueTomorrow: '明天',
+  dueDaysLeft: '还剩 {n} 天',
+  dueOverdue: '逾期 {n} 天',
+  addTask: '添加任务',
+};
+
+const NOW = new Date('2026-12-15T04:00:00.000Z'); // 2026-12-15 12:00 Asia/Shanghai
+
+function makeTag(overrides: Partial<TagResponseDto> & { id: string; title: string }): TagResponseDto {
+  return {
+    color: '#3B82F6',
+    position: 'a0',
+    parentId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeArea(
+  overrides: Partial<AreaResponseDto> & { id: string; title: string },
+): AreaResponseDto {
+  return {
+    notes: null,
+    position: 'a0',
+    tags: [],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeProject(
+  overrides: Partial<ProjectResponseDto> & { id: string; title: string },
+): ProjectResponseDto {
+  return {
+    notes: null,
+    areaId: null,
+    position: 'a0',
+    status: ProjectStatus.ACTIVE,
+    start: Start.ANYTIME,
+    scheduledDate: null,
+    dueDate: null,
+    completedAt: null,
+    trashedAt: null,
+    repeatRule: null,
+    repeatSourceId: null,
+    tags: [],
+    taskTotalCount: 0,
+    taskCompletedCount: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeTask(
+  overrides: Partial<TaskResponseDto> & { id: string; title: string },
+): TaskResponseDto {
+  return {
+    notes: null,
+    scheduledDate: null,
+    start: Start.INBOX,
+    reminderTime: null,
+    repeatRule: null,
+    repeatSourceId: null,
+    dueDate: null,
+    status: TaskStatus.ACTIVE,
+    completedAt: null,
+    trashedAt: null,
+    position: 'a0',
+    projectId: null,
+    headingId: null,
+    areaId: null,
+    tags: [],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('buildWidgetSnapshot', () => {
+  it('过滤已了结与 Trash 条目，按 Position 排序，并展开有效 Tag 与嵌套 Tag 祖先', () => {
+    const parentTag = makeTag({ id: 'tag-root', title: '工作', position: 'a0' });
+    const childTag = makeTag({
+      id: 'tag-child',
+      title: '评审',
+      parentId: 'tag-root',
+      position: 'a1',
+    });
+    const areaTag = makeTag({ id: 'tag-area', title: '公司', position: 'a2' });
+    const projectTag = makeTag({ id: 'tag-proj', title: 'Q4', position: 'a3' });
+
+    const area = makeArea({ id: 'area-1', title: '事业', tags: [areaTag] });
+    const activeProject = makeProject({
+      id: 'proj-1',
+      title: '桌面小组件',
+      areaId: 'area-1',
+      position: 'a1',
+      tags: [projectTag],
+    });
+    const laterProject = makeProject({
+      id: 'proj-later',
+      title: '明年重构',
+      areaId: 'area-1',
+      start: Start.SOMEDAY,
+      position: 'a0',
+    });
+    const doneProject = makeProject({
+      id: 'proj-done',
+      title: '已完成',
+      status: ProjectStatus.COMPLETED,
+    });
+
+    const taskSecond = makeTask({
+      id: 't-2',
+      title: '实现原生插件',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-15T00:00:00.000Z',
+      dueDate: '2026-12-18T00:00:00.000Z',
+      reminderTime: '09:30',
+      projectId: 'proj-1',
+      position: 'b0',
+      tags: [childTag],
+    });
+    const taskFirst = makeTask({
+      id: 't-1',
+      title: '稍后项目任务',
+      start: Start.ANYTIME,
+      projectId: 'proj-later',
+      position: 'a0',
+    });
+    const taskCompleted = makeTask({
+      id: 't-done',
+      title: '已完成任务',
+      status: TaskStatus.COMPLETED,
+    });
+    const taskTrashed = makeTask({
+      id: 't-trash',
+      title: '废纸篓任务',
+      trashedAt: '2026-12-14T00:00:00.000Z',
+    });
+
+    const snapshot = buildWidgetSnapshot({
+      tasks: [taskSecond, taskCompleted, taskTrashed, taskFirst],
+      projects: [activeProject, doneProject, laterProject],
+      areas: [area],
+      tags: [parentTag, childTag, areaTag, projectTag],
+      subtasksByTaskId: new Map([['t-2', { total: 3, done: 1 }]]),
+      timeZone: 'Asia/Shanghai',
+      legacyDateTimeZone: 'Asia/Shanghai',
+      theme: 'system',
+      language: 'zh',
+      labels: LABELS,
+      now: NOW,
+    });
+
+    expect(snapshot.v).toBe(WIDGET_SNAPSHOT_VERSION);
+    expect(snapshot.projects).toEqual([
+      { id: 'proj-later', title: '明年重构', areaId: 'area-1', later: true },
+      { id: 'proj-1', title: '桌面小组件', areaId: 'area-1', later: false },
+    ]);
+
+    expect(snapshot.tasks.map((t) => t.id)).toEqual(['t-1', 't-2']);
+
+    const t1 = snapshot.tasks[0]!;
+    expect(t1.inLaterProject).toBe(true);
+    expect(t1.effectiveAreaId).toBe('area-1');
+    expect(t1.matchedTagIds).toEqual(['tag-area']);
+
+    const t2 = snapshot.tasks[1]!;
+    expect(t2).toMatchObject({
+      id: 't-2',
+      title: '实现原生插件',
+      scheduledDate: '2026-12-15',
+      dueDate: '2026-12-18',
+      reminderTime: '09:30',
+      projectId: 'proj-1',
+      projectTitle: '桌面小组件',
+      effectiveAreaId: 'area-1',
+      inLaterProject: false,
+      subtasksTotal: 3,
+      subtasksDone: 1,
+    });
+    expect(new Set(t2.matchedTagIds)).toEqual(
+      new Set(['tag-child', 'tag-root', 'tag-proj', 'tag-area']),
+    );
+  });
+
+  it('按账号时区判定未来计划日期的项目为 Later Project', () => {
+    const futureProject = makeProject({
+      id: 'proj-future',
+      title: '下周开始',
+      scheduledDate: '2026-12-16T00:00:00.000Z',
+    });
+    const todayProject = makeProject({
+      id: 'proj-today',
+      title: '今天开始',
+      scheduledDate: '2026-12-15T00:00:00.000Z',
+    });
+
+    const snapshot = buildWidgetSnapshot({
+      tasks: [],
+      projects: [futureProject, todayProject],
+      areas: [],
+      tags: [],
+      timeZone: 'Asia/Shanghai',
+      legacyDateTimeZone: 'Asia/Shanghai',
+      theme: 'dark',
+      language: 'en',
+      labels: LABELS,
+      now: NOW,
+    });
+
+    const byId = new Map(snapshot.projects.map((p) => [p.id, p]));
+    expect(byId.get('proj-future')?.later).toBe(true);
+    expect(byId.get('proj-today')?.later).toBe(false);
+  });
+});

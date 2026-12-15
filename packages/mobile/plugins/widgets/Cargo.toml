@@ -1,0 +1,18 @@
+[package]
+name = "tauri-plugin-widgets"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+description = "Taskora Android home screen widgets: configurable list widgets with direct completion, quick-add context, and deep-link navigation"
+license = "MIT"
+links = "tauri-plugin-widgets"
+
+exclude = ["android/build/", "android/.gradle/", "android/.tauri/", "target/"]
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

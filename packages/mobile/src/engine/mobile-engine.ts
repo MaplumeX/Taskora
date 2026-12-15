@@ -63,6 +63,7 @@ import {
 import { getServerUrl } from '../server-settings';
 import { isNativeNotificationPermissionGranted } from '../notification-bridge';
 import { scheduleStatusBarRefresh } from '../status-bar';
+import { onWidgetsEngineReady, scheduleWidgetsRefresh } from '../widgets';
 
 const DEVICE_ID_KEY = 'taskora.deviceId';
 
@@ -154,6 +155,8 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
       // 状态栏常驻通知（android-status-bar）：任务变更后防抖刷新内容
       // （控制器内部判定开关/会话，未开启时为空操作）。
       scheduleStatusBarRefresh();
+      // 安卓桌面小组件：任务 / 项目 / 区域 / 标签 / 子任务变更后防抖推送快照。
+      scheduleWidgetsRefresh();
       if (change.origin === 'local') {
         scheduleSync(1_000);
       }
@@ -201,6 +204,8 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
       mode: 'system',
     });
     reminderCoordinator.start();
+    // 桌面小组件：Engine 装配并完成首次同步后消费待落库勾选完成并推送全量快照。
+    onWidgetsEngineReady();
     // 点通知正文（reminder-actions spec）：冷启动时意图早于 JS 就绪，先取
     // 一次；App 存活时由原生事件触发再取。定位交给 AppShell 内的监听。
     const revealLaunchTask = () =>

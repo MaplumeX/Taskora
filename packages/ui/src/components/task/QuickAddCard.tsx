@@ -149,7 +149,27 @@ interface Props {
   footer?: (props: QuickAddCardFooterProps) => React.ReactNode;
   /** 标题里按回车是否「添加并继续」（触屏的连续添加开关）。 */
   keepOpenOnEnter?: boolean;
+  /** 初始预填字段（如安卓桌面小组件「+」带当前列表上下文打开）。 */
+  initialState?: Partial<QuickAddCardState>;
   className?: string;
+}
+
+function buildInitialState(initialState?: Partial<QuickAddCardState>): QuickAddCardState {
+  if (!initialState) return EMPTY_QUICK_ADD_STATE;
+  const merged: QuickAddCardState = {
+    ...EMPTY_QUICK_ADD_STATE,
+    ...initialState,
+    tagIds: initialState.tagIds ? [...initialState.tagIds] : [],
+    subtasks: initialState.subtasks ? [...initialState.subtasks] : [],
+  };
+  if (merged.start === Start.SOMEDAY) {
+    merged.scheduledDate = null;
+    merged.reminderTime = null;
+  } else if (merged.scheduledDate || merged.projectId || merged.areaId) {
+    merged.start = Start.ANYTIME;
+  }
+  if (!merged.scheduledDate) merged.reminderTime = null;
+  return merged;
 }
 
 /**
@@ -160,11 +180,12 @@ interface Props {
  * 字段编辑只改本地草稿，不写库；提交时交出 QuickAddDraft。
  */
 export const QuickAddCard = React.forwardRef<QuickAddCardHandle, Props>(function QuickAddCard(
-  { onSubmit, onCancel, footer, keepOpenOnEnter = false, className },
+  { onSubmit, onCancel, footer, keepOpenOnEnter = false, initialState, className },
   ref,
 ) {
   const { t } = useTranslation();
-  const [state, setState] = React.useState<QuickAddCardState>(EMPTY_QUICK_ADD_STATE);
+  const baseState = React.useMemo(() => buildInitialState(initialState), [initialState]);
+  const [state, setState] = React.useState<QuickAddCardState>(() => baseState);
   const [submitting, setSubmitting] = React.useState(false);
   /** 由快捷键打开的选择器（点击打开时各 FieldPicker 同样经此受控）。 */
   const [openField, setOpenField] = React.useState<{
@@ -186,7 +207,7 @@ export const QuickAddCard = React.forwardRef<QuickAddCardHandle, Props>(function
       titleRef.current?.select();
     },
     reset() {
-      setState(EMPTY_QUICK_ADD_STATE);
+      setState(baseState);
       setOpenField(null);
     },
   }));
@@ -238,8 +259,12 @@ export const QuickAddCard = React.forwardRef<QuickAddCardHandle, Props>(function
       await onSubmit(draftFromState(state), options);
       setState((prev) =>
         keepOpen
-          ? { ...EMPTY_QUICK_ADD_STATE, projectId: prev.projectId, areaId: prev.areaId }
-          : EMPTY_QUICK_ADD_STATE,
+          ? {
+              ...baseState,
+              projectId: prev.projectId,
+              areaId: prev.areaId,
+            }
+          : baseState,
       );
       if (keepOpen) titleRef.current?.focus();
     } catch {
@@ -257,7 +282,7 @@ export const QuickAddCard = React.forwardRef<QuickAddCardHandle, Props>(function
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!ownKey(e) || e.key !== 'Escape') return;
     e.preventDefault();
-    setState(EMPTY_QUICK_ADD_STATE);
+    setState(baseState);
     onCancel();
   };
 

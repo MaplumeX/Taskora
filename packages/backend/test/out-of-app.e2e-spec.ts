@@ -274,8 +274,50 @@ e2eDescribe('App 外写入 (e2e)', () => {
     });
   });
 
+  describe('POST /widgets/complete', () => {
+    it('完成普通任务：了结时间为勾选时刻，写入变更日志', async () => {
+      await seedReminderTask({ reminderTime: null });
+      const before = await changeCount();
+
+      const response = await post('/widgets/complete', { taskId: 'task-1', tappedAt: TAPPED_AT });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ result: 'applied' });
+
+      const row = await prisma.task.findUniqueOrThrow({ where: { id: 'task-1' } });
+      expect(row.status).toBe('COMPLETED');
+      expect(row.settledAt?.getTime()).toBe(TAPPED_AT);
+      expect(await changeCount()).toBeGreaterThan(before);
+    });
+
+    it('重复任务：派生下一实例；重复送达被丢弃，不二次派生', async () => {
+      await seedReminderTask({
+        reminderTime: null,
+        repeatRule: JSON.stringify({ unit: 'day', interval: 1, anchor: 'scheduled' }),
+      });
+
+      expect(
+        await (await post('/widgets/complete', { taskId: 'task-1', tappedAt: TAPPED_AT })).json(),
+      ).toEqual({ result: 'applied' });
+      expect(
+        await (await post('/widgets/complete', { taskId: 'task-1', tappedAt: TAPPED_AT })).json(),
+      ).toEqual({ result: 'discarded', reason: 'ineligible' });
+      expect(await prisma.task.count({ where: { repeatSourceId: 'task-1' } })).toBe(1);
+    });
+
+    it('已进 Trash 或不存在的任务：丢弃，不改动', async () => {
+      await seedReminderTask({ trashedAt: new Date() });
+      expect(
+        await (await post('/widgets/complete', { taskId: 'task-1', tappedAt: TAPPED_AT })).json(),
+      ).toEqual({ result: 'discarded', reason: 'ineligible' });
+
+      expect(
+        await (await post('/widgets/complete', { taskId: 'missing', tappedAt: TAPPED_AT })).json(),
+      ).toEqual({ result: 'discarded', reason: 'missing' });
+    });
+  });
+
   describe('凭据', () => {
-    it('会话 JWT 不能调用这两个接口', async () => {
+    it('会话 JWT 不能调用这些接口', async () => {
       await seedReminderTask();
       expect((await action('complete', FIRE_AT)).status).toBe(200);
       expect(
@@ -290,6 +332,9 @@ e2eDescribe('App 外写入 (e2e)', () => {
       expect((await post('/quick-add', { id: DRAFT_ID, draft: { title: 'x' } }, jwt)).status).toBe(
         401,
       );
+      expect(
+        (await post('/widgets/complete', { taskId: 'task-1', tappedAt: TAPPED_AT }, jwt)).status,
+      ).toBe(401);
     });
 
     it('后台凭据不能调用其他写接口', async () => {

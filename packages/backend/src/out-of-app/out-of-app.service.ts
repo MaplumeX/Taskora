@@ -1,7 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { resolveReminderAction, type ReminderActionRequest } from '@taskora/engine';
-import { planQuickAddTask, toQuickAddDraft, type QuickAddReferences } from '@taskora/shared';
+import {
+  planQuickAddTask,
+  TaskStatus,
+  toQuickAddDraft,
+  type QuickAddReferences,
+} from '@taskora/shared';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { REMINDER_TASK_SELECT, reminderInputFromRow } from '../reminders/reminders.service';
@@ -80,5 +85,22 @@ export class OutOfAppService {
     if (!plan) return { taskId: null };
     const task = await this.tasks.createFromQuickAdd(userId, id, plan);
     return { taskId: task?.id ?? null };
+  }
+
+  /**
+   * 桌面小组件勾选完成：已不存在、在 Trash 中或已了结的任务一律丢弃（200），
+   * 重复送达幂等不二次派生；活跃任务按勾选时刻了结并派生 Repeat Instance。
+   */
+  async completeFromWidget(userId: string, taskId: string, tappedAt: number) {
+    const row = await this.prisma.task.findFirst({
+      where: { id: taskId, userId },
+      select: { id: true, status: true, trashedAt: true },
+    });
+    if (!row) return { result: 'discarded' as const, reason: 'missing' as const };
+    if (row.trashedAt != null || row.status !== TaskStatus.ACTIVE) {
+      return { result: 'discarded' as const, reason: 'ineligible' as const };
+    }
+    await this.tasks.complete(userId, taskId, new Date(tappedAt).toISOString());
+    return { result: 'applied' as const };
   }
 }

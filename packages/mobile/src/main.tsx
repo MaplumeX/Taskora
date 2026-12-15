@@ -88,6 +88,10 @@ async function mount() {
   const { initStatusBar } = await import('./status-bar');
   initStatusBar();
 
+  // 安卓桌面小组件：可配置列表小组件、桌面直接勾选完成与跨天自动刷新。
+  const { initWidgets } = await import('./widgets');
+  initWidgets();
+
   // 键盘避让（issue 05）：visualViewport → --kb-inset CSS 变量。
   installKeyboardInset();
 

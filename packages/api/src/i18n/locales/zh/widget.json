@@ -1,0 +1,18 @@
+{
+  "today": "今天",
+  "inbox": "收件箱",
+  "upcoming": "计划",
+  "empty": "暂无待办事项",
+  "signedOut": "打开 Taskora 登录以查看任务",
+  "missingSource": "此列表已不存在",
+  "configureTitle": "选择列表",
+  "sectionBuckets": "视图",
+  "sectionProjects": "项目",
+  "sectionAreas": "区域",
+  "sectionTags": "标签",
+  "dueToday": "今天",
+  "dueTomorrow": "明天",
+  "dueDaysLeft": "还剩 {n} 天",
+  "dueOverdue": "逾期 {n} 天",
+  "addTask": "添加任务"
+}

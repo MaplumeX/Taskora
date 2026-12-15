@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 可配置列表小组件：支持 Today / Inbox / Upcoming / Project / Area / Tag -->
+        <receiver
+            android:name="app.taskora.mobile.widgets.TaskoraWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_list_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/taskora_list_widget_info" />
+        </receiver>
+
+        <!-- ListView 数据适配器服务 -->
+        <service
+            android:name="app.taskora.mobile.widgets.TaskoraWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!--
+            小组件配置页：添加小组件或长按重新配置时弹出。exported=true 供系统桌面拉起。
+        -->
+        <activity
+            android:name="app.taskora.mobile.widgets.WidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:theme="@style/TaskoraWidgetConfigTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            列表项点击中转 Activity：兼容 Android 14+ 后台启动限制（BAL）。
+            点击勾选框时静默完成并立即退出，不拉起主界面；点击任务行时拉起主界面并定位任务。
+        -->
+        <activity
+            android:name="app.taskora.mobile.widgets.WidgetActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/TaskoraWidgetTrampolineTheme" />
+
+        <!--
+            跨天定时刷新（账号时区 00:00）、系统日期/时区变更、重启恢复与快速添加乐观更新广播。
+        -->
+        <receiver
+            android:name="app.taskora.mobile.widgets.WidgetRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.taskora.mobile.widgets.ACTION_MIDNIGHT_REFRESH" />
+                <action android:name="app.taskora.mobile.widgets.ACTION_QUICK_ADD_ENQUEUED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

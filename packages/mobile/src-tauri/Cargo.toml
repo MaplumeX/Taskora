@@ -21,6 +21,8 @@ tempfile = "3"
 # 状态栏快速添加（android-status-bar issue 02）：仓库内本地插件，单行
 # RemoteViews 布局 + specialUse 前台服务，替代 notification 插件的标准模板。
 tauri-plugin-statusbar = { path = "../plugins/statusbar" }
+# 桌面小组件：可配置列表小组件、桌面直接勾选完成与快速添加上下文入口。
+tauri-plugin-widgets = { path = "../plugins/widgets" }
 # 根页返回退到后台（android-app issue 08）：moveTaskToBack，不结束进程。
 tauri-plugin-background = { path = "../plugins/background" }
 # Reminder 投递（ADR 2026-09-27-android-native-reminder-delivery）：仓库内本地插件，持久化计划 + 精确闹钟 +

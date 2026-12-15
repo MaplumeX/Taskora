@@ -17,6 +17,7 @@ import agentZh from './locales/zh/agent.json';
 import statusbarZh from './locales/zh/statusbar.json';
 import trayZh from './locales/zh/tray.json';
 import reviewZh from './locales/zh/review.json';
+import widgetZh from './locales/zh/widget.json';
 
 import commonEn from './locales/en/common.json';
 import navEn from './locales/en/nav.json';
@@ -33,6 +34,7 @@ import agentEn from './locales/en/agent.json';
 import statusbarEn from './locales/en/statusbar.json';
 import trayEn from './locales/en/tray.json';
 import reviewEn from './locales/en/review.json';
+import widgetEn from './locales/en/widget.json';
 
 export const defaultNS = 'common';
 export const namespaces = [
@@ -51,6 +53,7 @@ export const namespaces = [
   'statusbar',
   'tray',
   'review',
+  'widget',
 ] as const;
 
 void i18n
@@ -74,6 +77,7 @@ void i18n
         statusbar: statusbarZh,
         tray: trayZh,
         review: reviewZh,
+        widget: widgetZh,
       },
       en: {
         common: commonEn,
@@ -91,6 +95,7 @@ void i18n
         statusbar: statusbarEn,
         tray: trayEn,
         review: reviewEn,
+        widget: widgetEn,
       },
     },
     supportedLngs: ['zh', 'en'],

@@ -12,9 +12,11 @@ import { Repeat, SquareArrowOutUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { QuickAddDraft } from '@taskora/api';
+import { Start } from '@taskora/shared';
 import {
   QuickAddCard,
   type QuickAddCardHandle,
+  type QuickAddCardState,
   type QuickAddSubmitOptions,
 } from '@taskora/ui/components/task/QuickAddCard';
 import { Button } from '@taskora/ui/components/ui/button';
@@ -49,11 +51,56 @@ function readContinuous(): boolean {
   }
 }
 
+const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 解析小组件等外部入口传入的初始预填 JSON（日期 / 归属 / Tag）。
+ * 格式不合法时返回 undefined，浮层退回普通空白草稿。
+ */
+export function parseInitialDraft(
+  raw: string | null | undefined,
+): Partial<QuickAddCardState> | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    const state: Partial<QuickAddCardState> = {};
+    if (typeof parsed.scheduledDate === 'string' && DATE_YMD_RE.test(parsed.scheduledDate)) {
+      state.scheduledDate = parsed.scheduledDate;
+      state.start = Start.ANYTIME;
+    } else if (parsed.start === Start.SOMEDAY) {
+      state.start = Start.SOMEDAY;
+    }
+    if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
+      state.projectId = parsed.projectId;
+      state.areaId = null;
+      if (state.start !== Start.SOMEDAY) state.start = Start.ANYTIME;
+    } else if (typeof parsed.areaId === 'string' && parsed.areaId.trim()) {
+      state.areaId = parsed.areaId;
+      state.projectId = null;
+      if (state.start !== Start.SOMEDAY) state.start = Start.ANYTIME;
+    }
+    if (Array.isArray(parsed.tagIds)) {
+      const ids = parsed.tagIds.filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0,
+      );
+      if (ids.length > 0) state.tagIds = ids;
+    }
+    return Object.keys(state).length > 0 ? state : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function QuickAddOverlay({ host }: { host: QuickAddHost }) {
   const { t } = useTranslation();
   const cardRef = React.useRef<QuickAddCardHandle>(null);
   const [continuous, setContinuous] = React.useState(readContinuous);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const initialState = React.useMemo(
+    () => parseInitialDraft(host.getInitialDraft?.()),
+    [host],
+  );
 
   React.useEffect(() => {
     cardRef.current?.focusTitle();
@@ -94,6 +141,7 @@ export function QuickAddOverlay({ host }: { host: QuickAddHost }) {
     >
       <QuickAddCard
         ref={cardRef}
+        initialState={initialState}
         onSubmit={handleSubmit}
         onCancel={() => host.dismiss()}
         keepOpenOnEnter={continuous}
