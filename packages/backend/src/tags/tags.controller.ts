@@ -12,6 +12,7 @@ import {
 import { TagsService } from './tags.service';
 import { CreateTagDto, ReorderTagsDto, UpdateTagDto } from './dto/tags.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePatScope } from '../auth/pat-scope.decorator';
 
 @UseGuards(JwtAuthGuard)
 @Controller('tags')
@@ -50,6 +51,7 @@ export class TagsController {
     return this.tagsService.update(req.user.id, id, dto);
   }
 
+  @RequirePatScope('admin')
   @Delete(':id')
   remove(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.tagsService.remove(req.user.id, id);

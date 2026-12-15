@@ -18,6 +18,7 @@ vi.mock('@/components/settings/SettingsAccount', () => ({ default: () => <div>Ac
 vi.mock('@/components/settings/SettingsData', () => ({ default: () => <div>DataPage</div> }));
 vi.mock('@/components/settings/SettingsAbout', () => ({ default: () => <div>AboutPage</div> }));
 vi.mock('@/components/settings/SettingsAssistant', () => ({ default: () => <div>AssistantPage</div> }));
+vi.mock('@/components/settings/SettingsIntegrations', () => ({ default: () => <div>IntegrationsPage</div> }));
 
 /** 控制 matchMedia('(min-width: 768px)') 的返回值，驱动 useIsDesktop。 */
 function setDesktop(desktop: boolean) {

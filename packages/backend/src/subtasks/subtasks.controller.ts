@@ -11,6 +11,7 @@ import {
 import { SubtasksService } from './subtasks.service';
 import { CreateSubtaskDto, UpdateSubtaskDto, ReorderSubtasksDto } from './dto/subtasks.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequirePatScope } from '../auth/pat-scope.decorator';
 
 @UseGuards(JwtAuthGuard)
 @Controller()
@@ -48,6 +49,7 @@ export class SubtasksController {
   }
 
   // DELETE /subtasks/:id — delete
+  @RequirePatScope('admin')
   @Delete('subtasks/:id')
   remove(
     @Request() req: { user: { id: string } },

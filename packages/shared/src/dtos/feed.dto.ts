@@ -9,6 +9,7 @@ export type FeedItemType = 'task' | 'project';
 export type FeedView =
   | 'inbox'
   | 'today'
+  | 'tomorrow'
   | 'upcoming'
   | 'anytime'
   | 'someday'
@@ -98,4 +99,8 @@ export interface LogbookArchivePage {
   items: TaskFeedItem[];
   /** 下一页令牌；缺省即已到底。 */
   next?: string;
+}
+
+export interface LogCompletedResponseDto {
+  loggedThrough: string;
 }

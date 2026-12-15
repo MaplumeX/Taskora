@@ -4,6 +4,7 @@ import type { Request as ExpressRequest, Response as ExpressResponse } from 'exp
 import type { EventStreamFrame } from '@taskora/shared';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { ChangeEventHub } from './change-event-hub.service';
 
 /**
@@ -15,6 +16,7 @@ import { ChangeEventHub } from './change-event-hub.service';
  * replays what the ring buffer still holds and signals `resync` otherwise.
  */
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('events')
 export class EventsController {
   constructor(private readonly hub: ChangeEventHub) {}

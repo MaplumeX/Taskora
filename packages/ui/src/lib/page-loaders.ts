@@ -48,6 +48,7 @@ export const settingsLoaders = {
   data: moduleLoader(() => import('../components/settings/SettingsData')),
   about: moduleLoader(() => import('../components/settings/SettingsAbout')),
   assistant: moduleLoader(() => import('../components/settings/SettingsAssistant')),
+  integrations: moduleLoader(() => import('../components/settings/SettingsIntegrations')),
   calendars: moduleLoader(() => import('../components/settings/SettingsCalendars')),
 };
 

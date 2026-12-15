@@ -17,6 +17,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 export type TaskView =
   | 'inbox'
   | 'today'
+  | 'tomorrow'
   | 'upcoming'
   | 'anytime'
   | 'someday'
@@ -59,6 +60,7 @@ export function buildTaskViewWhere(view: TaskView, keepsSettled = false): Prisma
       ];
       where.trashedAt = null;
       break;
+    case 'tomorrow':
     case 'upcoming':
       where.status = listed;
       where.scheduledDate = { not: null };

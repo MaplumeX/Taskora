@@ -8,6 +8,7 @@
  */
 
 import {
+  addCalendarDays,
   ProjectStatus,
   SETTLED_TASK_STATUSES,
   Start,
@@ -34,6 +35,7 @@ import { effectiveTaskTagIds, tagHit, type TagParents } from './tags';
 export type ListView =
   | 'inbox'
   | 'today'
+  | 'tomorrow'
   | 'upcoming'
   | 'anytime'
   | 'someday'
@@ -71,6 +73,7 @@ export type TaskViewFields = ViewFields;
 export function viewNeedsCalendar(view: string | undefined): boolean {
   return (
     view === 'today' ||
+    view === 'tomorrow' ||
     view === 'upcoming' ||
     view === 'anytime' ||
     view === 'deadlines' ||
@@ -123,6 +126,14 @@ function inToday(fields: ViewFields, context: CalendarContext): boolean {
   return datePlacement(fields, context) === 'today' || deadlineReached(fields, context);
 }
 
+/** Tomorrow：计划日期恰好等于账号时区明天（截止日期在明天不算，见 CONTEXT.md）。 */
+function inTomorrow(fields: ViewFields, context: CalendarContext): boolean {
+  if (fields.start === Start.SOMEDAY) return false;
+  const day = dateKeyOf(fields.scheduledDate, context);
+  if (day === null) return false;
+  return day === addCalendarDays(todayKey(context), 1);
+}
+
 /**
  * Deadlines / Repeating 只列未了结条目；其余排期 / 收纳视图还留着尚未移入 Logbook 的
  * 已了结条目，Logbook 只收已移入的（Logging Mode，ADR 2026-10-10-logging-mode-derived-from-account-watermark）。
@@ -142,6 +153,8 @@ export function taskMatchesView(
       return listed && task.start === Start.ANYTIME && datePlacement(task, context) !== 'upcoming';
     case 'today':
       return listed && inToday(task, context);
+    case 'tomorrow':
+      return listed && inTomorrow(task, context);
     case 'upcoming':
       return listed && datePlacement(task, context) === 'upcoming';
     case 'someday':
@@ -174,6 +187,8 @@ export function projectMatchesView(
   switch (view) {
     case 'today':
       return listed && inToday(project, context);
+    case 'tomorrow':
+      return listed && inTomorrow(project, context);
     case 'upcoming':
       return listed && datePlacement(project, context) === 'upcoming';
     case 'someday':

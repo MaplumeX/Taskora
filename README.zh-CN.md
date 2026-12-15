@@ -147,6 +147,18 @@ docker compose pull && docker compose up -d
 **一定要配置助手吗？**
 不需要。在「设置 → 助手」里填入 API Key 之前，它不会打扰你。
 
+## 外部 Agent 接入（MCP、CLI 与 Agent Skill）
+
+在 **设置 → 外部接入** 中创建分级个人访问令牌（`read` / `write` / `admin`）：
+
+- **Streamable HTTP MCP**：将任意 MCP 客户端（Claude Code、Codex、Cursor 等）连接到 `https://<your-host>/api/v1/mcp`，请求头附带 `Authorization: Bearer tsk_...`。
+- **CLI + Agent Skill**：
+  ```bash
+  npm install -g @maplume/taskora-cli
+  taskora auth login --url https://<your-host>
+  taskora skill install --target all
+  ```
+
 ## 开发
 
 Taskora 是一个 pnpm monorepo（React + Vite、NestJS + PostgreSQL、Tauri 2）。领域术语见 [`CONTEXT.md`](CONTEXT.md)，架构决策见 [`.agents/ADR/`](.agents/ADR/)，更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。

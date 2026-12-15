@@ -80,6 +80,17 @@ export class CreateTaskDto {
   start?: Start;
 
   @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'reminderTime must be an HH:mm time-of-day string',
+  })
+  reminderTime?: string | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RepeatRuleDto)
+  repeatRule?: RepeatRuleDto | null;
+
+  @IsOptional()
   @IsDateString()
   dueDate?: string; // 截止日期
 
@@ -174,8 +185,29 @@ export class TaskQueryDto {
   q?: string;
 
   @IsOptional()
-  @IsEnum(['inbox', 'today', 'upcoming', 'anytime', 'someday', 'trash', 'logbook'])
-  view?: 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'trash' | 'logbook';
+  @IsEnum([
+    'inbox',
+    'today',
+    'tomorrow',
+    'upcoming',
+    'anytime',
+    'someday',
+    'trash',
+    'logbook',
+    'deadlines',
+    'repeating',
+  ])
+  view?:
+    | 'inbox'
+    | 'today'
+    | 'tomorrow'
+    | 'upcoming'
+    | 'anytime'
+    | 'someday'
+    | 'trash'
+    | 'logbook'
+    | 'deadlines'
+    | 'repeating';
 
   @IsOptional()
   @IsString()

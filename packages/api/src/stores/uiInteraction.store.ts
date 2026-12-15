@@ -9,6 +9,7 @@ export type SettingsTab =
   | 'data'
   | 'about'
   | 'assistant'
+  | 'integrations'
   | 'calendars';
 
 interface UiInteractionState {

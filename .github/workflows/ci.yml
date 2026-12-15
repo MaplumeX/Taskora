@@ -79,6 +79,25 @@ jobs:
 
       - run: pnpm test
 
+      # 验证 @maplume/taskora-cli 独立打包产物脱离 monorepo 后可直接安装运行且无 workspace:* 残留
+      - name: Smoke-test @maplume/taskora-cli tarball
+        run: |
+          pnpm --filter @maplume/taskora-cli build
+          node -e '
+            const pkg = require("./packages/cli/package.json");
+            const deps = Object.values(pkg.dependencies ?? {});
+            if (deps.some((v) => String(v).startsWith("workspace:"))) {
+              console.error("@maplume/taskora-cli must not ship workspace:* runtime dependencies");
+              process.exit(1);
+            }
+          '
+          TARBALL=$(cd packages/cli && npm pack --silent)
+          TMPDIR=$(mktemp -d)
+          (cd "$TMPDIR" && npm init -y >/dev/null && npm install --no-audit --no-fund "$GITHUB_WORKSPACE/packages/cli/$TARBALL" >/dev/null)
+          "$TMPDIR/node_modules/.bin/taskora" --help >/dev/null
+          "$TMPDIR/node_modules/.bin/taskora" skill path --json >/dev/null
+          rm -rf "$TMPDIR" "packages/cli/$TARBALL"
+
       # 验证镜像可构建（不推送）
       - name: Build backend image
         run: docker build -f packages/backend/Dockerfile -t taskora-backend:ci .

@@ -18,6 +18,10 @@ export interface CreateTaskDto {
   scheduledDate?: string;
   /** 开始状态；缺省时有归属或日期为 ANYTIME，否则 INBOX。 */
   start?: Start;
+  /** 提醒时刻（Reminder，HH:mm）：仅有计划日期时生效。 */
+  reminderTime?: string | null;
+  /** 重复规则（Repeat Rule）：仅有计划日期时生效。 */
+  repeatRule?: RepeatRule | null;
   dueDate?: string; // ISO 8601（截止日期，默认 null）
   projectId?: string;
   /** 所属项目分组标题（仅在带 projectId 时生效）。 */

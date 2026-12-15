@@ -18,6 +18,8 @@ import { RemindersModule } from './reminders/reminders.module';
 import { OutOfAppModule } from './out-of-app/out-of-app.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { DataPackageModule } from './data-package/data-package.module';
+import { ReviewModule } from './review/review.module';
+import { McpModule } from './mcp/mcp.module';
 import { HealthController } from './health/health.controller';
 
 @Module({
@@ -41,6 +43,8 @@ import { HealthController } from './health/health.controller';
     OutOfAppModule,
     CalendarModule,
     DataPackageModule,
+    ReviewModule,
+    McpModule,
   ],
   controllers: [HealthController],
 })

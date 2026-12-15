@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Download,
   Info,
+  KeyRound,
   SlidersHorizontal,
   SunMedium,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ const SettingsAccount = lazy(settingsLoaders.account);
 const SettingsData = lazy(settingsLoaders.data);
 const SettingsAbout = lazy(settingsLoaders.about);
 const SettingsAssistant = lazy(settingsLoaders.assistant);
+const SettingsIntegrations = lazy(settingsLoaders.integrations);
 const SettingsCalendars = lazy(settingsLoaders.calendars);
 
 const TAB_TITLE_KEY: Record<SettingsTab, string> = {
@@ -50,6 +52,7 @@ const TAB_TITLE_KEY: Record<SettingsTab, string> = {
   account: 'settings:account',
   data: 'settings:data',
   assistant: 'settings:assistant',
+  integrations: 'settings:integrations',
   calendars: 'settings:calendars',
   about: 'settings:about',
 };
@@ -70,6 +73,8 @@ function renderTab(tab: SettingsTab): ReactNode {
       return <SettingsData />;
     case 'assistant':
       return <SettingsAssistant />;
+    case 'integrations':
+      return <SettingsIntegrations />;
     case 'calendars':
       return <SettingsCalendars />;
     case 'about':
@@ -150,6 +155,11 @@ function SettingsRoot({ open }: { open: (tab: SettingsTab) => void }) {
                 : t('settings:assistantNotConfigured')
               : undefined
           }
+        />
+        <SettingsRow
+          onClick={() => open('integrations')}
+          leading={<SettingsIcon icon={KeyRound} />}
+          label={t('settings:integrations')}
         />
         <SettingsRow
           onClick={() => open('data')}

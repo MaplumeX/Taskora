@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { Request as ExpressRequest, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 import { AuthService } from '../auth/auth.service';
 import { isNonCookieClient, RT_COOKIE_NAME, COOKIE_OPTS } from '../auth/refresh-token.helpers';
 import { UsersService } from './users.service';
@@ -21,6 +22,7 @@ import {
 } from './dto/users.dto';
 
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('users')
 export class UsersController {
   constructor(

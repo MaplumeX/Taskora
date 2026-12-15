@@ -16,6 +16,7 @@ import type {
   FeedItem,
   FeedOrderItem,
   FeedView,
+  LogCompletedResponseDto,
   LogbookArchivePage,
   TaskFeedItem,
   ProjectFeedItem,
@@ -322,5 +323,26 @@ export class FeedService {
           }
         : {}),
     };
+  }
+
+  /**
+   * Log Completed（移入已了结，ADR 2026-10-10-logging-mode-derived-from-account-watermark）：
+   * 把账号偏好 `loggedThrough` 推进到当前时刻，使未移入的已了结条目进入 Logbook。
+   */
+  async logCompleted(userId: string): Promise<LogCompletedResponseDto> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const current = (user.preferences ?? {}) as Record<string, unknown>;
+    const loggedThrough = new Date().toISOString();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { preferences: { ...current, loggedThrough } },
+    });
+    return { loggedThrough };
   }
 }

@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
   Request,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { ProjectsService } from './projects.service';
 import {
   CompleteProjectDto,
   CreateProjectDto,
+  ProjectListQueryDto,
   UpdateProjectDto,
   ReorderDto,
 } from './dto/projects.dto';
@@ -40,8 +42,8 @@ export class ProjectsController {
   }
 
   @Get()
-  findAll(@Request() req: { user: { id: string } }) {
-    return this.projectsService.findAll(req.user.id);
+  findAll(@Request() req: { user: { id: string } }, @Query() query?: ProjectListQueryDto) {
+    return this.projectsService.findAll(req.user.id, query?.view);
   }
 
   @Get(':id')

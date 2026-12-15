@@ -16,6 +16,7 @@ import { MIN_SYNC_PROTOCOL_VERSION } from './min-protocol';
 import { SyncHubService } from './sync-hub.service';
 import { FetchEntitiesDto, PushRequestDto, RegisterDeviceDto } from './dto/sync.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RequireAuthMode } from '../auth/pat-scope.decorator';
 
 export { MIN_SYNC_PROTOCOL_VERSION };
 
@@ -55,6 +56,7 @@ export function assertSyncProtocol(
  * bootstrap snapshot；设备身份注册。
  */
 @UseGuards(JwtAuthGuard)
+@RequireAuthMode('jwt')
 @Controller('sync')
 export class SyncController {
   constructor(private readonly syncHub: SyncHubService) {}

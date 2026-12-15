@@ -10,7 +10,7 @@ Taskora 引入对话式助手并支持用户自带 LLM 凭据（BYOK），需要
 
 Taskora 引入对话式助手，Agent 实例跑在后端 NestJS `agent` 模块内（基于 `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai`），工具直接复用现有 service 并以请求用户 `userId` 隔离。LLM 采用 BYOK：用户在设置页配置 OpenAI 兼容端点三件套（Base URL + API Key + Model ID，附 provider 预设），API Key 以 AES-256-GCM 加密存 Postgres，主密钥来自服务端环境变量。事件流走 SSE；不可逆操作经 `beforeToolCall` 拦截并由用户批准。
 
-批准门槛只覆盖真正不可逆的工具（`empty_trash`、`delete_area`、`delete_project_heading`，均为硬删除）：软删除（delete_task / delete_project → Trash，可恢复）与可再编辑的结构变更（create/update area/project/heading）不弹批准卡，避免「批准」信号被滥用而失去意义。
+批准门槛只覆盖真正不可逆的工具（`empty_trash`、`delete_area`、`delete_project_heading`、`delete_subtask`、`delete_tag`，均为硬删除）：软删除（delete_task / delete_project → Trash，可恢复）与可再编辑的结构变更（create/update area/project/heading）不弹批准卡，避免「批准」信号被滥用而失去意义。工具目录已抽离为协议无关共享层并与外部 MCP 共用（见 [the PAT and shared tool catalog decision](2026-12-15-pat-and-shared-agent-tool-catalog.md)）。
 
 ## Alternatives considered
 
