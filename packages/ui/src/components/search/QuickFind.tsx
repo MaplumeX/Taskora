@@ -12,7 +12,7 @@ import { Search, Tag, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import type { TaskSearchHit } from '@taskora/shared';
+import { isTaskBlocked, type TaskSearchHit } from '@taskora/shared';
 import {
   useActiveHeadingsQuery,
   useAreasQuery,
@@ -227,20 +227,32 @@ export function QuickFind({ open, onOpenChange }: Props) {
   };
 
   /**
-   * 打开的稍后任务在所属项目 / 区域页被隐藏（Hide Later Items）时，先把该页切回
-   * 显示，Reveal 才能定位到它（对齐 Things 3）。Reveal 去往项目 / 区域页的口径
-   * 见 revealRouteFor：有项目去项目页，否则有区域去区域页。
+   * 打开的稍后或被阻塞任务在目标列表被隐藏（Hide Later Items / Hide Blocked Items）时，
+   * 先把该页切回显示，Reveal 才能定位到它。
    */
   const revealHiddenLater = (task: TaskSearchHit['task']) => {
-    if (task.trashedAt != null || taskKindOf(task) === null) return;
+    if (task.trashedAt != null) return;
+    const isLater = taskKindOf(task) !== null;
+    const blocked = isTaskBlocked(task);
+    if (!isLater && !blocked) return;
     if (task.projectId) {
       const project = projects.find((p) => p.id === task.projectId);
-      if (project?.hideLaterItems) {
-        updateProject.mutate({ id: project.id, data: { hideLaterItems: false } });
+      const patch: { hideLaterItems?: boolean; hideBlockedItems?: boolean } = {};
+      if (isLater && project?.hideLaterItems) patch.hideLaterItems = false;
+      if (blocked && project?.hideBlockedItems) patch.hideBlockedItems = false;
+      if (project && Object.keys(patch).length > 0) {
+        updateProject.mutate({ id: project.id, data: patch });
       }
     } else if (task.areaId) {
       const area = areas.find((a) => a.id === task.areaId);
-      if (area?.hideLaterItems) updateArea.mutate({ id: area.id, data: { hideLaterItems: false } });
+      const patch: { hideLaterItems?: boolean; hideBlockedItems?: boolean } = {};
+      if (isLater && area?.hideLaterItems) patch.hideLaterItems = false;
+      if (blocked && area?.hideBlockedItems) patch.hideBlockedItems = false;
+      if (area && Object.keys(patch).length > 0) {
+        updateArea.mutate({ id: area.id, data: patch });
+      }
+    } else if (blocked) {
+      useUiInteractionStore.getState().setAnytimeShowBlocked(true);
     }
   };
 

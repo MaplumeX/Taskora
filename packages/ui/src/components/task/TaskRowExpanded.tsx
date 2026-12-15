@@ -14,6 +14,7 @@ import {
   isToday,
   parseCalendarDate,
   useAddAttachmentFiles,
+  useFeatureEnabled,
   useUiInteractionStore,
   useUpdateTask,
 } from '@taskora/api';
@@ -25,6 +26,7 @@ import { FieldChip, FieldIconButton, deadlineChipText, scheduledChipOf } from '.
 import { TagCapsule } from './TaskTagCapsules';
 import { TaskSubtaskList, type TaskSubtaskListHandle } from './TaskSubtaskList';
 import { TaskAttachmentList } from './TaskAttachmentList';
+import { TaskDependencySection } from './TaskDependencySection';
 
 /** 拖进来的是本地文件（而不是列表行等 dnd-kit 拖拽）。 */
 function carriesFiles(event: React.DragEvent): boolean {
@@ -41,6 +43,7 @@ interface Props {
 export function TaskRowExpanded({ task, current, compact = false }: Props) {
   const { t } = useTranslation();
   const updateTask = useUpdateTask();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
 
   const [notes, setNotes] = React.useState(current.notes ?? '');
 
@@ -69,7 +72,16 @@ export function TaskRowExpanded({ task, current, compact = false }: Props) {
   const patch = (data: UpdateTaskDto) =>
     updateTask.mutate(
       { id: task.id, data },
-      { onError: () => toast.error(t('common:saveFailed')) },
+      {
+        onError: (err) => {
+          const message = err instanceof Error ? err.message : '';
+          toast.error(
+            /cycle|itself/i.test(message)
+              ? t('task:dependencyCycleError')
+              : t('common:saveFailed'),
+          );
+        },
+      },
     );
 
   const commitNotes = () => {
@@ -127,6 +139,8 @@ export function TaskRowExpanded({ task, current, compact = false }: Props) {
       <TaskSubtaskList ref={subtaskListRef} taskId={task.id} subtasks={subtasks} />
 
       <TaskAttachmentList taskId={task.id} attachments={attachments} />
+
+      {depsEnabled && <TaskDependencySection task={task} current={current} onPatch={patch} />}
 
       <div className="flex flex-wrap items-end gap-2">
         {/* 已设值字段纵向排列，一行一个（Things 3）。 */}

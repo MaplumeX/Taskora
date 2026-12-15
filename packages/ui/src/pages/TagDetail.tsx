@@ -1,16 +1,19 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
-import { ProjectStatus } from '@taskora/shared';
+import { isTaskBlocked, ProjectStatus } from '@taskora/shared';
 import {
   useEffectiveTags,
+  useFeatureEnabled,
   useIsLogged,
   useProjectsQuery,
   useTagsQuery,
   useTasksQuery,
+  useUiInteractionStore,
 } from '@taskora/api';
 
+import { BlockedItemsToggle } from '@/components/common/BlockedItemsToggle';
 import { GroupedFeedListView } from '@/components/feed/GroupedFeedListView';
 import { projectFeedItem, taskFeedItem } from '@/components/feed/feedItems';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
@@ -46,6 +49,24 @@ export default function TagDetail() {
     return [...tagged.map(projectFeedItem), ...tasks.map(taskFeedItem)];
   }, [projects, tasks, tagId, forest, effectiveTags, isLogged]);
   const { visible, filtering, bar } = useTagFilter(items, effectiveTags.ofFeedItem, tagId ?? null);
+  const depsEnabled = useFeatureEnabled('taskDependencies');
+  const expandedId = useUiInteractionStore((s) => s.expandedId);
+  const [hideBlocked, setHideBlocked] = useState(false);
+  useEffect(() => setHideBlocked(false), [tagId]);
+
+  const blockedCount = useMemo(
+    () =>
+      depsEnabled
+        ? visible.filter((item) => item.type === 'task' && isTaskBlocked(item)).length
+        : 0,
+    [depsEnabled, visible],
+  );
+  const displayed = useMemo(() => {
+    if (!depsEnabled || !hideBlocked || blockedCount === 0) return visible;
+    return visible.filter(
+      (item) => item.type !== 'task' || !isTaskBlocked(item) || item.id === expandedId,
+    );
+  }, [depsEnabled, hideBlocked, blockedCount, visible, expandedId]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -80,10 +101,19 @@ export default function TagDetail() {
       {isLoading ? null : isError ? (
         <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
       ) : (
-        <GroupedFeedListView
-          items={visible}
-          emptyHint={filtering ? t('tag:filterEmpty') : t('tag:noTasks')}
-        />
+        <>
+          <GroupedFeedListView
+            items={displayed}
+            emptyHint={filtering ? t('tag:filterEmpty') : t('tag:noTasks')}
+          />
+          {depsEnabled && (
+            <BlockedItemsToggle
+              count={blockedCount}
+              hidden={hideBlocked}
+              onToggle={() => setHideBlocked((prev) => !prev)}
+            />
+          )}
+        </>
       )}
     </div>
   );

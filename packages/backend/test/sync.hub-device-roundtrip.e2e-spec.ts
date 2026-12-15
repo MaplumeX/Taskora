@@ -75,6 +75,8 @@ e2eDescribe('SyncHubService 设备往返（真实 Postgres）', () => {
       headingId: null,
       areaId: null,
       tagIds: [],
+      blockedByIds: [],
+      graphPosition: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...overrides,

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
+  ArrowRight,
   CalendarClock,
   CalendarDays,
   Check,
@@ -11,6 +12,7 @@ import {
   Copy,
   FolderInput,
   FolderTree,
+  Link2,
   MoreHorizontal,
   Repeat,
   RotateCcw,
@@ -21,19 +23,23 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { UpdateTaskDto } from '@taskora/shared';
+import { isTaskBlocked, type UpdateTaskDto } from '@taskora/shared';
 
 import {
   flattenSelectionRows,
   getClientKind,
   useCancelTask,
+  useChainTasks,
   useCompleteTask,
   useConvertTaskToProject,
+  useCreateSuccessorTask,
   useDeleteTask,
+  useFeatureEnabled,
   useMultiSelectStore,
   useRestoreTask,
   useSelectionStore,
   useTaskQuery,
+  useUiInteractionStore,
   useUncancelTask,
   useUncompleteTask,
   useUpdateTask,
@@ -100,6 +106,9 @@ export function MultiSelectToolbar() {
   const cancelTask = useCancelTask();
   const uncancelTask = useUncancelTask();
   const convertToProject = useConvertTaskToProject();
+  const chainTasks = useChainTasks();
+  const createSuccessor = useCreateSuccessorTask();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
   const convertGuard = useConvertGuard();
   const duplicate = useDuplicate();
   const skipOccurrence = useSkipOccurrence(single, active);
@@ -149,10 +158,21 @@ export function MultiSelectToolbar() {
     exit();
   };
 
+  const isIdBlocked = (id: string) => {
+    if (!depsEnabled) return false;
+    const row = rowById.get(id);
+    if (row?.item) return isTaskBlocked(row.item);
+    return single?.id === id ? isTaskBlocked(single) : false;
+  };
+  const completeBlocked =
+    !empty && !allCompleted && ids.every((id) => rowById.get(id)?.completed || isIdBlocked(id));
+
   const handleToggleComplete = () => {
     for (const id of ids) {
       if (allCompleted) uncompleteTask.mutate(id, { onError });
-      else if (!rowById.get(id)?.completed) completeTask.mutate(id, { onError });
+      else if (!rowById.get(id)?.completed && !isIdBlocked(id)) {
+        completeTask.mutate(id, { onError });
+      }
     }
     exit();
   };
@@ -191,6 +211,47 @@ export function MultiSelectToolbar() {
       });
       exit();
     });
+  };
+
+  const handleChainTasks = () => {
+    if (ids.length < 2) return;
+    const orderedIds = flattenSelectionRows(useSelectionStore.getState())
+      .map((row) => row.id)
+      .filter((id) => ids.includes(id));
+    const sequence = orderedIds.length >= 2 ? orderedIds : ids;
+    chainTasks.mutate(
+      sequence.map((id) => ({ id })),
+      {
+        onSuccess: (count) => {
+          toast.success(
+            count > 0 ? t('task:chainTasksDone', { count }) : t('task:chainTasksAlreadyLinked'),
+          );
+        },
+        onError: (err) => {
+          const msg = err instanceof Error ? err.message : '';
+          toast.error(
+            /cycle/i.test(msg) ? t('task:dependencyCycleError') : t('common:saveFailed'),
+          );
+        },
+      },
+    );
+    exit();
+  };
+
+  const handleCreateSuccessor = () => {
+    if (!single) return;
+    createSuccessor.mutate(
+      { source: single, title: '' },
+      {
+        onSuccess: (created) => {
+          const ui = useUiInteractionStore.getState();
+          ui.setExpandedId(created.id);
+          ui.setPendingAutoEditId(created.id);
+        },
+        onError,
+      },
+    );
+    exit();
   };
 
   // 勾选多项时字段卡片不预选任何值（各任务取值不一）。
@@ -254,7 +315,11 @@ export function MultiSelectToolbar() {
               <ToolbarButton icon={MoreHorizontal} label={t('common:more')} disabled={empty} />
             </ActionSheetTrigger>
             <ActionSheetContent title={t('task:multiSelectCount', { count: ids.length })}>
-              <ActionSheetItem icon={allCompleted ? Circle : Check} onClick={handleToggleComplete}>
+              <ActionSheetItem
+                icon={allCompleted ? Circle : Check}
+                disabled={completeBlocked}
+                onClick={handleToggleComplete}
+              >
                 {allCompleted ? t('task:markIncomplete') : t('task:markComplete')}
               </ActionSheetItem>
               <ActionSheetItem icon={CircleSlash} onClick={handleToggleCancel}>
@@ -270,6 +335,16 @@ export function MultiSelectToolbar() {
               {!inTrash && (
                 <ActionSheetItem icon={Copy} onClick={handleDuplicate}>
                   {t('task:duplicate')}
+                </ActionSheetItem>
+              )}
+              {depsEnabled && !inTrash && single && (
+                <ActionSheetItem icon={ArrowRight} onClick={handleCreateSuccessor}>
+                  {t('task:createSuccessor')}
+                </ActionSheetItem>
+              )}
+              {depsEnabled && !inTrash && ids.length >= 2 && (
+                <ActionSheetItem icon={Link2} onClick={handleChainTasks}>
+                  {t('task:chainTasks')}
                 </ActionSheetItem>
               )}
               {/* 重复相关单独成组（同右键菜单）；整组为空时连同分隔线一起隐藏。 */}

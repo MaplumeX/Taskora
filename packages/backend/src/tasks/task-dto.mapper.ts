@@ -1,5 +1,80 @@
 import { normalizeRepeatRule } from '@taskora/engine';
-import type { RepeatRule } from '@taskora/shared';
+import {
+  normalizeTaskGraphPosition,
+  type RepeatRule,
+  type TaskDependencyRef,
+  type TaskGraphPosition,
+  type TaskStatus,
+} from '@taskora/shared';
+
+export const TASK_DEPENDENCY_REF_SELECT = {
+  id: true,
+  title: true,
+  status: true,
+  trashedAt: true,
+  projectId: true,
+  areaId: true,
+} as const;
+
+export const TASK_DEPENDENCY_INCLUDE = {
+  blockedBy: {
+    select: {
+      dependsOnTaskId: true,
+      dependsOnTask: { select: TASK_DEPENDENCY_REF_SELECT },
+    },
+  },
+  blocks: {
+    select: {
+      taskId: true,
+      task: { select: TASK_DEPENDENCY_REF_SELECT },
+    },
+  },
+} as const;
+
+interface RawDependencyRefRow {
+  id: string;
+  title: string;
+  status: string;
+  trashedAt: Date | null;
+  projectId: string | null;
+  areaId: string | null;
+}
+
+export interface RawTaskDependencies {
+  blockedBy?: Array<{ dependsOnTaskId: string; dependsOnTask?: RawDependencyRefRow | null }>;
+  blocks?: Array<{ taskId: string; task?: RawDependencyRefRow | null }>;
+}
+
+function toDependencyRef(row: RawDependencyRefRow): TaskDependencyRef {
+  return {
+    id: row.id,
+    title: row.title,
+    status: row.status as TaskStatus,
+    trashedAt: row.trashedAt ? row.trashedAt.toISOString() : null,
+    projectId: row.projectId,
+    areaId: row.areaId,
+  };
+}
+
+export function mapTaskDependencies(row: RawTaskDependencies): {
+  blockedByIds: string[];
+  blockedBy: TaskDependencyRef[];
+  blocks: TaskDependencyRef[];
+} {
+  const blockedByRows = row.blockedBy ?? [];
+  const blocksRows = row.blocks ?? [];
+  return {
+    blockedByIds: blockedByRows.map((edge) => edge.dependsOnTaskId).sort(),
+    blockedBy: blockedByRows
+      .filter((edge): edge is { dependsOnTaskId: string; dependsOnTask: RawDependencyRefRow } =>
+        Boolean(edge.dependsOnTask),
+      )
+      .map((edge) => toDependencyRef(edge.dependsOnTask)),
+    blocks: blocksRows
+      .filter((edge): edge is { taskId: string; task: RawDependencyRefRow } => Boolean(edge.task))
+      .map((edge) => toDependencyRef(edge.task)),
+  };
+}
 
 /**
  * Task / Subtask 行 → 响应 DTO 的字段映射。
@@ -33,10 +108,34 @@ export function parseRepeatRule(raw: string | null): RepeatRule | null {
   }
 }
 
-/** Task 行的 repeatRule 列替换为 DTO 对象（settledToCompletedAt 之前套用）。 */
-export function withRepeatRuleDto<T extends { repeatRule: string | null }>(
+/**
+ * graphPosition 列（TEXT JSON）→ DTO 坐标对象。坏 JSON 归 null。
+ * See ADR 2026-12-14-task-dependency-graph-canvas.
+ */
+export function parseGraphPosition(raw: string | null | undefined): TaskGraphPosition | null {
+  if (!raw) return null;
+  try {
+    return normalizeTaskGraphPosition(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** Task / Project 行的 repeatRule（以及 Task 行的 graphPosition）替换为 DTO 对象。 */
+export function withRepeatRuleDto<
+  T extends { repeatRule: string | null; graphPosition?: string | null },
+>(
   row: T,
-): Omit<T, 'repeatRule'> & { repeatRule: RepeatRule | null } {
+): Omit<T, 'repeatRule' | 'graphPosition'> & {
+  repeatRule: RepeatRule | null;
+} & ('graphPosition' extends keyof T ? { graphPosition: TaskGraphPosition | null } : object) {
   const { repeatRule, ...rest } = row;
-  return { ...rest, repeatRule: parseRepeatRule(repeatRule) };
+  if ('graphPosition' in row) {
+    return {
+      ...rest,
+      repeatRule: parseRepeatRule(repeatRule),
+      graphPosition: parseGraphPosition(row.graphPosition),
+    } as never;
+  }
+  return { ...rest, repeatRule: parseRepeatRule(repeatRule) } as never;
 }

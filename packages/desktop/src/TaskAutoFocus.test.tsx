@@ -179,6 +179,7 @@ function makeEngineLikeBackend(client: QueryClient): TaskBackend {
     },
     deleteAttachment: async () => {},
     reorderAttachments: async () => {},
+    updateTaskGraphPositions: async () => {},
     emptyTrash: async () => ({ deletedTasks: 0, deletedProjects: 0 }),
   } satisfies TaskBackend;
 }

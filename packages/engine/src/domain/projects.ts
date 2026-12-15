@@ -46,6 +46,8 @@ export interface ProjectFields {
   lastReviewedOn: string | null;
   /** Hide Later Items：项目页是否隐藏稍后项；新建不写（空即显示）。 */
   hideLaterItems?: boolean;
+  /** Hide Blocked Items：项目页是否隐藏被阻塞项；新建不写（空即显示）。 */
+  hideBlockedItems?: boolean;
   /** Board View：项目视图模式（LIST / BOARD）；新建不写或为 LIST（空即 LIST）。 */
   viewMode?: ProjectViewMode;
   status: ProjectStatus;
@@ -59,7 +61,9 @@ export type ProjectPatch = Partial<ProjectFields>;
 
 /** 将任意读取值规范化为 ProjectViewMode；空或非法值回退 LIST。 */
 export function resolveProjectViewMode(value: unknown): ProjectViewMode {
-  return value === ProjectViewMode.BOARD ? ProjectViewMode.BOARD : ProjectViewMode.LIST;
+  if (value === ProjectViewMode.BOARD) return ProjectViewMode.BOARD;
+  if (value === ProjectViewMode.GRAPH) return ProjectViewMode.GRAPH;
+  return ProjectViewMode.LIST;
 }
 
 export function planProjectCreate(
@@ -138,6 +142,7 @@ export function planProjectUpdate(
   if (input.areaId !== undefined) patch.areaId = input.areaId;
   if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
   if (input.hideLaterItems !== undefined) patch.hideLaterItems = input.hideLaterItems;
+  if (input.hideBlockedItems !== undefined) patch.hideBlockedItems = input.hideBlockedItems;
   if (input.viewMode !== undefined) patch.viewMode = resolveProjectViewMode(input.viewMode);
   Object.assign(patch, planReviewUpdate(existing, input, 'project', review, zones));
   return patch;

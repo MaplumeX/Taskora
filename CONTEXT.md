@@ -263,8 +263,24 @@ _Avoid_: 账户、帐号
 _Avoid_: 实验功能（若非不稳定实验）、本地开关（它是跨端同步的账号偏好）
 
 **Board View（看板视图）**:
-`Project` 的一种可选展示形态（受 `projectBoard` 可选功能门控，项目级普通同步字段 `Project.viewMode` 取值 `LIST` / `BOARD`，默认 `LIST`，走字段级 LWW）：将项目内未归档的 `Project Heading` 投影为横向列，列顺序即 Heading 的 `Position`，跨列拖拽改写任务的 `headingId` 与 `Position`，与列表视图同源互切。最左侧常驻不可排序的「未分组」列承接无分组任务（仅在 Tag 过滤且无命中时隐藏）。`Duplicate` 与 `Repeat Project Instance` 沿用 `viewMode`；`Review Mode` 跟随项目自身 `viewMode`。
+`Project` 的一种可选展示形态（受 `projectBoard` 可选功能门控，项目级普通同步字段 `Project.viewMode` 取值 `LIST` / `BOARD` / `GRAPH`，默认 `LIST`，走字段级 LWW）：将项目内未归档的 `Project Heading` 投影为横向列，列顺序即 Heading 的 `Position`，跨列拖拽改写任务的 `headingId` 与 `Position`，与列表视图同源互切。最左侧常驻不可排序的「未分组」列承接无分组任务（仅在 Tag 过滤且无命中时隐藏）。`Duplicate` 与 `Repeat Project Instance` 沿用 `viewMode`；`Review Mode` 跟随项目自身 `viewMode`。
 _Avoid_: 独立看板列、状态列（列即 `Project Heading`，不引入并行分组实体或状态模板）
+
+**Dependency Graph View（依赖图视图）**:
+`Project` 的一种可视化有向无环图画布形态（受 `taskDependencies` 可选功能门控，与 `projectBoard` 正交解耦，对应 `Project.viewMode = GRAPH`，快捷键 `toggleProjectGraphView` 默认 `⇧⌘G` / `Ctrl+Shift+G` / `Alt+Shift+G`）：全屏画布铺满主区，仅在原列表页头位置悬浮单行项目标题栏（不含备注、元信息与隐藏开关），展示项目内未移入 Logbook 的全部任务（含孤立任务，自动整理时按 `Position` 排布于主依赖链下方独立区；忽略 `hideLaterItems` / `hideBlockedItems` 与 `⇧⌘E` / `⇧⌘U` 以保持依赖链路完整）与 1-hop 活跃跨项目外部桥接节点（点击经 Reveal 跳转）。节点支持自由拖动并经 `Task.graphPosition`（`{ x, y } | null`，字段级 LWW）跨端同步，换项目、移出项目或单任务 `Duplicate` / `Repeat Instance` 清零，项目 `Duplicate` 与 `Repeat Project Instance` 保留；支持 LR / TB 一键自动整理（单步 `Undo`）、桌面端拖拽端口连线（实时 `blockedByCreatesCycle` 防环）与点边断连、点击/双击展开高图层浮起编辑卡片（不推动周边节点与连线）。关闭 `taskDependencies` 时隐藏切换入口与快捷键并回退列表视图，不改写存储数据。
+_Avoid_: 全局流程图页、甘特图、分组容器框（`Project Heading` 仅作为节点元信息标签展示）
+
+**Task Dependency（任务依赖）**:
+受 `taskDependencies` 可选功能门控的任务间显式前置依赖有向无环图（DAG）：`Task.blockedByIds`（排序去重的 Task id 数组，字段级 LWW，Hub 侧物化为 `TaskDependency` 关系表，对齐 `Task.tagIds` / `TaskTag`）。任意未进 `Trash` 的 `Task` 可跨 `Project` / `Area` 互设前置依赖，移动归属不断裂；写入路径拒绝自依赖与成环，`Sync Hub` 合并后由 `repairEntity` 以虚拟设备 0 确定性断环，读路径带 `visited` 防环。`Repeat Project Instance` 与项目 `Duplicate` 自动将项目内依赖重映射到新任务 id 并丢弃外部依赖；单任务 `Duplicate` 与 `Repeat Instance` 不继承依赖。关闭 `taskDependencies` 时隐藏全部入口与过滤并回退核心形态，不改写存储数据。
+_Avoid_: 顺序项目模式、Sequential Project（不引入隐式按 `Position` 串联）
+
+**Blocked Task（被阻塞任务）**:
+至少存在一条前置 `Task` 仍处于 `ACTIVE` 且未进 `Trash`（含 `Later Item` 与 `Later Project` 内任务）的未了结 `Task`（纯推导，不存储）。前置进入终态（`Completed` / `Cancelled`）、移入 `Trash` 或被归档裁剪（`Archived Logbook`）即解除阻塞；进 `Trash` 保留关系、`Put Back` 放回自动恢复阻塞，`Empty Trash` / Compact 物理清理。启用 `taskDependencies` 时，`Anytime` 默认隐藏被阻塞任务（底部按钮临时展开），`Today` 保留已排期 / `Deadline ≤ 今天` 的任务并标示锁定状态，`Project` / `Area` 弱化展示；勾选框呈单色锁定态禁止直接完成（允许取消），直至前置了结、进废纸篓或解除依赖。
+_Avoid_: 不可用任务、软解锁任务
+
+**Hide Blocked Items（隐藏被阻塞项）**:
+列表底部按钮与快捷键 `toggleBlockedItems`（默认 `⇧⌘U` / `Ctrl+Shift+U` / `Alt+Shift+U`，受 `taskDependencies` 门控）切换的显示状态：`Project` / `Area` 为普通同步布尔字段 `hideBlockedItems`（默认 `false`，字段级 LWW，跨端同步；`Board View` 与 `Hide Later Items` 合并保序）；`Anytime` 默认隐藏、按钮临时展开；`Tag` 详情页为页面临时开关。经 `Quick Find` 或点击依赖链接跳转（Reveal）到被隐藏的阻塞项时，目标视图自动切回显示。
+_Avoid_: 过滤被阻塞（与 `Hide Later Items` 同一交互范式）
 
 ### 界面交互
 

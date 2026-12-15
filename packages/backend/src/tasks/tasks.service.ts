@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  blockedByCreatesCycle,
   deriveSubtaskId,
   planConvertTaskToProject,
   planParentReactivation,
@@ -49,7 +55,14 @@ import {
   loggedProjectIdsFor,
   WITH_SETTLED_STATUSES,
 } from './views';
-import { parseRepeatRule, settledToCompletedAt, withRepeatRuleDto } from './task-dto.mapper';
+import {
+  mapTaskDependencies,
+  parseGraphPosition,
+  parseRepeatRule,
+  settledToCompletedAt,
+  TASK_DEPENDENCY_INCLUDE,
+  withRepeatRuleDto,
+} from './task-dto.mapper';
 
 /** 派生路径需要的 Task 行形状（含标签关系与子任务）。 */
 type TaskRowWithChildren = Prisma.TaskGetPayload<{
@@ -57,6 +70,7 @@ type TaskRowWithChildren = Prisma.TaskGetPayload<{
 }>;
 
 const WITH_TAGS = { tags: { include: { tag: true } } } as const;
+const WITH_TAGS_AND_DEPS = { ...WITH_TAGS, ...TASK_DEPENDENCY_INCLUDE } as const;
 
 /**
  * 任务的 REST 写路径（web 与 Agent）。领域规则（bucket、计划、生命周期、
@@ -72,10 +86,52 @@ export class TasksService {
     private readonly hub: SyncHubService,
   ) {}
 
-  /** 写后的列表 DTO（标签展开、settledAt → completedAt、规则解析）。 */
+  /** 写后的列表 DTO（标签与依赖展开、settledAt → completedAt、规则解析）。 */
   private async listDto(client: Prisma.TransactionClient | PrismaService, id: string) {
-    const row = await client.task.findUniqueOrThrow({ where: { id }, include: WITH_TAGS });
-    return settledToCompletedAt(withRepeatRuleDto({ ...row, tags: row.tags.map((tt) => tt.tag) }));
+    const row = await client.task.findUniqueOrThrow({ where: { id }, include: WITH_TAGS_AND_DEPS });
+    return settledToCompletedAt(
+      withRepeatRuleDto({
+        ...row,
+        tags: row.tags.map((tt) => tt.tag),
+        ...mapTaskDependencies(row),
+      }),
+    );
+  }
+
+  /**
+   * 写前校验 blockedByIds：拒绝自依赖、他用户/不存在的前置与成环写（REST 返回 400）。
+   * See ADR 2026-12-14-task-dependencies.
+   */
+  private async assertValidDependencies(
+    userId: string,
+    taskId: string,
+    blockedByIds: readonly string[] | undefined,
+  ): Promise<void> {
+    if (!blockedByIds || blockedByIds.length === 0) return;
+    if (blockedByIds.includes(taskId)) {
+      throw new BadRequestException('Task cannot depend on itself');
+    }
+    const unique = [...new Set(blockedByIds)];
+    const owned = await this.prisma.task.findMany({
+      where: { id: { in: unique }, userId },
+      select: { id: true },
+    });
+    if (owned.length !== unique.length) {
+      throw new BadRequestException('Dependency task not found');
+    }
+    const edges = await this.prisma.taskDependency.findMany({
+      where: { task: { userId } },
+      select: { taskId: true, dependsOnTaskId: true },
+    });
+    const map = new Map<string, string[]>();
+    for (const edge of edges) {
+      const list = map.get(edge.taskId) ?? [];
+      list.push(edge.dependsOnTaskId);
+      map.set(edge.taskId, list);
+    }
+    if (blockedByCreatesCycle(taskId, unique, (id) => map.get(id))) {
+      throw new BadRequestException('Task dependency cycle detected');
+    }
   }
 
   /**
@@ -225,6 +281,7 @@ export class TasksService {
     }
     const fields = planTaskCreate(dto, await userCalendarZones(this.prisma, userId));
     const id = dto.id ?? randomUUID();
+    await this.assertValidDependencies(userId, id, fields.blockedByIds);
     return this.hub.writeAsHub(userId, async (batch) => {
       // 新任务追加到末尾（与设备 Engine 后端同一口径）
       const { last } = await edgePositions(batch.tx, 'Task', userId);
@@ -350,7 +407,7 @@ export class TasksService {
     const tasks = await this.prisma.task.findMany({
       where,
       orderBy,
-      include: { tags: { include: { tag: true } } },
+      include: WITH_TAGS_AND_DEPS,
     });
     // SQL 只是粗筛；最终过滤按 domain taskMatchesQuery（与设备同一规则）
     // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）；
@@ -371,7 +428,13 @@ export class TasksService {
         ),
     );
     return sortForView(visible, query.view, (task) => task.settledAt).map((t) =>
-      settledToCompletedAt(withRepeatRuleDto({ ...t, tags: t.tags.map((tt) => tt.tag) })),
+      settledToCompletedAt(
+        withRepeatRuleDto({
+          ...t,
+          tags: t.tags.map((tt) => tt.tag),
+          ...mapTaskDependencies(t),
+        }),
+      ),
     );
   }
 
@@ -442,7 +505,7 @@ export class TasksService {
           : {}),
       },
       include: {
-        ...WITH_TAGS,
+        ...WITH_TAGS_AND_DEPS,
         subtasks: {
           where: { title: contains },
           // 只有 Tag 条件时不需要 Subtask 命中
@@ -462,7 +525,12 @@ export class TasksService {
     return hits.map(({ task, matchedSubtasks, rank }) => ({
       // 这里的 subtasks 只是命中的那部分，不作为任务的子任务列表下发
       task: settledToCompletedAt(
-        withRepeatRuleDto({ ...task, tags: task.tags.map((tt) => tt.tag), subtasks: undefined }),
+        withRepeatRuleDto({
+          ...task,
+          tags: task.tags.map((tt) => tt.tag),
+          ...mapTaskDependencies(task),
+          subtasks: undefined,
+        }),
       ),
       matchedSubtasks: matchedSubtasks.map(({ id, title }) => ({ id, title })),
       rank,
@@ -475,7 +543,7 @@ export class TasksService {
       include: {
         subtasks: true,
         attachments: true,
-        tags: { include: { tag: true } },
+        ...WITH_TAGS_AND_DEPS,
       },
     });
     if (!task) {
@@ -485,6 +553,7 @@ export class TasksService {
     return settledToCompletedAt({
       ...withRepeatRuleDto(rest),
       tags: taskTags.map((tt) => tt.tag),
+      ...mapTaskDependencies(task),
       subtasks: sortByPosition(subtasks).map(settledToCompletedAt),
       attachments: sortByPosition(attachments),
     });
@@ -493,10 +562,17 @@ export class TasksService {
   async update(userId: string, id: string, dto: UpdateTaskDto) {
     const existing = await this.requireTask(this.prisma, userId, id);
     const patch = planTaskUpdate(
-      { ...existing, repeatRule: parseRepeatRule(existing.repeatRule) },
+      {
+        ...existing,
+        repeatRule: parseRepeatRule(existing.repeatRule),
+        graphPosition: parseGraphPosition(existing.graphPosition),
+      },
       dto,
       await userCalendarZones(this.prisma, userId),
     );
+    if (dto.blockedByIds !== undefined) {
+      await this.assertValidDependencies(userId, id, dto.blockedByIds);
+    }
     return this.hub.writeAsHub(userId, async (batch) => {
       // 全量 set 语义：tagIds 传 undefined 不动；传数组则整组替换
       await batch.write('task', id, toWireFields(patch));

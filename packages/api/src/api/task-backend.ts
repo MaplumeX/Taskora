@@ -15,6 +15,7 @@ import type {
   CreateTaskDto,
   FeedView,
   SubtaskResponseDto,
+  TaskGraphPosition,
   TaskResponseDto,
   TaskSearchHit,
   UpdateAttachmentDto,
@@ -36,6 +37,10 @@ export interface TaskBackend {
   getFeed(view: FeedView): Promise<import('@taskora/shared').FeedItem[]>;
   createTask(data: CreateTaskDto): Promise<TaskResponseDto>;
   updateTask(id: string, data: UpdateTaskDto): Promise<TaskResponseDto>;
+  /** 批量更新多个任务的依赖图画布坐标：Engine 模式下单事务单次通知，避免中途回弹闪烁。 */
+  updateTaskGraphPositions(
+    patches: ReadonlyArray<{ id: string; graphPosition: TaskGraphPosition | null }>,
+  ): Promise<void>;
   deleteTask(id: string): Promise<void>;
   restoreTask(id: string): Promise<TaskResponseDto>;
   /**

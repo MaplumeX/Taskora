@@ -402,6 +402,17 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
   },
   // 17 → 18：project 增加 viewMode（看板视图，ADR 2026-12-14-project-board-view）；存量为空即 LIST。
   (storage) => addColumnIfMissing(storage, 'project', 'viewMode', 'TEXT'),
+  // 18 → 19：task 增加 blockedByIds，project / area 增加 hideBlockedItems（任务依赖）。
+  // See ADR 2026-12-14-task-dependencies.
+  async (storage) => {
+    await addColumnIfMissing(storage, 'task', 'blockedByIds', 'TEXT');
+    for (const table of ['project', 'area']) {
+      await addColumnIfMissing(storage, table, 'hideBlockedItems', 'INTEGER');
+    }
+  },
+  // 19 → 20：task 增加 graphPosition（依赖图自由画布同步坐标）。
+  // See ADR 2026-12-14-task-dependency-graph-canvas.
+  (storage) => addColumnIfMissing(storage, 'task', 'graphPosition', 'TEXT'),
 ];
 
 /** 当前代码的副本 schema 版本。 */

@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { TaskResponseDto } from '@taskora/shared';
 import { Start, TaskStatus } from '@taskora/shared';
 
-import { setWindowOpener, useSelectionStore } from '@taskora/api';
+import { setWindowOpener, usePreferencesStore, useSelectionStore } from '@taskora/api';
 
 import { TaskItem } from './TaskItem';
 
@@ -378,5 +378,66 @@ describe('TaskContextMenu — 在项目中显示', () => {
       altKey: true,
     });
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/project-1');
+  });
+});
+
+describe('TaskContextMenu & TaskItem — 被阻塞任务锁定', () => {
+  const blockedTask: TaskResponseDto = {
+    ...baseTask,
+    blockedByIds: ['pred-1'],
+    blockedBy: [
+      {
+        id: 'pred-1',
+        title: 'Design spec',
+        status: TaskStatus.ACTIVE,
+        trashedAt: null,
+        projectId: null,
+        areaId: null,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSelectionStore.getState().clearSelection();
+    usePreferencesStore.setState({ features: { taskDependencies: true } });
+  });
+
+  it('开启任务依赖时：复选框显示锁且不可勾选，右键菜单禁用「标记完成」', async () => {
+    const user = userEvent.setup();
+    const onToggleComplete = vi.fn();
+    withQueryClient(
+      <TaskItem task={blockedTask} onToggleComplete={onToggleComplete} onRowClick={() => {}} />,
+    );
+
+    const checkbox = screen.getByRole('checkbox');
+    expect(checkbox).toHaveAttribute('data-locked', 'true');
+    expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+    expect(checkbox.querySelector('svg')).toHaveClass('lucide-lock');
+
+    await user.click(checkbox);
+    expect(onToggleComplete).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(screen.getByText('My task'));
+    const completeBtn = await screen.findByRole('button', { name: /^(Mark Complete|标记完成)$/ });
+    expect(completeBtn).toHaveAttribute('aria-disabled', 'true');
+    await user.click(completeBtn);
+    expect(completeMock).not.toHaveBeenCalled();
+  });
+
+  it('关闭任务依赖时：同一任务不锁定，可正常完成', async () => {
+    usePreferencesStore.setState({ features: { taskDependencies: false } });
+    const user = userEvent.setup();
+    withQueryClient(
+      <TaskItem task={blockedTask} onToggleComplete={() => {}} onRowClick={() => {}} />,
+    );
+
+    expect(screen.getByRole('checkbox')).not.toHaveAttribute('data-locked');
+
+    fireEvent.contextMenu(screen.getByText('My task'));
+    const completeBtn = await screen.findByRole('button', { name: /^(Mark Complete|标记完成)$/ });
+    expect(completeBtn).not.toHaveAttribute('aria-disabled');
+    await user.click(completeBtn);
+    expect(completeMock).toHaveBeenCalledWith('task-1', expect.anything());
   });
 });

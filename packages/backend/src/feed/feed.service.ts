@@ -33,7 +33,12 @@ import {
   type TaskView,
 } from '../tasks/views';
 import { buildProjectViewWhere, type ProjectView } from '../projects/views';
-import { parseRepeatRule } from '../tasks/task-dto.mapper';
+import {
+  mapTaskDependencies,
+  parseRepeatRule,
+  TASK_DEPENDENCY_INCLUDE,
+  type RawTaskDependencies,
+} from '../tasks/task-dto.mapper';
 import { archivedTaskWhere } from '../sync/snapshot-pages';
 
 /** Logbook 归档一页的缺省条数。 */
@@ -41,7 +46,7 @@ const ARCHIVE_PAGE_SIZE = 50;
 
 type TaskWithTags = Awaited<ReturnType<PrismaService['task']['findMany']>>[number] & {
   tags: Array<{ tag: Parameters<typeof mapTag>[0] }>;
-};
+} & RawTaskDependencies;
 
 function toTaskFeedItem(t: TaskWithTags): TaskFeedItem {
   return {
@@ -67,6 +72,7 @@ function toTaskFeedItem(t: TaskWithTags): TaskFeedItem {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     tags: t.tags.map((tt) => mapTag(tt.tag)),
+    ...mapTaskDependencies(t),
   };
 }
 
@@ -203,7 +209,7 @@ export class FeedService {
     const [tasks, projects] = await Promise.all([
       this.prisma.task.findMany({
         where: { userId, ...buildTaskViewWhere(view as TaskView, keepsSettled) },
-        include: { tags: { include: { tag: true } } },
+        include: { tags: { include: { tag: true } }, ...TASK_DEPENDENCY_INCLUDE },
       }),
       feedIncludesProjects(view)
         ? this.prisma.project.findMany({

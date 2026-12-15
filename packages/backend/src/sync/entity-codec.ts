@@ -18,6 +18,7 @@ import { Prisma } from '@prisma/client';
 import {
   HeadingStatus,
   normalizeReviewInterval,
+  normalizeTaskGraphPosition,
   ProjectStatus,
   ProjectViewMode,
   Start,
@@ -49,6 +50,8 @@ export interface EntityCodec {
   boolFields?: Set<string>;
   /** tagIds 物化关系（无则 tagIds 不存在）。 */
   tagRelation?: { model: string; fk: string; relation: string };
+  /** blockedByIds 物化关系（TaskDependency，ADR 2026-12-14-task-dependencies）。 */
+  dependencyRelation?: { model: string; fk: string; targetFk: string; relation: string };
 }
 
 const CODECS: Record<SyncEntity, EntityCodec> = {
@@ -69,8 +72,15 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
       start: new Set(Object.values(Start)),
       status: new Set(Object.values(TaskStatus)),
     },
-    jsonFields: new Set(['repeatRule']),
+    jsonFields: new Set(['repeatRule', 'graphPosition']),
+    jsonNormalizers: { graphPosition: normalizeTaskGraphPosition },
     tagRelation: { model: 'taskTag', fk: 'taskId', relation: 'tags' },
+    dependencyRelation: {
+      model: 'taskDependency',
+      fk: 'taskId',
+      targetFk: 'dependsOnTaskId',
+      relation: 'blockedBy',
+    },
   },
   subtask: {
     entity: 'subtask',
@@ -102,7 +112,7 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
     },
     jsonFields: new Set(['repeatRule', 'reviewInterval']),
     jsonNormalizers: { reviewInterval: normalizeReviewInterval },
-    boolFields: new Set(['hideLaterItems']),
+    boolFields: new Set(['hideLaterItems', 'hideBlockedItems']),
     tagRelation: { model: 'projectTag', fk: 'projectId', relation: 'tags' },
   },
   'project-heading': {
@@ -121,7 +131,7 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
     enumFields: {},
     jsonFields: new Set(['reviewInterval']),
     jsonNormalizers: { reviewInterval: normalizeReviewInterval },
-    boolFields: new Set(['hideLaterItems']),
+    boolFields: new Set(['hideLaterItems', 'hideBlockedItems']),
     tagRelation: { model: 'areaTag', fk: 'areaId', relation: 'tags' },
   },
   tag: {
@@ -166,10 +176,17 @@ export function delegate(prisma: unknown, model: string): PrismaDelegate {
 
 export function includeFor(
   codec: EntityCodec,
-): Record<string, { select: { tagId: boolean } }> | undefined {
-  return codec.tagRelation
-    ? { [codec.tagRelation.relation]: { select: { tagId: true } } }
-    : undefined;
+): Record<string, { select: Record<string, boolean> }> | undefined {
+  const include: Record<string, { select: Record<string, boolean> }> = {};
+  if (codec.tagRelation) {
+    include[codec.tagRelation.relation] = { select: { tagId: true } };
+  }
+  if (codec.dependencyRelation) {
+    include[codec.dependencyRelation.relation] = {
+      select: { [codec.dependencyRelation.targetFk]: true },
+    };
+  }
+  return Object.keys(include).length > 0 ? include : undefined;
 }
 
 export async function loadRow(
@@ -246,7 +263,9 @@ function normalizeForCompare(codec: EntityCodec, field: string, value: unknown):
     const ms = Date.parse(value);
     return Number.isNaN(ms) ? value : new Date(ms).toISOString();
   }
-  if (field === 'tagIds' && Array.isArray(value)) return [...value].sort();
+  if ((field === 'tagIds' || field === 'blockedByIds') && Array.isArray(value)) {
+    return [...new Set(value.filter((item): item is string => typeof item === 'string'))].sort();
+  }
   return value;
 }
 
@@ -265,6 +284,13 @@ function wireValueOf(codec: EntityCodec, row: PrismaRow, fieldName: string): unk
   if (fieldName === 'tagIds' && codec.tagRelation) {
     const relationRows = (row[codec.tagRelation.relation] ?? []) as Array<{ tagId: string }>;
     return relationRows.map((entry) => entry.tagId).sort();
+  }
+  if (fieldName === 'blockedByIds' && codec.dependencyRelation) {
+    const relationRows = (row[codec.dependencyRelation.relation] ?? []) as Array<
+      Record<string, string>
+    >;
+    const targetFk = codec.dependencyRelation.targetFk;
+    return relationRows.map((entry) => entry[targetFk]).sort();
   }
   const value = row[fieldName];
   if (codec.dateFields.has(fieldName) && value instanceof Date) return value.toISOString();
@@ -347,6 +373,20 @@ export function toPrismaData(
       // 去重：关系表主键是 (实体, tagId)，重复 id 会让整条写失败
       const create = [...new Set(tagIds as string[])].map((tagId) => ({ tagId }));
       data[codec.tagRelation.relation] =
+        mode === 'create' ? { create } : { deleteMany: {}, create };
+      continue;
+    }
+    if (fieldName === 'blockedByIds' && codec.dependencyRelation) {
+      const blockedByIds = fields[fieldName];
+      if (!Array.isArray(blockedByIds) || blockedByIds.some((id) => typeof id !== 'string')) {
+        rejected.push(fieldName);
+        continue;
+      }
+      const targetFk = codec.dependencyRelation.targetFk;
+      const create = [...new Set(blockedByIds as string[])].map((depId) => ({
+        [targetFk]: depId,
+      }));
+      data[codec.dependencyRelation.relation] =
         mode === 'create' ? { create } : { deleteMany: {}, create };
       continue;
     }

@@ -8,6 +8,7 @@ import {
   IsArray,
   IsInt,
   IsIn,
+  IsNumber,
   Matches,
   Max,
   Min,
@@ -50,6 +51,14 @@ export class RepeatRuleDto {
   until?: string | null;
 }
 
+export class TaskGraphPositionDto {
+  @IsNumber()
+  x!: number;
+
+  @IsNumber()
+  y!: number;
+}
+
 export class CreateTaskDto {
   @IsString()
   title!: string;
@@ -90,6 +99,16 @@ export class CreateTaskDto {
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  blockedByIds?: string[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TaskGraphPositionDto)
+  graphPosition?: TaskGraphPositionDto | null;
 }
 
 export class UpdateTaskDto {
@@ -137,6 +156,16 @@ export class UpdateTaskDto {
   @IsArray()
   @IsString({ each: true })
   tagIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  blockedByIds?: string[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TaskGraphPositionDto)
+  graphPosition?: TaskGraphPositionDto | null;
 }
 
 export class TaskQueryDto {

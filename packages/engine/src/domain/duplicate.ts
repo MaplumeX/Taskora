@@ -15,7 +15,7 @@ import { deriveAttachmentId, deriveSubtaskId } from '../repeat';
 import { resolveProjectStart, resolveTaskStart } from './start';
 import { dateKeyOf, type CalendarZones } from './calendar';
 import { sortByEffectivePosition } from './order';
-import type { ProjectFields } from './projects';
+import { resolveProjectViewMode, type ProjectFields } from './projects';
 import {
   copyAttachment,
   type RepeatAttachmentFields,
@@ -86,6 +86,8 @@ export function planTaskDuplicate(
       headingId: source.headingId,
       areaId: source.areaId,
       tagIds: [...source.tagIds],
+      blockedByIds: [],
+      graphPosition: null,
     },
     subtasksFor: (copyId) =>
       ordered.map((subtask, index) => ({
@@ -136,6 +138,7 @@ export function planProjectDuplicate(
 } {
   const start = resolveProjectStart(source.start);
   const scheduledDate = start === Start.SOMEDAY ? null : dateKeyOf(source.scheduledDate, zones);
+  const viewMode = resolveProjectViewMode(source.viewMode);
   return {
     project: {
       title: source.title,
@@ -147,7 +150,7 @@ export function planProjectDuplicate(
       repeatSourceId: null,
       occurrenceDate: scheduledDate != null ? dateKeyOf(source.occurrenceDate, zones) : null,
       ...planReviewSchedule(review, 'project', { reviewInterval: source.reviewInterval }),
-      ...(source.viewMode === ProjectViewMode.BOARD ? { viewMode: ProjectViewMode.BOARD } : {}),
+      ...(viewMode !== ProjectViewMode.LIST ? { viewMode } : {}),
       status: ProjectStatus.ACTIVE,
       completedAt: null,
       trashedAt: null,

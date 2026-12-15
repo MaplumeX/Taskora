@@ -602,6 +602,7 @@ export class SyncHubService implements OnModuleInit {
     // （别的项目的分组、Someday 带提醒……）时纠正，以必胜时钟下发。
     const headingOwner = await this.loadHeadingOwner(tx, entity, outcome.fields);
     const tagParents = await this.loadTagParents(tx, userId, entity, outcome);
+    const taskDependencies = await this.loadTaskDependencies(tx, userId, entity, outcome);
     applyRepairs(
       entity,
       id,
@@ -610,6 +611,7 @@ export class SyncHubService implements OnModuleInit {
         headingProject: (headingId) =>
           headingId === headingOwner?.id ? headingOwner.projectId : undefined,
         tagParent: (tagId) => tagParents.get(tagId),
+        taskBlockedBy: (taskId) => taskDependencies.get(taskId),
       },
       bumpClock,
     );
@@ -835,6 +837,38 @@ export class SyncHubService implements OnModuleInit {
       select: { id: true, parentId: true },
     })) as Array<{ id: string; parentId: string | null }>;
     return new Map(rows.map((row) => [row.id, row.parentId]));
+  }
+
+  /**
+   * 断环探针（Task Dependencies）：只有这次合并写了 Task 的非空 blockedByIds 才可能成环，
+   * 此时读该用户全部依赖边构造邻接表供 repairEntity 确定性断环。
+   * See ADR 2026-12-14-task-dependencies.
+   */
+  private async loadTaskDependencies(
+    tx: unknown,
+    userId: string,
+    entity: SyncEntity,
+    outcome: { appliedFields: string[]; fields: Record<string, unknown> },
+  ): Promise<Map<string, string[]>> {
+    if (
+      entity !== 'task' ||
+      !outcome.appliedFields.includes('blockedByIds') ||
+      !Array.isArray(outcome.fields.blockedByIds) ||
+      outcome.fields.blockedByIds.length === 0
+    ) {
+      return new Map();
+    }
+    const rows = (await delegate(tx, 'taskDependency').findMany({
+      where: { task: { userId } },
+      select: { taskId: true, dependsOnTaskId: true },
+    })) as Array<{ taskId: string; dependsOnTaskId: string }>;
+    const map = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = map.get(row.taskId) ?? [];
+      list.push(row.dependsOnTaskId);
+      map.set(row.taskId, list);
+    }
+    return map;
   }
 
   /** 同一实体的跨实例事务锁；行存在时再取 FOR UPDATE，与普通 REST 写互斥。 */

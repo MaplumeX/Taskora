@@ -1,4 +1,5 @@
 import type { TagResponseDto } from './tag.dto';
+import type { TaskDependencyRef } from './task.dto';
 import type { RepeatRule } from './repeat-rule.dto';
 import { Start, TaskStatus } from '../enums/task.enum';
 import { ProjectStatus } from '../enums/project.enum';
@@ -56,6 +57,9 @@ export interface TaskFeedItem extends FeedItemBase {
   projectId: string | null;
   headingId: string | null;
   areaId: string | null;
+  blockedByIds?: string[];
+  blockedBy?: TaskDependencyRef[];
+  blocks?: TaskDependencyRef[];
 }
 
 export interface ProjectFeedItem extends FeedItemBase {

@@ -391,6 +391,11 @@ export class InMemorySyncHub {
           if (!row) return undefined;
           return typeof row.fields.parentId === 'string' ? row.fields.parentId : null;
         },
+        taskBlockedBy: (taskId) => {
+          const row = state.entities.get(`task:${taskId}`);
+          if (!row || !Array.isArray(row.fields.blockedByIds)) return undefined;
+          return row.fields.blockedByIds as string[];
+        },
       },
       bumpClock,
     );
@@ -436,7 +441,10 @@ export class InMemorySyncHub {
       merged.fields.updatedAt = new Date(maxWall).toISOString();
     }
     if (Array.isArray(merged.fields.tagIds)) {
-      merged.fields.tagIds = [...(merged.fields.tagIds as string[])].sort();
+      merged.fields.tagIds = [...new Set(merged.fields.tagIds as string[])].sort();
+    }
+    if (Array.isArray(merged.fields.blockedByIds)) {
+      merged.fields.blockedByIds = [...new Set(merged.fields.blockedByIds as string[])].sort();
     }
     state.entities.set(key, merged);
     this.publish(state, {
@@ -484,6 +492,16 @@ export class InMemorySyncHub {
       if (state.entities.delete(key)) removed.push(id);
     }
     if (removed.length > 0) {
+      if (entity === 'task') {
+        const removedSet = new Set(removed);
+        for (const [key, entry] of state.entities) {
+          if (!key.startsWith('task:') || !Array.isArray(entry.fields.blockedByIds)) continue;
+          const prev = entry.fields.blockedByIds as string[];
+          if (prev.some((depId) => removedSet.has(depId))) {
+            entry.fields.blockedByIds = prev.filter((depId) => !removedSet.has(depId));
+          }
+        }
+      }
       this.publish(state, { kind: 'compact', seq: 0, entity, ids: removed });
     }
   }

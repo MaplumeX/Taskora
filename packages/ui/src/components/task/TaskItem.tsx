@@ -2,6 +2,7 @@ import {
   extendSelectionTo,
   toggleRowSelection,
   useCalendarDay,
+  useFeatureEnabled,
   useMultiSelectStore,
   useSelectionStore,
   parseCalendarDate,
@@ -16,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { CalendarDays, ListChecks } from 'lucide-react';
 
-import { Start, type TaskResponseDto } from '@taskora/shared';
+import { activeBlockedByOf, isTaskBlocked, Start, type TaskResponseDto } from '@taskora/shared';
 
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -96,11 +97,26 @@ export const TaskItem = React.memo(function TaskItem({
   const { t } = useTranslation();
   const { data: liveTask } = useTaskQuery(task.id);
   const current = liveTask ?? task;
+  const depsEnabled = useFeatureEnabled('taskDependencies');
+  const blocked = depsEnabled && isTaskBlocked(current);
   const completed = current.status === 'COMPLETED';
   const cancelled = current.status === 'CANCELLED';
   // 已了结（完成或取消）：标题置灰弱化；取消另加删除线（ADR 2026-09-19-task-terminal-state-settled-at）。
   // Logbook 场景（plainSettledTitle）例外：不置灰，仅取消态保留删除线。
   const settled = completed || cancelled;
+  const activeBlockers = blocked && !settled ? activeBlockedByOf(current) : [];
+  const lockedReason =
+    activeBlockers.length === 1
+      ? t('task:blockedLockHintSingle', {
+          title: activeBlockers[0].title || t('task:newTaskPlaceholder'),
+        })
+      : activeBlockers.length > 1
+        ? t('task:blockedLockHintMultiple', {
+            title: activeBlockers[0].title || t('task:newTaskPlaceholder'),
+            count: activeBlockers.length,
+            otherCount: activeBlockers.length - 1,
+          })
+        : undefined;
   const expanded = selectionState === 'expanded';
   // 详情区的挂载与开合分离：展开时先以 0fr 挂载、下一帧过渡到 1fr；收起时先过渡
   // 到 0fr，结束后再卸载。展开与收起共用 EXPAND_MS 与同一缓动曲线。
@@ -237,11 +253,15 @@ export const TaskItem = React.memo(function TaskItem({
   };
 
   const settlePreview = useTaskSettlePreview();
+  const guardedToggleComplete = React.useCallback(() => {
+    if (blocked && !settled) return;
+    onToggleComplete();
+  }, [blocked, settled, onToggleComplete]);
   const {
     pendingComplete,
     exiting,
     toggle: handleToggle,
-  } = useCompletionRhythm(settled, onToggleComplete, {
+  } = useCompletionRhythm(settled, guardedToggleComplete, {
     show: () => settlePreview.show(task.id),
     clear: () => settlePreview.clear(task.id),
   });
@@ -266,6 +286,7 @@ export const TaskItem = React.memo(function TaskItem({
     <div
       data-task-item
       data-task-variant={variant}
+      data-blocked={blocked ? 'true' : undefined}
       aria-selected={
         selectionState === 'selected' || selectionState === 'expanded' ? true : undefined
       }
@@ -407,6 +428,8 @@ export const TaskItem = React.memo(function TaskItem({
                         <TaskCheckbox
                           checked={completed || pendingComplete}
                           cancelled={cancelled}
+                          locked={blocked}
+                          lockedReason={lockedReason}
                           someday={task.start === Start.SOMEDAY}
                           onToggle={handleToggle}
                         />
@@ -457,9 +480,11 @@ export const TaskItem = React.memo(function TaskItem({
                                 : cancelled
                                   ? 'text-muted-foreground line-through'
                                   : 'text-muted-foreground'
-                              : current.title
-                                ? 'text-foreground'
-                                : 'text-muted-foreground',
+                              : blocked
+                                ? 'text-muted-foreground'
+                                : current.title
+                                  ? 'text-foreground'
+                                  : 'text-muted-foreground',
                           )}
                         >
                           {current.title || t('task:newTaskPlaceholder')}
@@ -507,6 +532,8 @@ export const TaskItem = React.memo(function TaskItem({
                       <TaskCheckbox
                         checked={completed || pendingComplete}
                         cancelled={cancelled}
+                        locked={blocked}
+                        lockedReason={lockedReason}
                         someday={task.start === Start.SOMEDAY}
                         onToggle={handleToggle}
                       />
@@ -586,9 +613,11 @@ export const TaskItem = React.memo(function TaskItem({
                                   : cancelled
                                     ? 'text-muted-foreground line-through'
                                     : 'text-muted-foreground'
-                                : current.title
-                                  ? 'text-foreground'
-                                  : 'text-muted-foreground',
+                                : blocked
+                                  ? 'text-muted-foreground'
+                                  : current.title
+                                    ? 'text-foreground'
+                                    : 'text-muted-foreground',
                             )}
                           >
                             {current.title || t('task:newTaskPlaceholder')}

@@ -61,6 +61,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get taskTag() {
     return this.extended.taskTag;
   }
+  get taskDependency() {
+    return this.extended.taskDependency;
+  }
   get projectTag() {
     return this.extended.projectTag;
   }

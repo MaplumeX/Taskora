@@ -83,6 +83,14 @@ export {
   type TaskSearchOptions,
 } from './search';
 export {
+  blockedByCreatesCycle,
+  planSequentialChain,
+  remapProjectBlockedByIds,
+  stripCycleDependencies,
+  topologicalTaskOrder,
+  type TaskBlockedByProbe,
+} from './dependencies';
+export {
   planConvertTaskToProject,
   planParentReactivation,
   planTaskComplete,

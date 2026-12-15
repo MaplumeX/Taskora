@@ -6,12 +6,13 @@ import { useTranslation } from 'react-i18next';
 import { DragOverlay, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 
-import { ProjectStatus } from '@taskora/shared';
+import { isTaskBlocked, ProjectStatus } from '@taskora/shared';
 import type { FeedItem, ProjectResponseDto } from '@taskora/shared';
 
 import {
   useAreasQuery,
   useEffectiveTags,
+  useFeatureEnabled,
   useSelectionScope,
   useTaskRowSelection,
   useUpdateArea,
@@ -30,6 +31,7 @@ import { ProjectFeedRow } from '@/components/feed/ProjectFeedRow';
 import { SortableProjectRow } from '@/components/project/DraggableProjectRow';
 import { LaterItemSections } from '@/components/project/LaterItemSections';
 import { projectFeedItem, taskFeedItem } from '@/components/feed/feedItems';
+import { BlockedItemsToggle } from '@/components/common/BlockedItemsToggle';
 import { LaterItemsToggle } from '@/components/common/LaterItemsToggle';
 import { Collapse } from '@/components/ui/collapse';
 import { flashRevealedRows } from '../lib/laterReveal';
@@ -133,6 +135,23 @@ export default function AreaDetail() {
     );
   };
   const { selectedIds, expandedId } = useTaskRowSelection();
+  const depsEnabled = useFeatureEnabled('taskDependencies');
+  const hideBlocked = depsEnabled && area?.hideBlockedItems === true;
+  const blockedCount = useMemo(
+    () => (depsEnabled ? activeTasks.filter((task) => isTaskBlocked(task)).length : 0),
+    [depsEnabled, activeTasks],
+  );
+  const shownActiveTasks = useMemo(() => {
+    if (!hideBlocked || blockedCount === 0) return activeTasks;
+    return activeTasks.filter((task) => !isTaskBlocked(task) || task.id === expandedId);
+  }, [hideBlocked, blockedCount, activeTasks, expandedId]);
+  const toggleBlockedItems = () => {
+    if (!area) return;
+    updateArea.mutate(
+      { id: area.id, data: { hideBlockedItems: !hideBlocked } },
+      { onError: () => toast.error(t('common:saveFailed')) },
+    );
+  };
 
   const [activeProjectId, setActiveProjectId] = React.useState<string | null>(null);
   const projectIds = useMemo(() => new Set(orderedProjects.map((p) => p.id)), [orderedProjects]);
@@ -240,7 +259,7 @@ export default function AreaDetail() {
         <p className="py-8 text-center text-sm text-destructive">{t('common:loadFailed')}</p>
       ) : (
         // 页头已表达区域归属，行上不再重复归属小字。
-        <TaskListView tasks={activeTasks} hideEmptyState hideOwnership selectionRank={1} />
+        <TaskListView tasks={shownActiveTasks} hideEmptyState hideOwnership selectionRank={1} />
       )}
 
       {/* 稍后项放在页面最下方（活跃项目与任务之后），可整块隐藏（Hide Later Items）。
@@ -258,7 +277,16 @@ export default function AreaDetail() {
         </Collapse>
       )}
       {area && !isLoading && !isError ? (
-        <LaterItemsToggle count={laterItems.length} hidden={hideLater} onToggle={toggleLaterItems} />
+        <div className="flex flex-wrap items-center gap-2">
+          <LaterItemsToggle count={laterItems.length} hidden={hideLater} onToggle={toggleLaterItems} />
+          {depsEnabled && (
+            <BlockedItemsToggle
+              count={blockedCount}
+              hidden={hideBlocked}
+              onToggle={toggleBlockedItems}
+            />
+          )}
+        </div>
       ) : null}
 
       </div>

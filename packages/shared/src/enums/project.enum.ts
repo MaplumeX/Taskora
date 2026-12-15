@@ -6,5 +6,6 @@ export enum ProjectStatus {
 export enum ProjectViewMode {
   LIST = 'LIST',
   BOARD = 'BOARD',
+  GRAPH = 'GRAPH',
 }
 

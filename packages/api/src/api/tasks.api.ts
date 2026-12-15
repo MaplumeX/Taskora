@@ -30,6 +30,12 @@ export function updateTask(...args: Parameters<typeof import('./tasks.api.rest')
   return currentTaskBackend().updateTask(...args);
 }
 
+export function updateTaskGraphPositions(
+  ...args: Parameters<typeof import('./tasks.api.rest').updateTaskGraphPositions>
+) {
+  return currentTaskBackend().updateTaskGraphPositions(...args);
+}
+
 export function deleteTask(...args: Parameters<typeof import('./tasks.api.rest').deleteTask>) {
   return currentTaskBackend().deleteTask(...args);
 }

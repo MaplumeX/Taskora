@@ -57,6 +57,11 @@ export class UpdateAreaDto {
   @IsOptional()
   @IsBoolean()
   hideLaterItems?: boolean;
+
+  /** Hide Blocked Items：是否隐藏被阻塞项。 */
+  @IsOptional()
+  @IsBoolean()
+  hideBlockedItems?: boolean;
 }
 
 export class ReorderDto {

@@ -29,6 +29,7 @@ type PrismaMapping =
 
 const TAG_RELATIONS: Partial<Record<string, { kind: 'relation'; relation: string }>> = {
   tagIds: { kind: 'relation', relation: 'TaskTag' },
+  blockedByIds: { kind: 'relation', relation: 'TaskDependency' },
 };
 
 function prismaModels(): Map<string, Map<string, { type: string; kind: string }>> {

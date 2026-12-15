@@ -9,12 +9,15 @@
 
 import {
   HeadingStatus,
+  normalizeBlockedByIds,
+  normalizeTaskGraphPosition,
   ProjectStatus,
   SETTLED_TASK_STATUSES,
   Start,
   TaskStatus,
   type CreateTaskDto,
   type RepeatRule,
+  type TaskGraphPosition,
   type UpdateTaskDto,
   type ReviewInterval,
 } from '@taskora/shared';
@@ -45,6 +48,8 @@ export interface TaskFields {
   headingId: string | null;
   areaId: string | null;
   tagIds: string[];
+  blockedByIds?: string[];
+  graphPosition?: TaskGraphPosition | null;
 }
 
 export type TaskPatch = Partial<TaskFields>;
@@ -73,6 +78,8 @@ export function planTaskCreate(input: CreateTaskDto, zones: CalendarZones): Task
     headingId: input.projectId ? (input.headingId ?? null) : null,
     areaId: input.areaId ?? null,
     tagIds: input.tagIds ?? [],
+    blockedByIds: normalizeBlockedByIds(input.blockedByIds, input.id),
+    graphPosition: input.projectId ? normalizeTaskGraphPosition(input.graphPosition) : null,
   };
 }
 
@@ -88,6 +95,7 @@ export interface TaskUpdateBase {
   /** 现有重复规则与出现日：改期时推导出现日（recurring-tasks-v4）。 */
   repeatRule?: unknown;
   occurrenceDate?: unknown;
+  graphPosition?: unknown;
 }
 
 /**
@@ -172,6 +180,14 @@ export function planTaskUpdate(
   if (input.projectId !== undefined || toInbox) patch.projectId = projectId;
   if (input.areaId !== undefined || toInbox) patch.areaId = areaId;
   if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
+  if (input.blockedByIds !== undefined) patch.blockedByIds = normalizeBlockedByIds(input.blockedByIds);
+  if (input.graphPosition !== undefined) {
+    patch.graphPosition = projectId ? normalizeTaskGraphPosition(input.graphPosition) : null;
+  } else if (projectId !== (existing.projectId ?? null) && existing.graphPosition != null) {
+    // 换项目或移出项目时清除旧画布坐标，避免在新项目依赖图中偏移到无关坐标。
+    // See ADR 2026-12-14-task-dependency-graph-canvas.
+    patch.graphPosition = null;
+  }
   if (projectId !== (existing.projectId ?? null) && existing.headingId != null) {
     patch.headingId = null;
   }

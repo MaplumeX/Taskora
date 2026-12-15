@@ -37,6 +37,7 @@ export interface UpdateProjectDto {
   nextReviewDate?: string;
   /** Hide Later Items：是否隐藏稍后项（列表页的显示状态）。 */
   hideLaterItems?: boolean;
+  hideBlockedItems?: boolean;
   /** 视图模式（LIST / BOARD）。 */
   viewMode?: ProjectViewMode;
 }
@@ -73,6 +74,7 @@ export interface ProjectResponseDto {
   lastReviewedOn?: string | null;
   /** Hide Later Items：是否隐藏稍后项；缺省为显示。 */
   hideLaterItems?: boolean;
+  hideBlockedItems?: boolean;
   /** 视图模式（LIST / BOARD）；缺省 LIST。 */
   viewMode?: ProjectViewMode;
   completedAt: string | null;

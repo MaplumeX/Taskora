@@ -67,6 +67,12 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('headingId'),
       f('areaId'),
       f('tagIds', { json: true }),
+      // Task Dependencies（可选功能）：前置任务 id 数组，wire 与副本排序去重。
+      // See ADR 2026-12-14-task-dependencies.
+      f('blockedByIds', { json: true }),
+      // Dependency Graph Canvas（可选功能）：项目依赖图画布节点坐标 { x, y }，字段级 LWW。
+      // See ADR 2026-12-14-task-dependency-graph-canvas.
+      f('graphPosition', { json: true }),
       f('createdAt'),
       f('updatedAt'),
     ],
@@ -105,6 +111,9 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('lastReviewedOn'),
       // Hide Later Items（隐藏稍后项）：项目页的显示状态。
       f('hideLaterItems', { sql: 'INTEGER', bool: true }),
+      // Hide Blocked Items（隐藏被阻塞项）：项目页的显示状态。
+      // See ADR 2026-12-14-task-dependencies.
+      f('hideBlockedItems', { sql: 'INTEGER', bool: true }),
       // Board View（看板视图）：项目页的视图模式（LIST / BOARD），空值按 LIST 对待。
       // See ADR 2026-12-14-project-board-view.
       f('viewMode'),
@@ -144,6 +153,9 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('lastReviewedOn'),
       // Hide Later Items（隐藏稍后项）：区域页的显示状态。
       f('hideLaterItems', { sql: 'INTEGER', bool: true }),
+      // Hide Blocked Items（隐藏被阻塞项）：区域页的显示状态。
+      // See ADR 2026-12-14-task-dependencies.
+      f('hideBlockedItems', { sql: 'INTEGER', bool: true }),
       f('createdAt'),
       f('updatedAt'),
     ],
@@ -246,6 +258,7 @@ export const REFERENCE_FIELDS: Partial<
 > = {
   task: {
     tagIds: { entity: 'tag', array: true },
+    blockedByIds: { entity: 'task', array: true },
     projectId: { entity: 'project' },
     headingId: { entity: 'project-heading' },
     areaId: { entity: 'area' },

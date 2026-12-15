@@ -115,6 +115,11 @@ export class UpdateProjectDto {
   @IsBoolean()
   hideLaterItems?: boolean;
 
+  /** Hide Blocked Items：是否隐藏被阻塞项。 */
+  @IsOptional()
+  @IsBoolean()
+  hideBlockedItems?: boolean;
+
   /** 视图模式（LIST / BOARD）。 */
   @IsOptional()
   @IsIn(PROJECT_VIEW_MODES)
