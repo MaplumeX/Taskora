@@ -8,7 +8,7 @@ import {
   externalNodeId,
   resolveGraphNodePositions,
   suggestSuccessorPosition,
-} from './projectGraphLayout';
+} from './graphLayout';
 
 function makeTask(overrides: Partial<TaskResponseDto> & { id: string; title: string }): TaskResponseDto {
   return {

@@ -11,7 +11,7 @@ import {
 import { TaskItem } from '@/components/task/TaskItem';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
-import { GRAPH_NODE_HEIGHT, type GraphLayoutDirection } from './projectGraphLayout';
+import { GRAPH_NODE_HEIGHT, type GraphLayoutDirection } from './graphLayout';
 
 /** 与 TaskItem.tsx 的 EXPAND_MS 及 --duration-expand 保持一致，保证收起动画播完再释放高度锁。 */
 const EXPAND_MS = 200;

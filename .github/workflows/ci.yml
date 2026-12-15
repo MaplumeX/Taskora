@@ -48,6 +48,33 @@ jobs:
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
 
+      # macOS / Windows 为大小写不敏感文件系统，Vite 解析无后缀导入时 .ts 优先于 .tsx；
+      # 防止仅在桌面发版（macOS / Windows）才暴露的路径或模块名大小写冲突。
+      - name: Check case-insensitive filename collisions
+        run: |
+          node -e '
+            const { execSync } = require("node:child_process");
+            const files = execSync("git ls-files", { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+            const byPath = new Map();
+            const byModuleStem = new Map();
+            const jsExt = /\.(?:[cm]?[jt]sx?)$/;
+            const errors = [];
+            for (const f of files) {
+              const lp = f.toLowerCase();
+              if (byPath.has(lp)) errors.push(`path collision: ${byPath.get(lp)} <-> ${f}`);
+              else byPath.set(lp, f);
+              if (jsExt.test(f)) {
+                const stem = f.replace(jsExt, "").toLowerCase();
+                if (byModuleStem.has(stem)) errors.push(`module stem collision: ${byModuleStem.get(stem)} <-> ${f}`);
+                else byModuleStem.set(stem, f);
+              }
+            }
+            if (errors.length) {
+              console.error(errors.join("\n"));
+              process.exit(1);
+            }
+          '
+
       - run: pnpm typecheck
 
       - run: pnpm test

@@ -66,7 +66,7 @@ import {
   resolveGraphNodePositions,
   suggestSuccessorPosition,
   type GraphLayoutDirection,
-} from './projectGraphLayout';
+} from './graphLayout';
 import {
   ExternalBridgeGraphNode,
   TaskGraphNode,
