@@ -10,6 +10,59 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.1.0] - 2026-12-15
+
+本版新增可选的看板视图、任务依赖与依赖图，以及安卓桌面列表小组件（均可在「设置 → 功能」开启）；
+Heading（分组标题）扩展到 Area 并支持把 Project 归入区域分组；侧边栏与首页的 Review 计数改用红色徽标。
+
+### Added
+
+- **shared/api/backend/engine/ui**: 可选功能注册表与「设置 → 功能」页 (#257) — `OPTIONAL_FEATURES` 集中登记
+  可选功能（首个为 `projectBoard`，默认关闭），账号级 `User.preferences.features` 随同步与数据包跨端携带；
+  关闭时只隐藏入口与快捷键，不改写或删除任何底层数据。桌面设置弹窗与移动设置页共用该页签渲染开关。
+
+- **api/backend/engine/ui/mobile**: Project Board View（看板视图）(#257) — Project 新增
+  `viewMode: 'LIST' | 'BOARD'`（默认 LIST，字段级 LWW 同步，Prisma 与 Local Replica 迁移 17→18，纳入
+  Data Package 与 Duplicate / Repeat Project Instance）。看板以未归档的 Project Heading 为列、最左为不可排序的
+  未分组列，支持列内展开编辑、列间拖拽、多选拖拽、Sidebar Drop、Magic Plus 与列排序；移动端为 85vw 横向
+  吸附单列、触摸拖拽时关闭吸附并禁用行滑动；桌面支持二维键盘导航与 `⇧⌘B` / `Ctrl+Shift+B` /
+  `Alt+Shift+B` 切换。
+
+- **api/backend/engine/ui/shared**: 任务依赖与阻塞 (#259) — 可选功能 `taskDependencies`（默认关闭）；
+  `Task.blockedByIds` 为字段级 LWW 数组（Local Replica 18→19，Prisma `TaskDependency` 表），
+  支持跨 Project / Area 依赖。三层循环依赖防护（REST 400、Engine 校验、共享 `blockedByCreatesCycle`），
+  被阻塞任务不能直接完成，可隐藏被阻塞项；删除 / 压缩实体时自动清理失效引用，移动任务保留依赖。
+
+- **api/frontend/ui/mobile/shared**: 依赖图视图 (#259) — 同一可选功能下 Project 可切到 `viewMode: 'GRAPH'`：
+  xyflow 画布 + dagre 自动布局，`Task.graphPosition` 字段级 LWW 同步保留节点坐标（Local Replica 19→20）；支持图上连线（防环）、行内展开任务与手机手势；批量坐标更新合并为单次 Engine 事务与一步撤销。
+  关闭可选功能时回退为列表渲染且不改写已存 viewMode / 坐标。
+
+- **api/backend/engine/ui/mobile**: Area Headings（区域分组）(#260) — Heading 由 Project 扩展到 Area（沿用
+  `project-heading` 同步实体，`projectId` 可空、新增 `areaId`，Local Replica 20→21、Prisma 迁移）；
+  支持区域页创建 / 移动 / 转换分组与跨 Project ↔ Area 移动；删除 Area 时其 Heading 物理删除，直属任务进 Trash
+  并清空 headingId；并发 LWW 冲突按确定性规则修复；已归档分组不允许存在未了结活跃任务。
+
+- **api/backend/engine/ui**: Area Heading Projects (#261) — Project 新增可空的 `headingId` 可归入所属 Area 的
+  Heading（Local Replica 21→22、Prisma 迁移与数据包导入顺序）；区域页每个 Heading 内活跃 Projects 在上、
+  直属 Tasks 在下并可原子重排；删除 / 移动 Area 或 Heading 时清理引用；归档含活跃 Projects 的 Heading 需确认
+  并联动完成；已归档 Heading 下的重开 / 新建 / 移入等活跃操作会重新取消归档。`CONTEXT.md` 相关词条同步。
+
+- **mobile/backend**: Android 桌面列表小组件 (#258) — 新增仓库内原生插件 `tauri-plugin-widgets`，可添加 /
+  重新配置单一可缩放列表小组件（Today / Inbox / Upcoming 或任意活跃 Project / Area / Tag）；原生侧按账号时区
+  在次日零点自动重绘，无需拉起 WebView；桌面勾选经后台凭据 `POST /widgets/complete` 直达 Hub（幂等，按勾选
+  时刻了结并派生 Repeat Instance），未送达项由 App 下次运行绕过撤销历史落库；小组件「+」经扩展的 Quick Add
+  浮层带入当前列表上下文。
+
+### Changed
+
+- **docs/.agents**: 决策记录迁入 `.agents/ADR/` 生命周期布局 (#256) — 按 proposed / implemented / rejected /
+  archived 与类别、日期归档，补充 ADR 规范，归档被替代记录并清理过时草稿。
+
+### Fixed
+
+- **ui**: 侧边栏与首页的 Review 计数改为红色徽标 (#255) — `dueCount` 改为 `badgeCount`，Review 使用共享
+  红色徽标；计数为 0 时隐藏，超过 99 显示 `99+`。
+
 ## [1.0.8] - 2026-12-12
 
 本版把 Logbook 对齐 Things 3：已移入 Logbook 的项目，其内任务收拢在项目里、不再单列主列表；
