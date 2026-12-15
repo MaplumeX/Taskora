@@ -10,6 +10,23 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+/**
+ * Android 原生 org.json.JSONObject.optString(key) 对显式 JSON null 会返回字面量 "null"
+ * 而非空串。所有可空或可能为 null 的字符串字段统一经此扩展读取，避免界面出现 "null" 或过滤失真。
+ */
+internal fun JSONObject.optStringOrNull(key: String): String? {
+    if (isNull(key)) return null
+    return optString(key, "").ifEmpty { null }
+}
+
+internal fun JSONObject.optNonEmptyString(key: String, fallback: String): String =
+    optStringOrNull(key) ?: fallback
+
+internal fun JSONArray.optStringOrNull(index: Int): String? {
+    if (isNull(index)) return null
+    return optString(index, "").ifEmpty { null }
+}
+
 internal data class WidgetLabels(
     val today: String = "Today",
     val inbox: String = "Inbox",
@@ -58,11 +75,16 @@ internal data class WidgetTask(
     val projectId: String?,
     val projectTitle: String?,
     val areaId: String?,
+    val areaTitle: String?,
     val effectiveAreaId: String?,
     val inLaterProject: Boolean,
     val matchedTagIds: Set<String>,
     val subtasksTotal: Int,
     val subtasksDone: Int,
+    val hasNotes: Boolean,
+    val hasRepeat: Boolean,
+    val hasAttachments: Boolean,
+    val blocked: Boolean,
 )
 
 internal data class WidgetSnapshot(
@@ -76,11 +98,20 @@ internal data class WidgetSnapshot(
     val tasks: List<WidgetTask>,
 )
 
-/** 列表行渲染所需的纯展示数据。 */
+/** 列表行渲染所需的纯展示数据（视觉结构对齐应用内 TaskItem）。 */
 internal data class WidgetRowItem(
     val taskId: String,
     val title: String,
-    val meta: String?,
+    val someday: Boolean,
+    val blocked: Boolean,
+    val showTodayStar: Boolean,
+    val dateChipText: String?,
+    val hasRepeat: Boolean,
+    val hasNotes: Boolean,
+    val hasSubtasks: Boolean,
+    val hasAttachments: Boolean,
+    val contextSubtitle: String?,
+    val reminderTime: String?,
     val deadlineText: String?,
     val deadlineAlert: Boolean,
 )
@@ -112,22 +143,22 @@ internal object WidgetQueries {
             val labelsObj = root.optJSONObject("labels")
             val labels = if (labelsObj != null) {
                 WidgetLabels(
-                    today = labelsObj.optString("today", "Today"),
-                    inbox = labelsObj.optString("inbox", "Inbox"),
-                    upcoming = labelsObj.optString("upcoming", "Upcoming"),
-                    empty = labelsObj.optString("empty", "No tasks"),
-                    signedOut = labelsObj.optString("signedOut", "Open Taskora to sign in"),
-                    missingSource = labelsObj.optString("missingSource", "List no longer exists"),
-                    configureTitle = labelsObj.optString("configureTitle", "Choose list"),
-                    sectionBuckets = labelsObj.optString("sectionBuckets", "Views"),
-                    sectionProjects = labelsObj.optString("sectionProjects", "Projects"),
-                    sectionAreas = labelsObj.optString("sectionAreas", "Areas"),
-                    sectionTags = labelsObj.optString("sectionTags", "Tags"),
-                    dueToday = labelsObj.optString("dueToday", "Today"),
-                    dueTomorrow = labelsObj.optString("dueTomorrow", "Tomorrow"),
-                    dueDaysLeft = labelsObj.optString("dueDaysLeft", "{n}d left"),
-                    dueOverdue = labelsObj.optString("dueOverdue", "{n}d overdue"),
-                    addTask = labelsObj.optString("addTask", "Add task"),
+                    today = labelsObj.optNonEmptyString("today", "Today"),
+                    inbox = labelsObj.optNonEmptyString("inbox", "Inbox"),
+                    upcoming = labelsObj.optNonEmptyString("upcoming", "Upcoming"),
+                    empty = labelsObj.optNonEmptyString("empty", "No tasks"),
+                    signedOut = labelsObj.optNonEmptyString("signedOut", "Open Taskora to sign in"),
+                    missingSource = labelsObj.optNonEmptyString("missingSource", "List no longer exists"),
+                    configureTitle = labelsObj.optNonEmptyString("configureTitle", "Choose list"),
+                    sectionBuckets = labelsObj.optNonEmptyString("sectionBuckets", "Views"),
+                    sectionProjects = labelsObj.optNonEmptyString("sectionProjects", "Projects"),
+                    sectionAreas = labelsObj.optNonEmptyString("sectionAreas", "Areas"),
+                    sectionTags = labelsObj.optNonEmptyString("sectionTags", "Tags"),
+                    dueToday = labelsObj.optNonEmptyString("dueToday", "Today"),
+                    dueTomorrow = labelsObj.optNonEmptyString("dueTomorrow", "Tomorrow"),
+                    dueDaysLeft = labelsObj.optNonEmptyString("dueDaysLeft", "{n}d left"),
+                    dueOverdue = labelsObj.optNonEmptyString("dueOverdue", "{n}d overdue"),
+                    addTask = labelsObj.optNonEmptyString("addTask", "Add task"),
                 )
             } else {
                 WidgetLabels()
@@ -138,13 +169,12 @@ internal object WidgetQueries {
             if (projectsArr != null) {
                 for (i in 0 until projectsArr.length()) {
                     val p = projectsArr.optJSONObject(i) ?: continue
-                    val id = p.optString("id")
-                    if (id.isEmpty()) continue
+                    val id = p.optStringOrNull("id") ?: continue
                     projects.add(
                         WidgetProject(
                             id = id,
-                            title = p.optString("title"),
-                            areaId = p.optString("areaId").ifEmpty { null },
+                            title = p.optStringOrNull("title") ?: "",
+                            areaId = p.optStringOrNull("areaId"),
                             later = p.optBoolean("later", false),
                         ),
                     )
@@ -156,9 +186,8 @@ internal object WidgetQueries {
             if (areasArr != null) {
                 for (i in 0 until areasArr.length()) {
                     val a = areasArr.optJSONObject(i) ?: continue
-                    val id = a.optString("id")
-                    if (id.isEmpty()) continue
-                    areas.add(WidgetArea(id = id, title = a.optString("title")))
+                    val id = a.optStringOrNull("id") ?: continue
+                    areas.add(WidgetArea(id = id, title = a.optStringOrNull("title") ?: ""))
                 }
             }
 
@@ -167,58 +196,63 @@ internal object WidgetQueries {
             if (tagsArr != null) {
                 for (i in 0 until tagsArr.length()) {
                     val t = tagsArr.optJSONObject(i) ?: continue
-                    val id = t.optString("id")
-                    if (id.isEmpty()) continue
+                    val id = t.optStringOrNull("id") ?: continue
                     tags.add(
                         WidgetTag(
                             id = id,
-                            title = t.optString("title"),
-                            color = t.optString("color").ifEmpty { null },
-                            parentId = t.optString("parentId").ifEmpty { null },
+                            title = t.optStringOrNull("title") ?: "",
+                            color = t.optStringOrNull("color"),
+                            parentId = t.optStringOrNull("parentId"),
                         ),
                     )
                 }
             }
 
+            val areaTitleById = areas.associate { it.id to it.title }
             val tasks = mutableListOf<WidgetTask>()
             val tasksArr = root.optJSONArray("tasks")
             if (tasksArr != null) {
                 for (i in 0 until tasksArr.length()) {
                     val t = tasksArr.optJSONObject(i) ?: continue
-                    val id = t.optString("id")
-                    if (id.isEmpty()) continue
+                    val id = t.optStringOrNull("id") ?: continue
                     val tagSet = mutableSetOf<String>()
                     val tagArr = t.optJSONArray("matchedTagIds")
                     if (tagArr != null) {
                         for (j in 0 until tagArr.length()) {
-                            tagArr.optString(j).takeIf { it.isNotEmpty() }?.let { tagSet.add(it) }
+                            tagArr.optStringOrNull(j)?.let { tagSet.add(it) }
                         }
                     }
+                    val areaId = t.optStringOrNull("areaId")
                     tasks.add(
                         WidgetTask(
                             id = id,
-                            title = t.optString("title"),
-                            start = t.optString("start", "ANYTIME"),
-                            scheduledDate = t.optString("scheduledDate").ifEmpty { null },
-                            dueDate = t.optString("dueDate").ifEmpty { null },
-                            reminderTime = t.optString("reminderTime").ifEmpty { null },
-                            projectId = t.optString("projectId").ifEmpty { null },
-                            projectTitle = t.optString("projectTitle").ifEmpty { null },
-                            areaId = t.optString("areaId").ifEmpty { null },
-                            effectiveAreaId = t.optString("effectiveAreaId").ifEmpty { null },
+                            title = t.optStringOrNull("title") ?: "",
+                            start = t.optNonEmptyString("start", "ANYTIME"),
+                            scheduledDate = t.optStringOrNull("scheduledDate"),
+                            dueDate = t.optStringOrNull("dueDate"),
+                            reminderTime = t.optStringOrNull("reminderTime"),
+                            projectId = t.optStringOrNull("projectId"),
+                            projectTitle = t.optStringOrNull("projectTitle"),
+                            areaId = areaId,
+                            areaTitle = t.optStringOrNull("areaTitle") ?: areaId?.let { areaTitleById[it] },
+                            effectiveAreaId = t.optStringOrNull("effectiveAreaId"),
                             inLaterProject = t.optBoolean("inLaterProject", false),
                             matchedTagIds = tagSet,
                             subtasksTotal = t.optInt("subtasksTotal", 0),
                             subtasksDone = t.optInt("subtasksDone", 0),
+                            hasNotes = t.optBoolean("hasNotes", false),
+                            hasRepeat = t.optBoolean("hasRepeat", false),
+                            hasAttachments = t.optBoolean("hasAttachments", false),
+                            blocked = t.optBoolean("blocked", false),
                         ),
                     )
                 }
             }
 
             WidgetSnapshot(
-                timeZone = root.optString("timeZone").ifEmpty { TimeZone.getDefault().id },
-                theme = root.optString("theme", "system"),
-                language = root.optString("language", "zh"),
+                timeZone = root.optNonEmptyString("timeZone", TimeZone.getDefault().id),
+                theme = root.optNonEmptyString("theme", "system"),
+                language = root.optNonEmptyString("language", "zh"),
                 labels = labels,
                 projects = projects,
                 areas = areas,
@@ -280,31 +314,32 @@ internal object WidgetQueries {
         }
 
         val projectsById = snapshot.projects.associateBy { it.id }
+        val areasById = snapshot.areas.associateBy { it.id }
         val tagParents = snapshot.tags.associate { it.id to it.parentId }
         for (draft in WidgetStore.getOptimisticQuickAdds(context)) {
-            val id = draft.optString("id")
-            if (id.isEmpty() || id in existingIds || id in hiddenIds) continue
-            val title = draft.optString("title").trim()
+            val id = draft.optStringOrNull("id") ?: continue
+            if (id in existingIds || id in hiddenIds) continue
+            val title = draft.optStringOrNull("title")?.trim().orEmpty()
             if (title.isEmpty()) continue
             val whenObj = draft.optJSONObject("when")
-            val whenType = whenObj?.optString("type")
-            val scheduledDate = if (whenType == "date") whenObj.optString("date").ifEmpty { null } else null
-            val projectId = draft.optString("projectId").ifEmpty { null }?.takeIf { it in projectsById }
+            val whenType = whenObj?.optStringOrNull("type")
+            val scheduledDate = if (whenType == "date") whenObj.optStringOrNull("date") else null
+            val projectId = draft.optStringOrNull("projectId")?.takeIf { it in projectsById }
             val project = projectId?.let { projectsById[it] }
-            val areaId = if (projectId != null) null else draft.optString("areaId").ifEmpty { null }
+            val areaId = if (projectId != null) null else draft.optStringOrNull("areaId")?.takeIf { it in areasById }
             val effectiveAreaId = project?.areaId ?: areaId
             val start = when {
                 whenType == "someday" -> "SOMEDAY"
                 scheduledDate != null || projectId != null || areaId != null -> "ANYTIME"
                 else -> "INBOX"
             }
-            val dueDate = draft.optString("dueDate").ifEmpty { null }
-            val reminderTime = if (scheduledDate != null) draft.optString("reminderTime").ifEmpty { null } else null
+            val dueDate = draft.optStringOrNull("dueDate")
+            val reminderTime = if (scheduledDate != null) draft.optStringOrNull("reminderTime") else null
             val tagSet = mutableSetOf<String>()
             val tagArr = draft.optJSONArray("tagIds")
             if (tagArr != null) {
                 for (i in 0 until tagArr.length()) {
-                    var cur: String? = tagArr.optString(i).ifEmpty { null }
+                    var cur: String? = tagArr.optStringOrNull(i)
                     while (cur != null && tagSet.add(cur)) {
                         cur = tagParents[cur]
                     }
@@ -322,11 +357,16 @@ internal object WidgetQueries {
                     projectId = projectId,
                     projectTitle = project?.title,
                     areaId = areaId,
+                    areaTitle = areaId?.let { areasById[it]?.title },
                     effectiveAreaId = effectiveAreaId,
                     inLaterProject = project?.later == true,
                     matchedTagIds = tagSet,
                     subtasksTotal = subtasksCount,
                     subtasksDone = 0,
+                    hasNotes = !draft.optStringOrNull("notes").isNullOrBlank(),
+                    hasRepeat = draft.optJSONObject("repeatRule") != null,
+                    hasAttachments = false,
+                    blocked = false,
                 ),
             )
         }
@@ -340,7 +380,7 @@ internal object WidgetQueries {
         config: WidgetConfig,
         nowMs: Long = System.currentTimeMillis(),
     ): List<WidgetRowItem> {
-        val (todayYmd, tomorrowYmd) = todayAndTomorrow(snapshot.timeZone, nowMs)
+        val (todayYmd, _) = todayAndTomorrow(snapshot.timeZone, nowMs)
         val all = effectiveTasks(context, snapshot)
         val filtered = when (config.kind) {
             "today" -> all.filter {
@@ -366,43 +406,49 @@ internal object WidgetQueries {
             else -> emptyList()
         }
 
-        val showProjectSubtitle = config.kind != "project" && config.kind != "inbox"
-        val showUpcomingDate = config.kind == "upcoming"
+        // 与应用内 TaskItem 一致：
+        // - 非日期语境视图（Project / Area / Tag）展示黄星（≤今天）与未来短日期胶囊；
+        // - Today 仅对因截止日期带入、计划在以后的任务展示未来短日期胶囊（showScheduledBadge="future"）；
+        // - Upcoming 扁平列表没有日分组头，行首以短日期胶囊标识计划日；
+        // - 归属小字仅显示直接父级一层（projectTitle 优先，否则 areaTitle），当前视图已表达则省略。
+        val showTodayStarForView = config.kind == "project" || config.kind == "area" || config.kind == "tag"
+        val showFutureDateChipForView = config.kind != "inbox"
 
         return filtered.map { task ->
-            val metaParts = mutableListOf<String>()
-            if (showUpcomingDate && task.scheduledDate != null) {
-                metaParts.add(
-                    formatShortDate(
-                        task.scheduledDate,
-                        todayYmd,
-                        tomorrowYmd,
-                        snapshot.labels,
-                        snapshot.language,
-                    ),
-                )
+            val scheduledOnOrBeforeToday = task.scheduledDate != null && task.scheduledDate <= todayYmd
+            val hasFutureScheduled = task.scheduledDate != null && task.scheduledDate > todayYmd
+            val showTodayStar = showTodayStarForView && scheduledOnOrBeforeToday
+            val dateChipText = if (showFutureDateChipForView && hasFutureScheduled) {
+                formatShortDate(task.scheduledDate!!, snapshot.language)
+            } else {
+                null
             }
-            if (showProjectSubtitle && !task.projectTitle.isNullOrBlank()) {
-                metaParts.add(task.projectTitle)
-            }
-            if (!task.reminderTime.isNullOrBlank()) {
-                metaParts.add(task.reminderTime)
-            }
-            if (task.subtasksTotal > 0) {
-                metaParts.add("${task.subtasksDone}/${task.subtasksTotal}")
+
+            val contextSubtitle = when (config.kind) {
+                "project", "inbox" -> null
+                "area" -> task.projectTitle
+                else -> task.projectTitle ?: task.areaTitle
             }
 
             val (deadlineText, deadlineAlert) = formatDeadline(
                 task.dueDate,
                 todayYmd,
-                tomorrowYmd,
                 snapshot.labels,
             )
 
             WidgetRowItem(
                 taskId = task.id,
                 title = task.title,
-                meta = if (metaParts.isEmpty()) null else metaParts.joinToString(" · "),
+                someday = task.start == "SOMEDAY",
+                blocked = task.blocked,
+                showTodayStar = showTodayStar,
+                dateChipText = dateChipText,
+                hasRepeat = task.hasRepeat,
+                hasNotes = task.hasNotes,
+                hasSubtasks = task.subtasksTotal > 0,
+                hasAttachments = task.hasAttachments,
+                contextSubtitle = contextSubtitle,
+                reminderTime = task.reminderTime,
                 deadlineText = deadlineText,
                 deadlineAlert = deadlineAlert,
             )
@@ -645,15 +691,11 @@ internal object WidgetQueries {
             cal.get(Calendar.DAY_OF_MONTH),
         )
 
+    /** 行内计划日期短绝对格式（对齐应用内 TaskDateBadge：如 "9月2日" / "Sep 2"）。 */
     private fun formatShortDate(
         ymd: String,
-        todayYmd: String,
-        tomorrowYmd: String,
-        labels: WidgetLabels,
         language: String,
     ): String {
-        if (ymd == todayYmd) return labels.dueToday
-        if (ymd == tomorrowYmd) return labels.dueTomorrow
         val parts = ymd.split("-")
         if (parts.size != 3) return ymd
         val month = parts[1].toIntOrNull() ?: return ymd
@@ -670,16 +712,15 @@ internal object WidgetQueries {
         }
     }
 
+    /** 截止日期倒计时（对齐应用内 formatDeadlineCountdown：今天 / 还剩 x 天 / 逾期 x 天）。 */
     private fun formatDeadline(
         dueYmd: String?,
         todayYmd: String,
-        tomorrowYmd: String,
         labels: WidgetLabels,
     ): Pair<String?, Boolean> {
         if (dueYmd.isNullOrBlank()) return null to false
         if (dueYmd == todayYmd) return labels.dueToday to true
-        if (dueYmd == tomorrowYmd) return labels.dueTomorrow to false
-        val diff = daysBetweenYmd(todayYmd, dueYmd) ?: return dueYmd to (dueYmd <= todayYmd)
+        val diff = daysBetweenYmd(todayYmd, dueYmd) ?: return null to false
         return when {
             diff < 0 -> labels.dueOverdue.replace("{n}", (-diff).toString()) to true
             diff == 0 -> labels.dueToday to true

@@ -140,10 +140,12 @@ describe('buildWidgetSnapshot', () => {
     const taskSecond = makeTask({
       id: 't-2',
       title: '实现原生插件',
+      notes: '对齐应用内行样式',
       start: Start.ANYTIME,
       scheduledDate: '2026-12-15T00:00:00.000Z',
       dueDate: '2026-12-18T00:00:00.000Z',
       reminderTime: '09:30',
+      repeatRule: { unit: 'week', interval: 1, anchor: 'scheduled' },
       projectId: 'proj-1',
       position: 'b0',
       tags: [childTag],
@@ -151,9 +153,27 @@ describe('buildWidgetSnapshot', () => {
     const taskFirst = makeTask({
       id: 't-1',
       title: '稍后项目任务',
+      notes: '   ',
       start: Start.ANYTIME,
       projectId: 'proj-later',
       position: 'a0',
+      blockedBy: [
+        {
+          id: 't-2',
+          title: '实现原生插件',
+          status: TaskStatus.ACTIVE,
+          trashedAt: null,
+          projectId: 'proj-1',
+          areaId: null,
+        },
+      ],
+    });
+    const taskAreaDirect = makeTask({
+      id: 't-3',
+      title: '区域直属任务',
+      start: Start.ANYTIME,
+      areaId: 'area-1',
+      position: 'c0',
     });
     const taskCompleted = makeTask({
       id: 't-done',
@@ -167,11 +187,13 @@ describe('buildWidgetSnapshot', () => {
     });
 
     const snapshot = buildWidgetSnapshot({
-      tasks: [taskSecond, taskCompleted, taskTrashed, taskFirst],
+      tasks: [taskSecond, taskCompleted, taskTrashed, taskFirst, taskAreaDirect],
       projects: [activeProject, doneProject, laterProject],
       areas: [area],
       tags: [parentTag, childTag, areaTag, projectTag],
       subtasksByTaskId: new Map([['t-2', { total: 3, done: 1 }]]),
+      attachmentTaskIds: new Set(['t-2']),
+      taskDependenciesEnabled: true,
       timeZone: 'Asia/Shanghai',
       legacyDateTimeZone: 'Asia/Shanghai',
       theme: 'system',
@@ -186,11 +208,16 @@ describe('buildWidgetSnapshot', () => {
       { id: 'proj-1', title: '桌面小组件', areaId: 'area-1', later: false },
     ]);
 
-    expect(snapshot.tasks.map((t) => t.id)).toEqual(['t-1', 't-2']);
+    expect(snapshot.tasks.map((t) => t.id)).toEqual(['t-1', 't-2', 't-3']);
 
     const t1 = snapshot.tasks[0]!;
     expect(t1.inLaterProject).toBe(true);
     expect(t1.effectiveAreaId).toBe('area-1');
+    expect(t1.areaTitle).toBeNull();
+    expect(t1.hasNotes).toBe(false);
+    expect(t1.hasRepeat).toBe(false);
+    expect(t1.hasAttachments).toBe(false);
+    expect(t1.blocked).toBe(true);
     expect(t1.matchedTagIds).toEqual(['tag-area']);
 
     const t2 = snapshot.tasks[1]!;
@@ -202,14 +229,25 @@ describe('buildWidgetSnapshot', () => {
       reminderTime: '09:30',
       projectId: 'proj-1',
       projectTitle: '桌面小组件',
+      areaId: null,
+      areaTitle: null,
       effectiveAreaId: 'area-1',
       inLaterProject: false,
       subtasksTotal: 3,
       subtasksDone: 1,
+      hasNotes: true,
+      hasRepeat: true,
+      hasAttachments: true,
+      blocked: false,
     });
     expect(new Set(t2.matchedTagIds)).toEqual(
       new Set(['tag-child', 'tag-root', 'tag-proj', 'tag-area']),
     );
+
+    const t3 = snapshot.tasks[2]!;
+    expect(t3.areaId).toBe('area-1');
+    expect(t3.areaTitle).toBe('事业');
+    expect(t3.projectTitle).toBeNull();
   });
 
   it('按账号时区判定未来计划日期的项目为 Later Project', () => {

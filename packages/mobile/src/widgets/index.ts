@@ -24,7 +24,7 @@ import {
   useAuthStore,
   usePreferencesStore,
 } from '@taskora/api';
-import { TaskStatus } from '@taskora/shared';
+import { resolveFeatureEnabled, TaskStatus } from '@taskora/shared';
 
 import { getMobileEngine } from '../engine/mobile-engine';
 import { isTauriRuntime } from '../engine/tauri-storage';
@@ -112,6 +112,22 @@ async function loadSubtaskProgress(): Promise<Map<string, SubtaskProgress> | und
   }
 }
 
+async function loadAttachmentTaskIds(): Promise<Set<string> | undefined> {
+  const engine = getMobileEngine();
+  if (!engine) return undefined;
+  try {
+    const rows = await engine.list('attachment');
+    const set = new Set<string>();
+    for (const row of rows) {
+      const taskId = typeof row.fields.taskId === 'string' ? row.fields.taskId : null;
+      if (taskId) set.add(taskId);
+    }
+    return set;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 消费桌面小组件上未送达 Sync Hub 的勾选完成条目（串行合并）。 */
 export function drainWidgetCompletions(): Promise<void> {
   if (!isLoggedIn()) return Promise.resolve();
@@ -156,21 +172,26 @@ export function refreshWidgetsNow(): Promise<void> {
     do {
       refreshPending = false;
       try {
-        const [tasks, projects, areas, tags, subtasksByTaskId] = await Promise.all([
-          currentTaskBackend().getTasks({}),
-          getProjects(),
-          getAreas(),
-          getTags(),
-          loadSubtaskProgress(),
-        ]);
+        const [tasks, projects, areas, tags, subtasksByTaskId, attachmentTaskIds] =
+          await Promise.all([
+            currentTaskBackend().getTasks({}),
+            getProjects(),
+            getAreas(),
+            getTags(),
+            loadSubtaskProgress(),
+            loadAttachmentTaskIds(),
+          ]);
         if (!isLoggedIn()) break;
-        const { timeZone, legacyDateTimeZone, theme, language } = usePreferencesStore.getState();
+        const { timeZone, legacyDateTimeZone, theme, language, features } =
+          usePreferencesStore.getState();
         const snapshot = buildWidgetSnapshot({
           tasks,
           projects,
           areas,
           tags,
           subtasksByTaskId,
+          attachmentTaskIds,
+          taskDependenciesEnabled: resolveFeatureEnabled(features, 'taskDependencies'),
           timeZone,
           legacyDateTimeZone,
           theme,
@@ -256,7 +277,8 @@ export function initWidgets(): void {
       state.legacyDateTimeZone !== previous.legacyDateTimeZone ||
       state.theme !== previous.theme ||
       state.language !== previous.language ||
-      state.weekStartsOn !== previous.weekStartsOn
+      state.weekStartsOn !== previous.weekStartsOn ||
+      state.features !== previous.features
     ) {
       scheduleWidgetsRefresh();
     }

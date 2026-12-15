@@ -28,9 +28,9 @@ data class WidgetConfig(
             if (raw.isNullOrBlank()) return DEFAULT
             return try {
                 val obj = JSONObject(raw)
-                val kind = obj.optString("kind").ifEmpty { "today" }
-                val sourceId = obj.optString("sourceId").ifEmpty { null }
-                val fallbackTitle = obj.optString("fallbackTitle").ifEmpty { null }
+                val kind = obj.optNonEmptyString("kind", "today")
+                val sourceId = obj.optStringOrNull("sourceId")
+                val fallbackTitle = obj.optStringOrNull("fallbackTitle")
                 WidgetConfig(kind = kind, sourceId = sourceId, fallbackTitle = fallbackTitle)
             } catch (_: Exception) {
                 DEFAULT
@@ -98,9 +98,9 @@ internal object WidgetStore {
             val remainingOptimistic = JSONArray()
             for (i in 0 until optimistic.length()) {
                 val item = optimistic.optJSONObject(i) ?: continue
-                val id = item.optString("id")
+                val id = item.optStringOrNull("id") ?: continue
                 val addedAt = item.optLong("_addedAt", 0L)
-                if (id.isNotEmpty() && id !in taskIdsInSnapshot && now - addedAt < RECENT_COMPLETED_TTL_MS) {
+                if (id !in taskIdsInSnapshot && now - addedAt < RECENT_COMPLETED_TTL_MS) {
                     remainingOptimistic.put(item)
                 }
             }
@@ -228,8 +228,8 @@ internal object WidgetStore {
         } catch (_: Exception) {
             return
         }
-        val title = draft.optString("title").trim()
-        val id = draft.optString("id")
+        val title = draft.optStringOrNull("title")?.trim().orEmpty()
+        val id = draft.optStringOrNull("id").orEmpty()
         if (title.isEmpty() || id.isEmpty()) return
 
         synchronized(lock) {
@@ -237,7 +237,7 @@ internal object WidgetStore {
             val list = readOptimisticQuickAdds(p)
             // 同 id 去重
             for (i in 0 until list.length()) {
-                if (list.optJSONObject(i)?.optString("id") == id) return
+                if (list.optJSONObject(i)?.optStringOrNull("id") == id) return
             }
             draft.put("_addedAt", System.currentTimeMillis())
             list.put(draft)
@@ -263,7 +263,7 @@ internal object WidgetStore {
         try {
             val arr = JSONObject(snapshotRaw).optJSONArray("tasks") ?: return ids
             for (i in 0 until arr.length()) {
-                arr.optJSONObject(i)?.optString("id")?.takeIf { it.isNotEmpty() }?.let { ids.add(it) }
+                arr.optJSONObject(i)?.optStringOrNull("id")?.let { ids.add(it) }
             }
         } catch (_: Exception) {
             // 忽略解析异常
@@ -278,8 +278,7 @@ internal object WidgetStore {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                val taskId = obj.optString("taskId")
-                if (taskId.isEmpty()) continue
+                val taskId = obj.optStringOrNull("taskId") ?: continue
                 result.add(
                     PendingCompletion(
                         taskId = taskId,
