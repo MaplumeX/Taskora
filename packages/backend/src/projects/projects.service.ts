@@ -26,7 +26,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SyncHubService, type HubWriteBatch } from '../sync/sync-hub.service';
-import { parseRepeatRule, withRepeatRuleDto } from '../tasks/task-dto.mapper';
+import { parseGraphPosition, parseRepeatRule, withRepeatRuleDto } from '../tasks/task-dto.mapper';
 import { sortByPosition } from '../common/position-order';
 import { countedTasksOf, edgePositions, toWireFields } from '../common/domain-storage';
 import { parseReviewInterval, withReviewDto } from '../common/review-dto';
@@ -342,6 +342,7 @@ export class ProjectsService {
       tasks: tasks.map((task) => ({
         ...task,
         repeatRule: parseRepeatRule(task.repeatRule),
+        graphPosition: parseGraphPosition(task.graphPosition),
         tagIds: task.tags.map((tt) => tt.tagId),
         blockedByIds: task.blockedBy.map((edge) => edge.dependsOnTaskId),
       })),

@@ -57,6 +57,7 @@ describe('复制任务', () => {
       areaId: null,
       tagIds: ['tag-1'],
       blockedByIds: [],
+      graphPosition: null,
     });
   });
 

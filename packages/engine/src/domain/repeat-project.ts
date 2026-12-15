@@ -7,6 +7,7 @@
 
 import {
   HeadingStatus,
+  normalizeTaskGraphPosition,
   ProjectStatus,
   ProjectViewMode,
   Start,
@@ -20,7 +21,12 @@ import { dateKeyOf, daysBetweenKeys, shiftDateKey, type CalendarZones } from './
 import { remapProjectBlockedByIds } from './dependencies';
 import { occurrenceKeyOf } from './occurrence';
 import { sortByEffectivePosition, type Positioned } from './order';
-import { planProjectComplete, type ProjectFields, type ProjectPatch } from './projects';
+import {
+  planProjectComplete,
+  resolveProjectViewMode,
+  type ProjectFields,
+  type ProjectPatch,
+} from './projects';
 import {
   copyAttachment,
   nextCopyBlock,
@@ -72,6 +78,7 @@ export interface RepeatProjectTask extends Positioned {
   areaId: string | null;
   tagIds: readonly string[];
   blockedByIds?: readonly string[];
+  graphPosition?: unknown;
 }
 
 export interface RepeatProjectSubtask extends Positioned {
@@ -165,6 +172,8 @@ export function planRepeatProjectInstance(
   const sourceKey = occurrenceKeyOf(parent, zones);
   const delta = sourceKey === null ? 0 : daysBetweenKeys(sourceKey, target.occurrence);
 
+  const viewMode = resolveProjectViewMode(parent.viewMode);
+
   return {
     id: target.id,
     project: {
@@ -178,7 +187,7 @@ export function planRepeatProjectInstance(
       occurrenceDate: null,
       // 沿用来源的回顾间隔，排期从派生日（今天）重新计，从未回顾
       ...planReviewSchedule(review, 'project', { reviewInterval: parent.reviewInterval }),
-      ...(parent.viewMode === ProjectViewMode.BOARD ? { viewMode: ProjectViewMode.BOARD } : {}),
+      ...(viewMode !== ProjectViewMode.LIST ? { viewMode } : {}),
       status: ProjectStatus.ACTIVE,
       completedAt: null,
       trashedAt: null,
@@ -257,6 +266,7 @@ export function copyProjectContents(
       areaId: task.areaId,
       tagIds: [...task.tagIds],
       blockedByIds: remapProjectBlockedByIds(task.blockedByIds, taskIds, newId),
+      graphPosition: normalizeTaskGraphPosition(task.graphPosition),
     };
   });
 

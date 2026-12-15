@@ -1,4 +1,4 @@
-import type { TaskDependencyRef } from './dtos/task.dto';
+import type { TaskDependencyRef, TaskGraphPosition } from './dtos/task.dto';
 import { TaskStatus } from './enums/task.enum';
 
 /**
@@ -88,4 +88,19 @@ export function normalizeBlockedByIds(
     unique.add(id);
   }
   return [...unique].sort();
+}
+
+/**
+ * Normalize synced graph canvas coordinates into finite rounded integers (avoiding -0)
+ * so field-level LWW digests converge stably across devices.
+ * See ADR 2026-12-14-task-dependency-graph-canvas.
+ */
+export function normalizeTaskGraphPosition(raw: unknown): TaskGraphPosition | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const candidate = raw as { x?: unknown; y?: unknown };
+  if (typeof candidate.x !== 'number' || typeof candidate.y !== 'number') return null;
+  if (!Number.isFinite(candidate.x) || !Number.isFinite(candidate.y)) return null;
+  const x = Math.round(candidate.x) || 0;
+  const y = Math.round(candidate.y) || 0;
+  return { x, y };
 }

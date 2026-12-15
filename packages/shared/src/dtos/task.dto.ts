@@ -25,6 +25,7 @@ export interface CreateTaskDto {
   areaId?: string;
   tagIds?: string[];
   blockedByIds?: string[];
+  graphPosition?: TaskGraphPosition | null;
 }
 
 export interface UpdateTaskDto {
@@ -49,6 +50,12 @@ export interface UpdateTaskDto {
   areaId?: string | null;
   tagIds?: string[];
   blockedByIds?: string[];
+  graphPosition?: TaskGraphPosition | null;
+}
+
+export interface TaskGraphPosition {
+  x: number;
+  y: number;
 }
 
 export interface TaskDependencyRef {
@@ -91,6 +98,7 @@ export interface TaskResponseDto {
   blockedByIds?: string[];
   blockedBy?: TaskDependencyRef[];
   blocks?: TaskDependencyRef[];
+  graphPosition?: TaskGraphPosition | null;
   createdAt: string;
   updatedAt: string;
 }

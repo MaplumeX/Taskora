@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { Start, TaskStatus } from '@taskora/shared';
+import {
+  normalizeTaskGraphPosition,
+  ProjectViewMode,
+  Start,
+  TaskStatus,
+} from '@taskora/shared';
 
 import {
   blockedByCreatesCycle,
   copyProjectContents,
   InMemorySyncHub,
   openEngine,
+  planProjectDuplicate,
   planRepeatInstance,
+  planRepeatProjectInstance,
   planSequentialChain,
+  planTaskCreate,
   planTaskDuplicate,
+  planTaskUpdate,
   remapProjectBlockedByIds,
   repairEntity,
   REPLICA_SCHEMA_VERSION,
+  resolveProjectViewMode,
   stripCycleDependencies,
   topologicalTaskOrder,
 } from '../index';
@@ -192,7 +202,7 @@ describe('task dependencies domain & sync invariants', () => {
   });
 
   it('strips compacted task ids from blockedByIds locally and breaks concurrent cycles on hub', async () => {
-    expect(REPLICA_SCHEMA_VERSION).toBe(19);
+    expect(REPLICA_SCHEMA_VERSION).toBe(20);
     const offline = await openEngine({
       storage: await createNodeSqliteStorage(':memory:'),
       deviceId: 'dev-1',
@@ -243,5 +253,119 @@ describe('task dependencies domain & sync invariants', () => {
     expect(finalA).toEqual(finalAOnB);
     expect(finalB).toEqual(finalBOnB);
     expect(finalA.includes(bId) && finalB.includes(aId)).toBe(false);
+  });
+
+  it('normalizes graphPosition, clears on project change/repair, and preserves on project duplicate/repeat', () => {
+    expect(normalizeTaskGraphPosition({ x: 12.6, y: -0.2 })).toEqual({ x: 13, y: 0 });
+    expect(normalizeTaskGraphPosition({ x: Number.NaN, y: 10 })).toBeNull();
+    expect(normalizeTaskGraphPosition('bad')).toBeNull();
+
+    expect(resolveProjectViewMode(ProjectViewMode.GRAPH)).toBe(ProjectViewMode.GRAPH);
+    expect(resolveProjectViewMode(ProjectViewMode.BOARD)).toBe(ProjectViewMode.BOARD);
+    expect(resolveProjectViewMode('UNKNOWN')).toBe(ProjectViewMode.LIST);
+
+    const zones = { timeZone: 'Asia/Shanghai', legacyDateTimeZone: 'Asia/Shanghai' };
+    const createdInProject = planTaskCreate(
+      { title: 'Node', projectId: 'p1', graphPosition: { x: 40.4, y: 80.7 } },
+      zones,
+    );
+    expect(createdInProject.graphPosition).toEqual({ x: 40, y: 81 });
+
+    const createdNoProject = planTaskCreate(
+      { title: 'Inbox Node', graphPosition: { x: 40, y: 80 } },
+      zones,
+    );
+    expect(createdNoProject.graphPosition).toBeNull();
+
+    const movedProject = planTaskUpdate(
+      {
+        start: Start.ANYTIME,
+        scheduledDate: null,
+        projectId: 'p1',
+        areaId: null,
+        headingId: null,
+        graphPosition: { x: 40, y: 81 },
+      },
+      { projectId: 'p2' },
+      zones,
+    );
+    expect(movedProject.graphPosition).toBeNull();
+
+    expect(
+      repairEntity('task', { projectId: null, graphPosition: { x: 10, y: 20 } }),
+    ).toEqual({ graphPosition: null });
+    expect(
+      repairEntity('task', { projectId: 'p1', graphPosition: { x: 10.6, y: -0.4 } }),
+    ).toEqual({ graphPosition: { x: 11, y: 0 } });
+
+    const reviewCtx = {
+      today: '2026-12-14',
+      defaults: {
+        project: { unit: 'week' as const, count: 1 },
+        area: { unit: 'month' as const, count: 1 },
+      },
+    };
+    const dupProj = planProjectDuplicate(
+      {
+        title: 'Graph Proj',
+        notes: null,
+        start: Start.ANYTIME,
+        scheduledDate: null,
+        dueDate: null,
+        repeatRule: null,
+        reviewInterval: null,
+        viewMode: ProjectViewMode.GRAPH,
+        areaId: null,
+        tagIds: [],
+      },
+      zones,
+      reviewCtx,
+    );
+    expect(dupProj.project.viewMode).toBe(ProjectViewMode.GRAPH);
+
+    const repProj = planRepeatProjectInstance(
+      {
+        id: 'p1',
+        title: 'Recurring Graph Proj',
+        notes: null,
+        scheduledDate: '2026-12-14',
+        dueDate: null,
+        repeatRule: { unit: 'week', interval: 1, anchor: 'scheduled' },
+        reviewInterval: null,
+        viewMode: ProjectViewMode.GRAPH,
+        areaId: null,
+        tagIds: [],
+      },
+      null,
+      zones,
+      reviewCtx,
+    );
+    expect(repProj?.project.viewMode).toBe(ProjectViewMode.GRAPH);
+
+    const copied = dupProj.copyFor('p-copy', {
+      headings: [],
+      subtasks: [],
+      tasks: [
+        {
+          id: 't1',
+          title: 'First',
+          notes: null,
+          start: Start.ANYTIME,
+          scheduledDate: null,
+          dueDate: null,
+          reminderTime: null,
+          repeatRule: null,
+          repeatSourceId: null,
+          trashedAt: null,
+          headingId: null,
+          areaId: null,
+          tagIds: [],
+          blockedByIds: [],
+          graphPosition: { x: 100.2, y: 200.8 },
+          position: 'a0',
+        },
+      ],
+    });
+    expect(copied.tasks[0].graphPosition).toEqual({ x: 100, y: 201 });
   });
 });

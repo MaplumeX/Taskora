@@ -461,6 +461,9 @@ export function KeyboardShortcuts({ platform }: Props) {
         const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
         const area = areaId ? areas.find((a) => a.id === areaId) : undefined;
         if (project) {
+          // 依赖图模式不提供隐藏稍后项（保持完整依赖链路可见）。
+          // See ADR 2026-12-14-task-dependency-graph-canvas.
+          if (project.viewMode === ProjectViewMode.GRAPH) return;
           e.preventDefault();
           updateProject.mutate({
             id: project.id,
@@ -483,6 +486,9 @@ export function KeyboardShortcuts({ platform }: Props) {
         const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
         const area = areaId ? areas.find((a) => a.id === areaId) : undefined;
         if (project) {
+          // 依赖图模式始终展示完整阻塞链路，不响应隐藏被阻塞项快捷键。
+          // See ADR 2026-12-14-task-dependency-graph-canvas.
+          if (project.viewMode === ProjectViewMode.GRAPH) return;
           e.preventDefault();
           updateProject.mutate({
             id: project.id,
@@ -514,6 +520,26 @@ export function KeyboardShortcuts({ platform }: Props) {
             project.viewMode === ProjectViewMode.BOARD
               ? ProjectViewMode.LIST
               : ProjectViewMode.BOARD;
+          updateProject.mutate({ id: project.id, data: { viewMode: nextMode } });
+        }
+        return;
+      }
+      // ⇧⌘G 切换依赖图视图：仅在启用可选功能 taskDependencies 且处于项目页 / 回顾项目页时生效，与 projectBoard 正交解耦。
+      // See ADR 2026-12-14-task-dependency-graph-canvas.
+      if (action.type === 'toggleProjectGraphView') {
+        if (!resolveFeatureEnabled(usePreferencesStore.getState().features, 'taskDependencies')) {
+          return;
+        }
+        const projectId =
+          /^\/projects\/([^/]+)$/.exec(pathname)?.[1] ??
+          /^\/review\/project\/([^/]+)$/.exec(pathname)?.[1];
+        const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
+        if (project) {
+          e.preventDefault();
+          const nextMode =
+            project.viewMode === ProjectViewMode.GRAPH
+              ? ProjectViewMode.LIST
+              : ProjectViewMode.GRAPH;
           updateProject.mutate({ id: project.id, data: { viewMode: nextMode } });
         }
         return;

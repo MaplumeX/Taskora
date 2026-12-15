@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openEngine } from '@taskora/engine';
 import { createNodeSqliteStorage } from '@taskora/engine/node';
-import { isTaskBlocked, Start } from '@taskora/shared';
+import { isTaskBlocked, ProjectViewMode, Start } from '@taskora/shared';
 
 import { createEngineAreaBackend } from './area-backend.engine';
 import { createEngineProjectBackend } from './project-backend.engine';
@@ -93,5 +93,67 @@ describe('Engine task dependencies backend', () => {
     expect(dupBuild.blockedByIds).toEqual([]);
     expect(dupDeploy.blockedByIds).toEqual([dupBuild.id]);
     expect(isTaskBlocked(dupDeploy)).toBe(true);
+  });
+
+  it('persists Task.graphPosition, clears on project move, and preserves GRAPH mode + coordinates on duplicate', async () => {
+    const engine = await openEngine({
+      storage: await createNodeSqliteStorage(':memory:'),
+      deviceId: 'dev-graph',
+    });
+    const projects = createEngineProjectBackend({ engine });
+    const tasks = createEngineTaskBackend({ engine });
+
+    const p1 = await projects.createProject({ title: 'Flow', viewMode: ProjectViewMode.GRAPH });
+    const p2 = await projects.createProject({ title: 'Other' });
+    expect(p1.viewMode).toBe(ProjectViewMode.GRAPH);
+
+    const t1 = await tasks.createTask({
+      title: 'Start',
+      projectId: p1.id,
+      graphPosition: { x: 10.4, y: 20.6 },
+    });
+    expect(t1.graphPosition).toEqual({ x: 10, y: 21 });
+
+    const movedPos = await tasks.updateTask(t1.id, { graphPosition: { x: 300, y: 120 } });
+    expect(movedPos.graphPosition).toEqual({ x: 300, y: 120 });
+
+    const dup = await projects.duplicateProject(p1.id);
+    expect(dup.viewMode).toBe(ProjectViewMode.GRAPH);
+    const dupTasks = await tasks.getTasks({ projectId: dup.id });
+    expect(dupTasks[0].graphPosition).toEqual({ x: 300, y: 120 });
+
+    const reassigned = await tasks.updateTask(t1.id, { projectId: p2.id });
+    expect(reassigned.graphPosition).toBeNull();
+  });
+
+  it('batches updateTaskGraphPositions into a single engine change notification', async () => {
+    const engine = await openEngine({
+      storage: await createNodeSqliteStorage(':memory:'),
+      deviceId: 'dev-graph-batch',
+    });
+    const projects = createEngineProjectBackend({ engine });
+    const tasks = createEngineTaskBackend({ engine });
+
+    const p1 = await projects.createProject({ title: 'Batch Flow', viewMode: ProjectViewMode.GRAPH });
+    const t1 = await tasks.createTask({ title: 'A', projectId: p1.id, graphPosition: { x: 0, y: 0 } });
+    const t2 = await tasks.createTask({ title: 'B', projectId: p1.id, graphPosition: { x: 20, y: 0 } });
+    const t3 = await tasks.createTask({ title: 'C', projectId: p1.id, graphPosition: { x: 40, y: 0 } });
+
+    let changeCount = 0;
+    const unsubscribe = engine.onChange(() => {
+      changeCount += 1;
+    });
+
+    await tasks.updateTaskGraphPositions([
+      { id: t1.id, graphPosition: { x: 0, y: 0 } }, // unchanged -> skipped
+      { id: t2.id, graphPosition: { x: 300, y: 0 } },
+      { id: t3.id, graphPosition: { x: 600, y: 0 } },
+    ]);
+    unsubscribe();
+
+    expect(changeCount).toBe(1);
+    const list = await tasks.getTasks({ projectId: p1.id });
+    expect(list.find((t) => t.id === t2.id)?.graphPosition).toEqual({ x: 300, y: 0 });
+    expect(list.find((t) => t.id === t3.id)?.graphPosition).toEqual({ x: 600, y: 0 });
   });
 });

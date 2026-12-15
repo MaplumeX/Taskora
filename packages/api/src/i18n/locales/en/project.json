@@ -52,7 +52,20 @@
   "repeatInstanceHint": "Repeating project",
   "viewModeList": "List view",
   "viewModeBoard": "Board view",
+  "viewModeGraph": "Dependency graph",
   "viewModeSwitch": "Switch project view",
   "boardUngrouped": "Ungrouped",
-  "boardSettledTasks": "Settled tasks"
+  "boardSettledTasks": "Settled tasks",
+  "graphToolbar": "Graph toolbar",
+  "graphAddTask": "New task",
+  "graphAutoLayout": "Auto layout",
+  "graphDirectionLR": "Arrange left to right",
+  "graphDirectionTB": "Arrange top to bottom",
+  "graphFitView": "Fit view",
+  "graphEmptyHint": "No tasks in this project yet. Add tasks to arrange and connect dependencies.",
+  "graphEditTask": "Edit task",
+  "graphUnlinkEdge": "Remove dependency",
+  "graphHandlePredecessor": "Predecessor handle",
+  "graphHandleSuccessor": "Successor handle",
+  "graphExternalTask": "Other project"
 }

@@ -158,6 +158,7 @@ export function planRepeatInstance(
       areaId: parent.areaId,
       tagIds: [...parent.tagIds],
       blockedByIds: [],
+      graphPosition: null,
     },
     subtasksFor: (instanceId) =>
       ordered.map((subtask, index) => ({

@@ -410,6 +410,9 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
       await addColumnIfMissing(storage, table, 'hideBlockedItems', 'INTEGER');
     }
   },
+  // 19 → 20：task 增加 graphPosition（依赖图自由画布同步坐标）。
+  // See ADR 2026-12-14-task-dependency-graph-canvas.
+  (storage) => addColumnIfMissing(storage, 'task', 'graphPosition', 'TEXT'),
 ];
 
 /** 当前代码的副本 schema 版本。 */

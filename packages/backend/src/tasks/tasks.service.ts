@@ -57,6 +57,7 @@ import {
 } from './views';
 import {
   mapTaskDependencies,
+  parseGraphPosition,
   parseRepeatRule,
   settledToCompletedAt,
   TASK_DEPENDENCY_INCLUDE,
@@ -561,7 +562,11 @@ export class TasksService {
   async update(userId: string, id: string, dto: UpdateTaskDto) {
     const existing = await this.requireTask(this.prisma, userId, id);
     const patch = planTaskUpdate(
-      { ...existing, repeatRule: parseRepeatRule(existing.repeatRule) },
+      {
+        ...existing,
+        repeatRule: parseRepeatRule(existing.repeatRule),
+        graphPosition: parseGraphPosition(existing.graphPosition),
+      },
       dto,
       await userCalendarZones(this.prisma, userId),
     );

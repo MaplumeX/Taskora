@@ -67,7 +67,13 @@ import {
   taskRestorePatch,
   taskTrashPatch,
 } from '@taskora/engine';
-import { hidesTasksInLaterProjects, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import {
+  hidesTasksInLaterProjects,
+  normalizeTaskGraphPosition,
+  ProjectStatus,
+  Start,
+  TaskStatus,
+} from '@taskora/shared';
 import type {
   AttachmentResponseDto,
   CreateAttachmentDto,
@@ -81,6 +87,7 @@ import type {
   SubtaskResponseDto,
   TagResponseDto,
   TaskFeedItem,
+  TaskGraphPosition,
   TaskResponseDto,
   TaskSearchHit,
   UpdateAttachmentDto,
@@ -516,6 +523,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           trashedAt: f.trashedAt,
           repeatRule: f.repeatRule,
           occurrenceDate: f.occurrenceDate,
+          graphPosition: f.graphPosition,
         },
         data,
         zones(),
@@ -533,6 +541,35 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           patch.headingId !== undefined ? patch.headingId : ((f.headingId as string | null) ?? null),
       });
       return taskDto(id);
+    },
+
+    async updateTaskGraphPositions(
+      patches: ReadonlyArray<{ id: string; graphPosition: TaskGraphPosition | null }>,
+    ): Promise<void> {
+      if (patches.length === 0) return;
+      const rows = await engine.list('task', {
+        where: { id: { in: patches.map((patch) => patch.id) } },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
+      for (const item of patches) {
+        const row = byId.get(item.id);
+        if (!row) continue;
+        // 与不变量 R7 一致：无所属 Project 的任务不保留画布坐标
+        const nextPos =
+          row.fields.projectId != null ? normalizeTaskGraphPosition(item.graphPosition) : null;
+        const currPos = normalizeTaskGraphPosition(row.fields.graphPosition);
+        if (
+          currPos === nextPos ||
+          (currPos && nextPos && currPos.x === nextPos.x && currPos.y === nextPos.y)
+        ) {
+          continue;
+        }
+        updates.push({ id: item.id, patch: { graphPosition: nextPos } });
+      }
+      if (updates.length === 0) return;
+      // 一个事务、一次变更通知（单步 Undo），避免逐条写触发 N 次 live-query 重查导致回弹闪烁。
+      await engine.updateMany('task', updates);
     },
 
     async deleteTask(id: string): Promise<void> {

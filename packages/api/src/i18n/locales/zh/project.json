@@ -49,7 +49,20 @@
   "repeatInstanceHint": "重复项目",
   "viewModeList": "列表视图",
   "viewModeBoard": "看板视图",
+  "viewModeGraph": "依赖图视图",
   "viewModeSwitch": "切换项目视图",
   "boardUngrouped": "未分组",
-  "boardSettledTasks": "已了结任务"
+  "boardSettledTasks": "已了结任务",
+  "graphToolbar": "依赖图操作栏",
+  "graphAddTask": "新建任务",
+  "graphAutoLayout": "自动整理",
+  "graphDirectionLR": "从左到右整理",
+  "graphDirectionTB": "从上到下整理",
+  "graphFitView": "适应画布",
+  "graphEmptyHint": "当前项目暂无任务，新建任务后即可拖拽节点与连线编排依赖关系",
+  "graphEditTask": "编辑任务",
+  "graphUnlinkEdge": "断开依赖",
+  "graphHandlePredecessor": "前置依赖入口",
+  "graphHandleSuccessor": "后续依赖出口",
+  "graphExternalTask": "其他项目"
 }

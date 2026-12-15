@@ -70,6 +70,9 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       // Task Dependencies（可选功能）：前置任务 id 数组，wire 与副本排序去重。
       // See ADR 2026-12-14-task-dependencies.
       f('blockedByIds', { json: true }),
+      // Dependency Graph Canvas（可选功能）：项目依赖图画布节点坐标 { x, y }，字段级 LWW。
+      // See ADR 2026-12-14-task-dependency-graph-canvas.
+      f('graphPosition', { json: true }),
       f('createdAt'),
       f('updatedAt'),
     ],
@@ -120,9 +123,6 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('feedPosition'),
       f('areaId'),
       f('tagIds', { json: true }),
-      // Task Dependencies（可选功能）：前置任务 id 数组，wire 与副本排序去重。
-      // See ADR 2026-12-14-task-dependencies.
-      f('blockedByIds', { json: true }),
       f('createdAt'),
       f('updatedAt'),
     ],

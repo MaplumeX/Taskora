@@ -1,20 +1,22 @@
-import type {
-  AttachmentResponseDto,
-  CreateAttachmentDto,
-  CreateSubtaskDto,
-  CreateTaskDto,
-  FeedItem,
-  FeedOrderItem,
-  FeedView,
-  ProjectResponseDto,
-  ReorderAttachmentsDto,
-  ReorderSubtasksDto,
-  SubtaskResponseDto,
-  TaskResponseDto,
-  TaskSearchHit,
-  UpdateAttachmentDto,
-  UpdateSubtaskDto,
-  UpdateTaskDto,
+import {
+  normalizeTaskGraphPosition,
+  type AttachmentResponseDto,
+  type CreateAttachmentDto,
+  type CreateSubtaskDto,
+  type CreateTaskDto,
+  type FeedItem,
+  type FeedOrderItem,
+  type FeedView,
+  type ProjectResponseDto,
+  type ReorderAttachmentsDto,
+  type ReorderSubtasksDto,
+  type SubtaskResponseDto,
+  type TaskGraphPosition,
+  type TaskResponseDto,
+  type TaskSearchHit,
+  type UpdateAttachmentDto,
+  type UpdateSubtaskDto,
+  type UpdateTaskDto,
 } from '@taskora/shared';
 
 import axios from 'axios';
@@ -72,6 +74,14 @@ export function createTask(data: CreateTaskDto): Promise<TaskResponseDto> {
 
 export function updateTask(id: string, data: UpdateTaskDto): Promise<TaskResponseDto> {
   return apiClient.patch<TaskResponseDto>(`/tasks/${id}`, data).then((res) => res.data);
+}
+
+export async function updateTaskGraphPositions(
+  patches: ReadonlyArray<{ id: string; graphPosition: TaskGraphPosition | null }>,
+): Promise<void> {
+  for (const patch of patches) {
+    await updateTask(patch.id, { graphPosition: normalizeTaskGraphPosition(patch.graphPosition) });
+  }
 }
 
 export function deleteTask(id: string): Promise<void> {

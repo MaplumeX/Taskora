@@ -173,7 +173,7 @@ describe('TaskBlockedBadge & TaskDependencySection', () => {
     expect(screen.getByTestId('task-blocked-badge')).toHaveTextContent('2');
   });
 
-  it('displays cross-project predecessors, reveals on click, removes, and filters cycles in picker', async () => {
+  it('displays cross-project predecessors, reveals on click, removes, and omits add-predecessor button', async () => {
     const user = userEvent.setup();
     const onPatch = vi.fn();
     const current = mockTasks[0];
@@ -184,6 +184,9 @@ describe('TaskBlockedBadge & TaskDependencySection', () => {
     expect(screen.getByText('Write release notes')).toBeInTheDocument();
     expect(screen.getByText('Marketing')).toBeInTheDocument();
     expect(screen.getByText('Announce release')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /add predecessor|添加前置任务/i }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByText('Write release notes'));
     expect(revealMock).toHaveBeenCalledWith('t-pred-1', { allowTrash: false });
@@ -191,13 +194,5 @@ describe('TaskBlockedBadge & TaskDependencySection', () => {
     // Remove predecessor emits updated blockedByIds
     await user.click(screen.getByRole('button', { name: /remove dependency|移除依赖/i }));
     expect(onPatch).toHaveBeenCalledWith({ blockedByIds: [] });
-
-    // Open picker: eligible task appears, cycle-forming successor (t-succ-1) and self are excluded
-    await user.click(screen.getByRole('button', { name: /add predecessor|添加前置任务/i }));
-    expect(screen.getByText('Run QA smoke check')).toBeInTheDocument();
-    expect(screen.queryAllByText('Announce release')).toHaveLength(1); // Only in blocks list, not picker
-
-    await user.click(screen.getByText('Run QA smoke check'));
-    expect(onPatch).toHaveBeenCalledWith({ blockedByIds: ['t-pred-1', 't-eligible'] });
   });
 });

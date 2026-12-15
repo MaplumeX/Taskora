@@ -82,6 +82,8 @@ export type KeyAction =
   | { type: 'toggleBlockedItems' }
   /** ⇧⌘B：当前项目页切换列表 / 看板视图（仅在启用可选功能 projectBoard 时生效）。 */
   | { type: 'toggleProjectViewMode' }
+  /** ⇧⌘G：当前项目页切换依赖图视图（仅在启用可选功能 taskDependencies 时生效）。 */
+  | { type: 'toggleProjectGraphView' }
   /** ⌘Z / Ctrl+Z：撤销最近一步（撤销历史）；输入框里是原生文字撤销。 */
   | { type: 'undo' }
   /** ⌘C：复制选中的任务 / 项目（无条目选中时让给原生复制）。 */
@@ -233,6 +235,7 @@ export type ShortcutId =
   | 'toggleLaterItems'
   | 'toggleBlockedItems'
   | 'toggleProjectViewMode'
+  | 'toggleProjectGraphView'
   | 'toggleAssistantPanel'
   | 'newWindow'
   | 'reviewMarkNext'
@@ -630,6 +633,12 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     'global',
     { type: 'toggleProjectViewMode' },
     shiftAltOnWebDefaults('B'),
+  ),
+  appDef(
+    'toggleProjectGraphView',
+    'global',
+    { type: 'toggleProjectGraphView' },
+    shiftAltOnWebDefaults('G'),
   ),
   // Web 的 Ctrl+J 是浏览器下载页。
   {

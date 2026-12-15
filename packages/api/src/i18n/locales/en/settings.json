@@ -251,6 +251,7 @@
   "shortcut_toggleLaterItems": "Show/hide later items",
   "shortcut_toggleBlockedItems": "Show/hide blocked items",
   "shortcut_toggleProjectViewMode": "Toggle list / board view",
+  "shortcut_toggleProjectGraphView": "Toggle dependency graph view",
   "shortcut_navigationPopover": "Show navigation popover",
   "shortcut_copy": "Copy selected items",
   "shortcut_paste": "Paste",

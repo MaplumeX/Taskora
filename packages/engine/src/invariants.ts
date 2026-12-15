@@ -14,7 +14,12 @@
  * 时发生。纯函数，设备与 hub 共用。
  */
 
-import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import {
+  normalizeTaskGraphPosition,
+  ProjectStatus,
+  Start,
+  TaskStatus,
+} from '@taskora/shared';
 
 import type { SyncEntity } from './entities';
 import { stripCycleDependencies, type TaskBlockedByProbe } from './domain/dependencies';
@@ -99,6 +104,15 @@ export function repairEntity(
         const blockedByOf = probes.taskBlockedBy ?? (() => undefined);
         const cleaned = stripCycleDependencies(id, fields.blockedByIds as string[], blockedByOf);
         fix('blockedByIds', cleaned);
+      }
+      // R7：无所属 Project 时不保留项目依赖图坐标，非法坐标规整清理。
+      // See ADR 2026-12-14-task-dependency-graph-canvas.
+      if (has('graphPosition') && fields.graphPosition != null) {
+        if (has('projectId') && fields.projectId == null) {
+          fix('graphPosition', null);
+        } else {
+          fix('graphPosition', normalizeTaskGraphPosition(fields.graphPosition));
+        }
       }
       break;
     }

@@ -71,7 +71,9 @@ export default function Review() {
   const { mutate: updateProject } = useUpdateProject();
   const { mutate: updateArea } = useUpdateArea();
   const [postponeOpen, setPostponeOpen] = useState(false);
-  const boardCanvas = useUiInteractionStore((s) => s.boardCanvasActive);
+  const boardCanvas = useUiInteractionStore(
+    (s) => s.boardCanvasActive || s.graphCanvasActive,
+  );
 
   // 从列表进入时压入一条历史，之后步进都是替换：退出（含系统返回）回到
   // 列表。直接打开某个对象（刷新、深链）时列表不在身后，替换过去。

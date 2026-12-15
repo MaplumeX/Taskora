@@ -10,6 +10,7 @@ import { resolveProjectViewMode, type Positioned, type ReplicaRow } from '@tasko
 import {
   HeadingStatus,
   normalizeReviewInterval,
+  normalizeTaskGraphPosition,
   ProjectStatus,
   Start,
   TaskStatus,
@@ -156,6 +157,7 @@ export function taskRowToDto(
           .filter((ref): ref is TaskDependencyRef => ref !== undefined)
       : [],
     blocks: deps ? (deps.blocks.get(row.id) ?? []) : [],
+    graphPosition: normalizeTaskGraphPosition(f.graphPosition),
     createdAt: (f.createdAt as string) ?? new Date().toISOString(),
     updatedAt: (f.updatedAt as string) ?? new Date().toISOString(),
   };

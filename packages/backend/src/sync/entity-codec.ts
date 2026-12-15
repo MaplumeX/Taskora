@@ -18,6 +18,7 @@ import { Prisma } from '@prisma/client';
 import {
   HeadingStatus,
   normalizeReviewInterval,
+  normalizeTaskGraphPosition,
   ProjectStatus,
   ProjectViewMode,
   Start,
@@ -71,7 +72,8 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
       start: new Set(Object.values(Start)),
       status: new Set(Object.values(TaskStatus)),
     },
-    jsonFields: new Set(['repeatRule']),
+    jsonFields: new Set(['repeatRule', 'graphPosition']),
+    jsonNormalizers: { graphPosition: normalizeTaskGraphPosition },
     tagRelation: { model: 'taskTag', fk: 'taskId', relation: 'tags' },
     dependencyRelation: {
       model: 'taskDependency',

@@ -63,11 +63,13 @@ export function MainContent() {
   const canvas = isCanvasRoute(pathname);
   const fullBleed = isFullBleedRoute(pathname);
   const boardCanvas = useUiInteractionStore((s) => s.boardCanvasActive);
+  const graphCanvas = useUiInteractionStore((s) => s.graphCanvasActive);
   const mainRef = useRef<HTMLElement>(null);
-  // 多选模式中下拉不打开搜索（工具栏动作针对当前列表）
+  // 多选模式与依赖图画布中下拉不打开搜索（避免与手机端画布纵向平移冲突）。
+  // See ADR 2026-12-14-task-dependency-graph-canvas.
   const multiSelectActive = useMultiSelectStore((s) => s.active);
   const pull = usePullToFind(mainRef, () => useUiInteractionStore.getState().openSearch(), {
-    enabled: isPullToFindRoute(pathname) && !multiSelectActive,
+    enabled: isPullToFindRoute(pathname) && !multiSelectActive && !graphCanvas,
   });
 
   return (
@@ -77,7 +79,7 @@ export function MainContent() {
         'flex-1 bg-background scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         // Full-bleed pages own their scrolling; board canvas owns desktop vertical scrolling per column
         // (See ADR 2026-12-14-project-board-surface-contract); others scroll the main pane.
-        fullBleed
+        fullBleed || graphCanvas
           ? 'overflow-hidden'
           : boardCanvas
             ? 'overflow-y-auto md:overflow-hidden'
@@ -103,7 +105,7 @@ export function MainContent() {
       <div
         className={cn(
           'relative z-10 mx-auto w-full',
-          fullBleed
+          fullBleed || graphCanvas
             ? 'h-full max-md:pb-[var(--safe-area-bottom)]'
             : boardCanvas
               ? // 与普通列表页保持完全相同的顶部间距（pt-2 / md:pt-10），让列表 ↔ 看板切换时页头位置纹丝不动。

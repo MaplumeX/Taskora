@@ -251,6 +251,7 @@
   "shortcut_toggleLaterItems": "显示 / 隐藏稍后项",
   "shortcut_toggleBlockedItems": "显示 / 隐藏被阻塞项",
   "shortcut_toggleProjectViewMode": "切换列表 / 看板视图",
+  "shortcut_toggleProjectGraphView": "切换依赖图视图",
   "shortcut_navigationPopover": "导航弹窗",
   "shortcut_copy": "复制选中项",
   "shortcut_paste": "粘贴",

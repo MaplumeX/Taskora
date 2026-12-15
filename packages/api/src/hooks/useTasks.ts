@@ -8,7 +8,12 @@ import {
   resolveTaskStart,
   taskUpdatePutsBack,
 } from '@taskora/engine';
-import { hidesTasksInLaterProjects, Start, TaskStatus } from '@taskora/shared';
+import {
+  hidesTasksInLaterProjects,
+  normalizeTaskGraphPosition,
+  Start,
+  TaskStatus,
+} from '@taskora/shared';
 import type {
   CreateSubtaskDto,
   CreateTaskDto,
@@ -16,6 +21,7 @@ import type {
   FeedOrderItem,
   ProjectResponseDto,
   SubtaskResponseDto,
+  TaskGraphPosition,
   TaskResponseDto,
   UpdateSubtaskDto,
   UpdateTaskDto,
@@ -48,6 +54,7 @@ import {
   uncompleteTask,
   updateSubtask,
   updateTask,
+  updateTaskGraphPositions,
 } from '@/api/tasks.api';
 import {
   type CacheSnapshot,
@@ -387,6 +394,9 @@ export function useCreateTask() {
         areaId: data.areaId ?? null,
         tags: [],
         subtasks: [],
+        ...(data.graphPosition !== undefined
+          ? { graphPosition: normalizeTaskGraphPosition(data.graphPosition) }
+          : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -438,14 +448,19 @@ export function useUpdateTask() {
       const now = new Date().toISOString();
       // Trash 中改日期 / 归属 / 标签等即放回（同 planTaskUpdate）
       const putBack = taskUpdatePutsBack(data) ? { trashedAt: null } : {};
+      const syncBlockedBy = (task: TaskResponseDto) =>
+        data.blockedByIds !== undefined && task.blockedBy
+          ? { blockedBy: task.blockedBy.filter((ref) => data.blockedByIds!.includes(ref.id)) }
+          : {};
       patchTaskInLists(queryClient, id, (task) => ({
         ...task,
         ...data,
+        ...syncBlockedBy(task),
         ...putBack,
         updatedAt: now,
       }));
       queryClient.setQueryData<TaskResponseDto>(taskKeys.detail(id), (old) =>
-        old ? { ...old, ...data, ...putBack, updatedAt: now } : old,
+        old ? { ...old, ...data, ...syncBlockedBy(old), ...putBack, updatedAt: now } : old,
       );
       return { snapshot, detailSnapshot, id };
     },
@@ -1223,9 +1238,11 @@ export function useCreateSuccessorTask() {
     mutationFn: async ({
       source,
       title,
+      graphPosition,
     }: {
       source: Pick<TaskResponseDto, 'id' | 'projectId' | 'headingId' | 'areaId'>;
       title: string;
+      graphPosition?: TaskGraphPosition | null;
     }) => {
       return createTask({
         title,
@@ -1234,10 +1251,65 @@ export function useCreateSuccessorTask() {
         areaId: source.projectId ? undefined : (source.areaId ?? undefined),
         start: Start.ANYTIME,
         blockedByIds: [source.id],
+        ...(graphPosition !== undefined ? { graphPosition } : {}),
       });
     },
     onSettled: () => {
       for (const root of [...TASK_LIST_ROOTS, 'task', 'projects', 'project']) {
+        refreshAfterWrite(queryClient, { queryKey: [root] });
+      }
+    },
+  });
+}
+
+/**
+ * 批量更新多个任务的依赖图画布坐标（一键自动整理 / 批量拖拽）。
+ * Engine 模式下经 `engine.updateMany` 单事务单次通知写入，自动归入单步 Undo 且不产生中间回弹态。
+ * See ADR 2026-12-14-task-dependency-graph-canvas.
+ */
+export function useUpdateTaskGraphPositions() {
+  const queryClient = useQueryCache();
+  return useMutation({
+    mutationFn: async (
+      patches: ReadonlyArray<{ id: string; graphPosition: TaskGraphPosition | null }>,
+    ) => {
+      const normalized = patches.map((patch) => ({
+        id: patch.id,
+        graphPosition: normalizeTaskGraphPosition(patch.graphPosition),
+      }));
+      if (normalized.length === 0) return 0;
+      await updateTaskGraphPositions(normalized);
+      return normalized.length;
+    },
+    onMutate: async (patches) => {
+      if (patches.length === 0) return { snapshots: [] as Array<[readonly unknown[], unknown]> };
+      await queryClient.cancelQueries({ queryKey: ['tasks'] });
+      const byId = new Map(
+        patches.map((patch) => [patch.id, normalizeTaskGraphPosition(patch.graphPosition)]),
+      );
+      const snapshots: Array<[readonly unknown[], unknown]> = [];
+      for (const [key, data] of queryClient.getQueriesData<TaskResponseDto[]>({
+        queryKey: ['tasks'],
+      })) {
+        if (!Array.isArray(data)) continue;
+        if (!data.some((task) => byId.has(task.id))) continue;
+        snapshots.push([key, data]);
+        queryClient.setQueryData<TaskResponseDto[]>(
+          key,
+          data.map((task) =>
+            byId.has(task.id) ? { ...task, graphPosition: byId.get(task.id) ?? null } : task,
+          ),
+        );
+      }
+      return { snapshots };
+    },
+    onError: (_err, _patches, ctx) => {
+      for (const [key, data] of ctx?.snapshots ?? []) {
+        queryClient.setQueryData(key, data);
+      }
+    },
+    onSettled: () => {
+      for (const root of [...TASK_LIST_ROOTS, 'task']) {
         refreshAfterWrite(queryClient, { queryKey: [root] });
       }
     },

@@ -61,7 +61,9 @@ export type ProjectPatch = Partial<ProjectFields>;
 
 /** 将任意读取值规范化为 ProjectViewMode；空或非法值回退 LIST。 */
 export function resolveProjectViewMode(value: unknown): ProjectViewMode {
-  return value === ProjectViewMode.BOARD ? ProjectViewMode.BOARD : ProjectViewMode.LIST;
+  if (value === ProjectViewMode.BOARD) return ProjectViewMode.BOARD;
+  if (value === ProjectViewMode.GRAPH) return ProjectViewMode.GRAPH;
+  return ProjectViewMode.LIST;
 }
 
 export function planProjectCreate(

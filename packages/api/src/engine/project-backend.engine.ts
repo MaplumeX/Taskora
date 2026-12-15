@@ -191,6 +191,7 @@ export function createEngineProjectBackend(options: EngineProjectBackendOptions)
           areaId: (t.areaId as string | null) ?? null,
           tagIds: tagIdsOf(tasks[index]),
           blockedByIds: blockedByIdsOf(tasks[index]),
+          graphPosition: t.graphPosition,
         };
       }),
       subtasks: positionedRows(subtasks).map((subtask, index) => ({

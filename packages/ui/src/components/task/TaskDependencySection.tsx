@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowRight, CheckCircle2, Circle, Link2, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Circle, Link2, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   isDependencyActive,
@@ -11,7 +11,6 @@ import {
 import { useProjectsQuery, useRevealTask } from '@taskora/api';
 
 import { cn } from '@/lib/utils';
-import { TaskDependencyPicker } from './TaskDependencyPicker';
 
 interface Props {
   task: TaskResponseDto;
@@ -39,11 +38,6 @@ export function TaskDependencySection({ current, onPatch }: Props) {
   );
 
   if (blockedBy.length === 0 && blocks.length === 0) return null;
-
-  const addPredecessor = (predId: string) => {
-    const next = [...new Set([...(current.blockedByIds ?? []), predId])];
-    onPatch({ blockedByIds: next });
-  };
 
   const removePredecessor = (predId: string) => {
     const next = (current.blockedByIds ?? []).filter((id) => id !== predId);
@@ -148,22 +142,6 @@ export function TaskDependencySection({ current, onPatch }: Props) {
               <Link2 className="h-3 w-3" aria-hidden="true" />
               {t('task:blockedByLabel')}
             </span>
-            {!trashed && (
-              <TaskDependencyPicker
-                task={current}
-                onSelectPredecessor={addPredecessor}
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={t('task:addDependency')}
-                    className="inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Plus className="h-3 w-3" aria-hidden="true" />
-                    <span>{t('task:addDependency')}</span>
-                  </button>
-                }
-              />
-            )}
           </div>
           <div className="flex flex-col">{blockedBy.map((dep) => renderLinkRow(dep, true))}</div>
         </div>

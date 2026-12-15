@@ -1,5 +1,11 @@
 import { normalizeRepeatRule } from '@taskora/engine';
-import type { RepeatRule, TaskDependencyRef, TaskStatus } from '@taskora/shared';
+import {
+  normalizeTaskGraphPosition,
+  type RepeatRule,
+  type TaskDependencyRef,
+  type TaskGraphPosition,
+  type TaskStatus,
+} from '@taskora/shared';
 
 export const TASK_DEPENDENCY_REF_SELECT = {
   id: true,
@@ -102,10 +108,34 @@ export function parseRepeatRule(raw: string | null): RepeatRule | null {
   }
 }
 
-/** Task 行的 repeatRule 列替换为 DTO 对象（settledToCompletedAt 之前套用）。 */
-export function withRepeatRuleDto<T extends { repeatRule: string | null }>(
+/**
+ * graphPosition 列（TEXT JSON）→ DTO 坐标对象。坏 JSON 归 null。
+ * See ADR 2026-12-14-task-dependency-graph-canvas.
+ */
+export function parseGraphPosition(raw: string | null | undefined): TaskGraphPosition | null {
+  if (!raw) return null;
+  try {
+    return normalizeTaskGraphPosition(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** Task / Project 行的 repeatRule（以及 Task 行的 graphPosition）替换为 DTO 对象。 */
+export function withRepeatRuleDto<
+  T extends { repeatRule: string | null; graphPosition?: string | null },
+>(
   row: T,
-): Omit<T, 'repeatRule'> & { repeatRule: RepeatRule | null } {
+): Omit<T, 'repeatRule' | 'graphPosition'> & {
+  repeatRule: RepeatRule | null;
+} & ('graphPosition' extends keyof T ? { graphPosition: TaskGraphPosition | null } : object) {
   const { repeatRule, ...rest } = row;
-  return { ...rest, repeatRule: parseRepeatRule(repeatRule) };
+  if ('graphPosition' in row) {
+    return {
+      ...rest,
+      repeatRule: parseRepeatRule(repeatRule),
+      graphPosition: parseGraphPosition(row.graphPosition),
+    } as never;
+  }
+  return { ...rest, repeatRule: parseRepeatRule(repeatRule) } as never;
 }

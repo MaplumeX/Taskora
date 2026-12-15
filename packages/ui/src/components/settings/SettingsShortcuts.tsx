@@ -250,7 +250,8 @@ export default function SettingsShortcuts({ platform: platformProp, desktopShell
         def.group === group &&
         (desktop || !DESKTOP_ONLY_SHORTCUTS.has(def.id)) &&
         (projectBoardEnabled || def.id !== 'toggleProjectViewMode') &&
-        (taskDependenciesEnabled || def.id !== 'toggleBlockedItems'),
+        (taskDependenciesEnabled ||
+          (def.id !== 'toggleBlockedItems' && def.id !== 'toggleProjectGraphView')),
     ).map((def) => (
       <ShortcutRow
         key={def.id}

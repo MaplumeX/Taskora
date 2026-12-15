@@ -106,4 +106,93 @@ describe('task dependencies backend codec & import plan', () => {
     expect(taskWrites[0].fields.blockedByIds).toEqual([]);
     expect(taskWrites[1].fields.blockedByIds).toEqual([taskWrites[0].id]);
   });
+
+  it('encodes and decodes task graphPosition and ProjectViewMode.GRAPH via entity-codec and Data Package', () => {
+    const taskCodec = codecFor('task');
+    const created = toPrismaData(
+      taskCodec,
+      { graphPosition: { x: 120.4, y: -35.8 } },
+      ['graphPosition'],
+      'create',
+    );
+    expect(created.graphPosition).toBe(JSON.stringify({ x: 120, y: -36 }));
+
+    const invalid = toPrismaData(
+      taskCodec,
+      { graphPosition: { x: 'bad', y: 10 } },
+      ['graphPosition'],
+      'update',
+    );
+    expect(invalid.graphPosition).toBeNull();
+
+    const serialized = serializeRow(taskCodec, {
+      id: 't-graph',
+      title: 'Node',
+      notes: null,
+      scheduledDate: null,
+      dueDate: null,
+      reminderTime: null,
+      repeatRule: null,
+      repeatSourceId: null,
+      occurrenceDate: null,
+      start: 'ANYTIME',
+      status: 'ACTIVE',
+      settledAt: null,
+      trashedAt: null,
+      position: 'a0',
+      projectId: 'p-1',
+      headingId: null,
+      areaId: null,
+      tags: [],
+      blockedBy: [],
+      graphPosition: '{"x":120,"y":-36}',
+      createdAt: new Date('2026-12-14T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-14T00:00:00.000Z'),
+      fieldClocks: {},
+    });
+    expect(serialized.fields.graphPosition).toEqual({ x: 120, y: -36 });
+
+    const projectGraph = toPrismaData(
+      codecFor('project'),
+      { viewMode: 'GRAPH' },
+      ['viewMode'],
+      'update',
+    );
+    expect(projectGraph.viewMode).toBe('GRAPH');
+
+    let seq = 0;
+    const importPlan = buildImportPlan(
+      {
+        data: {
+          entities: {
+            project: [{ id: 'p-old', fields: { title: 'P', viewMode: 'GRAPH' } }],
+            task: [
+              {
+                id: 't-old',
+                fields: {
+                  title: 'Node',
+                  projectId: 'p-old',
+                  graphPosition: { x: 42, y: 84 },
+                },
+              },
+            ],
+          },
+          preferences: null,
+          calendarSubscriptions: [],
+        },
+        blobHashes: new Set(),
+      },
+      {
+        tags: [],
+        lastPositions: {},
+        blobHashes: new Set(),
+        calendarUrls: new Set(),
+      },
+      () => `id-${++seq}`,
+    );
+    const projectWrite = importPlan.writes.find((w) => w.entity === 'project');
+    const taskWrite = importPlan.writes.find((w) => w.entity === 'task');
+    expect(projectWrite?.fields.viewMode).toBe('GRAPH');
+    expect(taskWrite?.fields.graphPosition).toEqual({ x: 42, y: 84 });
+  });
 });
