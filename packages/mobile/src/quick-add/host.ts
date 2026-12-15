@@ -13,6 +13,8 @@ export type QuickAddSubmitMode = 'close' | 'continue' | 'openInApp';
 export interface QuickAddHost {
   /** 主 WebView 写入的数据快照（quick-add-snapshot.ts），没有时为 null。 */
   getSnapshot(): string | null;
+  /** 可选的初始预填上下文 JSON（如小组件「+」传入的日期 / 归属 / 标签）。 */
+  getInitialDraft?(): string | null;
   /** 系统当前是否深色（主题设置为「跟随系统」时用）。 */
   isSystemDark(): boolean;
   /** 卡片已挂载并聚焦标题：原生播进场动画、弹出键盘。 */
@@ -37,6 +39,7 @@ declare global {
 /** 浏览器里直接打开页面（开发调试）时的空宿主：数据为空、提交只打日志。 */
 const browserHost: QuickAddHost = {
   getSnapshot: () => null,
+  getInitialDraft: () => null,
   isSystemDark: () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
   ready: () => undefined,
   submit: (draftJson, mode) => console.info('[quick-add] submit', mode, draftJson),

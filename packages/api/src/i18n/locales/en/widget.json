@@ -1,0 +1,18 @@
+{
+  "today": "Today",
+  "inbox": "Inbox",
+  "upcoming": "Upcoming",
+  "empty": "No tasks",
+  "signedOut": "Open Taskora to sign in",
+  "missingSource": "List no longer exists",
+  "configureTitle": "Choose list",
+  "sectionBuckets": "Views",
+  "sectionProjects": "Projects",
+  "sectionAreas": "Areas",
+  "sectionTags": "Tags",
+  "dueToday": "Today",
+  "dueTomorrow": "Tomorrow",
+  "dueDaysLeft": "{n}d left",
+  "dueOverdue": "{n}d overdue",
+  "addTask": "Add task"
+}

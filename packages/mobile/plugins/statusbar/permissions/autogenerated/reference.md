@@ -9,6 +9,7 @@ Allows showing and cancelling the single-line status bar notification, subscribi
 - `allow-take-navigation`
 - `allow-take-pending-quick-adds`
 - `allow-set-quick-add-data`
+- `allow-clear-quick-add-data`
 - `allow-notify-quick-add-failed`
 - `allow-register-listener`
 - `allow-remove-listener`
@@ -44,6 +45,32 @@ Enables the cancel command without any pre-configured scope.
 <td>
 
 Denies the cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`statusbar:allow-clear-quick-add-data`
+
+</td>
+<td>
+
+Enables the clear_quick_add_data command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`statusbar:deny-clear-quick-add-data`
+
+</td>
+<td>
+
+Denies the clear_quick_add_data command without any pre-configured scope.
 
 </td>
 </tr>

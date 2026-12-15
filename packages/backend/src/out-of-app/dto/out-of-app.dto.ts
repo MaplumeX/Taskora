@@ -34,3 +34,12 @@ export class QuickAddDto {
   @IsObject()
   draft!: Record<string, unknown>;
 }
+
+/** 桌面小组件勾选完成：taskId 为目标任务，tappedAt 为勾选时刻（epoch ms）。 */
+export class WidgetCompleteDto {
+  @IsString()
+  taskId!: string;
+
+  @IsInt()
+  tappedAt!: number;
+}

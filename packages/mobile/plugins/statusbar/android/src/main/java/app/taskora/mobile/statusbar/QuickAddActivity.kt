@@ -48,10 +48,12 @@ class QuickAddActivity : Activity() {
 
     private var shown = false
     private var dismissing = false
+    private var initialDraft: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initialDraft = intent?.getStringExtra(EXTRA_INITIAL_DRAFT)
         disableSystemTransition(open = true)
         // 遮罩铺满到状态栏与导航栏下方；WebView 按 insets 让开（applyInsets）。
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -92,6 +94,16 @@ class QuickAddActivity : Activity() {
         scrim.animate().alpha(1f).setDuration(ENTER_MS).start()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val next = intent.getStringExtra(EXTRA_INITIAL_DRAFT)
+        if (next != initialDraft) {
+            initialDraft = next
+            web.loadUrl(PAGE_URL)
+        }
+    }
+
     override fun onDestroy() {
         web.destroy()
         super.onDestroy()
@@ -123,6 +135,9 @@ class QuickAddActivity : Activity() {
         @JavascriptInterface
         fun getSnapshot(): String? =
             getSharedPreferences(STATUS_BAR_PREFS, Context.MODE_PRIVATE).getString(QUICK_ADD_DATA_KEY, null)
+
+        @JavascriptInterface
+        fun getInitialDraft(): String? = initialDraft
 
         @JavascriptInterface
         fun isSystemDark(): Boolean =
@@ -219,10 +234,12 @@ class QuickAddActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val ENTER_MS = 150L
-        const val EXIT_MS = 120L
+    companion object {
+        /** 可选的初始预填草稿 JSON（由小组件「+」按钮传入）。 */
+        const val EXTRA_INITIAL_DRAFT = "initialDraft"
+        private const val ENTER_MS = 150L
+        private const val EXIT_MS = 120L
         /** WebViewAssetLoader 的默认域名；路径对应 assets/quick-add/quick-add.html。 */
-        const val PAGE_URL = "https://appassets.androidplatform.net/assets/quick-add/quick-add.html"
+        private const val PAGE_URL = "https://appassets.androidplatform.net/assets/quick-add/quick-add.html"
     }
 }

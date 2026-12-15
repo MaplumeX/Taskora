@@ -361,7 +361,7 @@ _Avoid_: 硬删除广播、tombstone（我们用软删除，无墓碑）
 _Avoid_: 硬删除广播、墓碑（不携带值与时钟）
 
 **App 外写入（Out-of-app Write）**:
-Android 上不经主界面产生的写入：通知上的「完成 / 稍后」与状态栏快速添加（[out-of-app writes via background token](.agents/ADR/implemented/architecture/2026-10-17-out-of-app-writes-via-background-token.md)）。原生先入队，同时用设备后台凭据直接送达 Sync Hub，由 hub 按与设备相同的规则应用；没送达的由 App 下次运行时从队列落库。与经 Outbox 推送的普通本地写相对。
+Android 上不经主界面产生的写入：通知上的「完成 / 稍后」、状态栏或桌面小组件拉起的快速添加，以及桌面小组件上的直接勾选完成（[out-of-app writes via background token](.agents/ADR/implemented/architecture/2026-10-17-out-of-app-writes-via-background-token.md)、[Android home screen widgets](.agents/ADR/implemented/feature/2026-12-15-android-home-screen-widgets.md)）。原生先入队，同时用设备后台凭据直接送达 Sync Hub，由 hub 按与设备相同的规则应用；没送达的由 App 下次运行时从队列落库。与经 Outbox 推送的普通本地写相对。
 _Avoid_: 后台同步（副本不在后台同步）、离线写入（Outbox 已覆盖断网）
 
 **Event Stream**:

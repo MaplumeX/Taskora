@@ -114,6 +114,19 @@ impl<R: Runtime> StatusBar<R> {
         }
     }
 
+    pub fn clear_quick_add_data(&self) -> Result<(), String> {
+        #[cfg(mobile)]
+        {
+            self.handle
+                .run_mobile_plugin::<()>("clearQuickAddData", ())
+                .map_err(|e| e.to_string())
+        }
+        #[cfg(desktop)]
+        {
+            Ok(())
+        }
+    }
+
     /// 取走排队的快速添加提交（取出即删，按提交顺序）。
     pub fn take_pending_quick_adds(&self) -> Result<Vec<String>, String> {
         #[cfg(mobile)]
@@ -188,6 +201,12 @@ async fn set_quick_add_data<R: Runtime>(
     app.statusbar().set_quick_add_data(args)
 }
 
+/// 登出时清空快速添加浮层的数据快照。
+#[tauri::command]
+async fn clear_quick_add_data<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    app.statusbar().clear_quick_add_data()
+}
+
 /// 取走排队的快速添加提交（JS 注册监听后与收到 quick-add-available 时调用）。
 #[tauri::command]
 async fn take_pending_quick_adds<R: Runtime>(
@@ -220,6 +239,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             take_navigation,
             take_pending_quick_adds,
             set_quick_add_data,
+            clear_quick_add_data,
             notify_quick_add_failed
         ])
         .setup(|app, _api| {

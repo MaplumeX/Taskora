@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_list_name">Taskora List</string>
+    <string name="widget_list_description">View and complete tasks from Today, Inbox, Upcoming, or any Project, Area, or Tag.</string>
+    <string name="widget_config_title">Choose list</string>
+    <string name="widget_add_task_cd">Add task</string>
+    <string name="widget_complete_task_cd">Complete task</string>
+    <string name="widget_preview_title">Today</string>
+    <string name="widget_preview_task_1">Review project plan</string>
+    <string name="widget_preview_task_2">Prepare weekly update</string>
+    <string name="widget_preview_task_3">Book dentist appointment</string>
+</resources>

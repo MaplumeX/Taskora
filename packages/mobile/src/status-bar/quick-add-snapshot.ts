@@ -81,3 +81,8 @@ export async function syncQuickAddData(): Promise<void> {
     args: { data: JSON.stringify(snapshot) },
   });
 }
+
+/** 登出时清空快速添加浮层的数据快照，避免登出后浮层里残留原账号的项目/区域/标签。 */
+export async function clearQuickAddData(): Promise<void> {
+  await invoke('plugin:statusbar|clear_quick_add_data');
+}

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Things 3 纸面安静感配色（与 packages/ui/src/styles/tokens.css 对齐） -->
+    <color name="widget_bg_light">#FFFFFFFF</color>
+    <color name="widget_border_light">#FFE2E5EA</color>
+    <color name="widget_fg_light">#FF23252A</color>
+    <color name="widget_muted_light">#FF656972</color>
+    <color name="widget_surface_light">#FFF3F4F6</color>
+    <color name="widget_checkbox_stroke_light">#FFB5BAC4</color>
+    <color name="widget_primary_light">#FF0874EC</color>
+    <color name="widget_today_light">#FFFAB905</color>
+    <color name="widget_inbox_light">#FF0B84D5</color>
+    <color name="widget_upcoming_light">#FFE93553</color>
+    <color name="widget_deadline_light">#FFE8180C</color>
+
+    <color name="widget_bg_dark">#FF1F2024</color>
+    <color name="widget_border_dark">#FF3A3C42</color>
+    <color name="widget_fg_dark">#FFE9EAED</color>
+    <color name="widget_muted_dark">#FF989CA5</color>
+    <color name="widget_surface_dark">#FF303237</color>
+    <color name="widget_checkbox_stroke_dark">#FF60646E</color>
+    <color name="widget_primary_dark">#FF177EF8</color>
+    <color name="widget_today_dark">#FFFBC323</color>
+    <color name="widget_inbox_dark">#FF47B1F5</color>
+    <color name="widget_upcoming_dark">#FFEF627A</color>
+    <color name="widget_deadline_dark">#FFF2675F</color>
+</resources>

@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the cancel command without any pre-configured scope."
         },
         {
+          "description": "Enables the clear_quick_add_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-quick-add-data",
+          "markdownDescription": "Enables the clear_quick_add_data command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the clear_quick_add_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-quick-add-data",
+          "markdownDescription": "Denies the clear_quick_add_data command without any pre-configured scope."
+        },
+        {
           "description": "Enables the notify_quick_add_failed command without any pre-configured scope.",
           "type": "string",
           "const": "allow-notify-quick-add-failed",
@@ -391,10 +403,10 @@
           "markdownDescription": "Denies the take_pending_quick_adds command without any pre-configured scope."
         },
         {
-          "description": "Allows showing and cancelling the single-line status bar notification, subscribing to its actions, taking the navigation request carried by a notification tap, taking queued quick-add submissions, writing the quick-add data snapshot, and posting the quick-add failure notification.\n#### This default permission set includes:\n\n- `allow-show`\n- `allow-cancel`\n- `allow-take-navigation`\n- `allow-take-pending-quick-adds`\n- `allow-set-quick-add-data`\n- `allow-notify-quick-add-failed`\n- `allow-register-listener`\n- `allow-remove-listener`",
+          "description": "Allows showing and cancelling the single-line status bar notification, subscribing to its actions, taking the navigation request carried by a notification tap, taking queued quick-add submissions, writing the quick-add data snapshot, and posting the quick-add failure notification.\n#### This default permission set includes:\n\n- `allow-show`\n- `allow-cancel`\n- `allow-take-navigation`\n- `allow-take-pending-quick-adds`\n- `allow-set-quick-add-data`\n- `allow-clear-quick-add-data`\n- `allow-notify-quick-add-failed`\n- `allow-register-listener`\n- `allow-remove-listener`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Allows showing and cancelling the single-line status bar notification, subscribing to its actions, taking the navigation request carried by a notification tap, taking queued quick-add submissions, writing the quick-add data snapshot, and posting the quick-add failure notification.\n#### This default permission set includes:\n\n- `allow-show`\n- `allow-cancel`\n- `allow-take-navigation`\n- `allow-take-pending-quick-adds`\n- `allow-set-quick-add-data`\n- `allow-notify-quick-add-failed`\n- `allow-register-listener`\n- `allow-remove-listener`"
+          "markdownDescription": "Allows showing and cancelling the single-line status bar notification, subscribing to its actions, taking the navigation request carried by a notification tap, taking queued quick-add submissions, writing the quick-add data snapshot, and posting the quick-add failure notification.\n#### This default permission set includes:\n\n- `allow-show`\n- `allow-cancel`\n- `allow-take-navigation`\n- `allow-take-pending-quick-adds`\n- `allow-set-quick-add-data`\n- `allow-clear-quick-add-data`\n- `allow-notify-quick-add-failed`\n- `allow-register-listener`\n- `allow-remove-listener`"
         }
       ]
     }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_list_name">Taskora 列表</string>
+    <string name="widget_list_description">在桌面查看并勾选 Today、Inbox、Upcoming 或任意项目、区域与标签中的任务。</string>
+    <string name="widget_config_title">选择列表</string>
+    <string name="widget_add_task_cd">添加任务</string>
+    <string name="widget_complete_task_cd">完成任务</string>
+    <string name="widget_preview_title">今天</string>
+    <string name="widget_preview_task_1">整理项目方案</string>
+    <string name="widget_preview_task_2">准备本周进展同步</string>
+    <string name="widget_preview_task_3">预约牙科检查</string>
+</resources>

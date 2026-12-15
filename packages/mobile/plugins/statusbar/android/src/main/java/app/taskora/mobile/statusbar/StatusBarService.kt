@@ -48,7 +48,7 @@ class StatusBarService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent != null && intent.action == ACTION_STOP_SERVICE) {
-            prefs().edit().clear().apply()
+            Snapshot.clear(prefs())
             stopForegroundCompat()
             stopSelf()
             return Service.START_NOT_STICKY
@@ -95,6 +95,16 @@ class StatusBarService : Service() {
         }
 
         companion object {
+            /** 只清常驻通知快照，不碰快速添加数据快照与待落库队列（小组件「+」共用）。 */
+            fun clear(prefs: SharedPreferences) {
+                prefs.edit()
+                    .remove(EXTRA_TITLE)
+                    .remove(EXTRA_CHANNEL_NAME)
+                    .remove(EXTRA_QUICK_ADD_HINT)
+                    .remove(EXTRA_SUBMIT_LABEL)
+                    .apply()
+            }
+
             fun fromIntent(intent: Intent) = Snapshot(
                 title = intent.getStringExtra(EXTRA_TITLE) ?: "",
                 channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME) ?: "Status bar",

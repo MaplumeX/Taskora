@@ -97,4 +97,27 @@ describe('QuickAddOverlay', () => {
     expect(closeOpenPicker()).toBe(true);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
+
+  it('小组件带初始上下文打开时，提交草稿携带预填日期 / 归属 / 标签', async () => {
+    const host = createHost();
+    host.getInitialDraft = vi.fn(() =>
+      JSON.stringify({
+        scheduledDate: '2026-12-15',
+        projectId: 'p1',
+        tagIds: ['t1'],
+      }),
+    );
+    const { title } = renderOverlay(host);
+    await user.type(title, 'Widget task');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(host.submit).toHaveBeenCalledWith(
+      JSON.stringify({
+        title: 'Widget task',
+        when: { type: 'date', date: '2026-12-15' },
+        tagIds: ['t1'],
+        projectId: 'p1',
+      }),
+      'close',
+    );
+  });
 });

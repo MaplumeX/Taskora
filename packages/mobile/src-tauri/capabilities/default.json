@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "statusbar:default",
+    "widgets:default",
     "reminders:default",
     "background:default",
     "attachments:default",

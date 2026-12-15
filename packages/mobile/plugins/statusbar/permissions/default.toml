@@ -8,6 +8,7 @@ permissions = [
   "allow-take-navigation",
   "allow-take-pending-quick-adds",
   "allow-set-quick-add-data",
+  "allow-clear-quick-add-data",
   "allow-notify-quick-add-failed",
   "allow-register-listener",
   "allow-remove-listener",

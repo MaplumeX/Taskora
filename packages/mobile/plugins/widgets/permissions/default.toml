@@ -1,0 +1,12 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Allows syncing and clearing Android home screen widget snapshots, taking pending widget task completions, taking widget launch actions, and subscribing to widget events."
+permissions = [
+  "allow-sync-snapshot",
+  "allow-clear-snapshot",
+  "allow-take-pending-completions",
+  "allow-take-launch-action",
+  "allow-register-listener",
+  "allow-remove-listener",
+]
