@@ -3,6 +3,7 @@
  */
 
 import {
+  HeadingStatus,
   ProjectStatus,
   ProjectViewMode,
   Start,
@@ -54,6 +55,7 @@ export interface ProjectFields {
   completedAt: string | null;
   trashedAt: string | null;
   areaId: string | null;
+  headingId: string | null;
   tagIds: string[];
 }
 
@@ -87,6 +89,7 @@ export function planProjectCreate(
     completedAt: null,
     trashedAt: null,
     areaId: input.areaId ?? null,
+    headingId: input.areaId ? (input.headingId ?? null) : null,
     tagIds: input.tagIds ?? [],
   };
 }
@@ -94,6 +97,9 @@ export function planProjectCreate(
 export interface ProjectUpdateBase extends ReviewUpdateBase {
   start: unknown;
   scheduledDate: unknown;
+  /** 现有区域与区域分组：换区域未显式指定新分组时自动清空 headingId。 */
+  areaId?: unknown;
+  headingId?: unknown;
   /** 现有重复规则与出现日：改期时推导出现日（recurring-tasks-v4）。 */
   repeatRule?: unknown;
   occurrenceDate?: unknown;
@@ -139,7 +145,16 @@ export function planProjectUpdate(
     planOccurrenceDate(existing, input, scheduledDate, patch.repeatRule !== undefined, zones),
   );
   if (input.dueDate !== undefined) patch.dueDate = dateKeyOf(input.dueDate, zones);
+  const existingAreaId = typeof existing.areaId === 'string' ? existing.areaId : null;
+  const nextAreaId = input.areaId !== undefined ? input.areaId : existingAreaId;
   if (input.areaId !== undefined) patch.areaId = input.areaId;
+  // Area Heading Projects: moving across Areas or clearing Area clears headingId unless explicitly supplied.
+  // See ADR 2026-12-15-area-heading-projects.
+  if (input.headingId !== undefined) {
+    patch.headingId = nextAreaId ? input.headingId : null;
+  } else if (input.areaId !== undefined && input.areaId !== existingAreaId) {
+    patch.headingId = null;
+  }
   if (input.tagIds !== undefined) patch.tagIds = input.tagIds;
   if (input.hideLaterItems !== undefined) patch.hideLaterItems = input.hideLaterItems;
   if (input.hideBlockedItems !== undefined) patch.hideBlockedItems = input.hideBlockedItems;
@@ -160,8 +175,30 @@ export function projectUpdatePutsBack(input: UpdateProjectDto): boolean {
     input.repeatRule !== undefined ||
     input.dueDate !== undefined ||
     input.areaId !== undefined ||
+    input.headingId !== undefined ||
     input.tagIds !== undefined
   );
+}
+
+/**
+ * 活跃项目落入已归档区域分组时的父级重开规则（与任务对称）：
+ * 已归档的 Area Heading 不允许存在未了结的活跃项目；项目处于 ACTIVE 且不在
+ * Trash 时，联动取消归档该分组。
+ * See ADR 2026-12-15-area-heading-projects.
+ */
+export function planProjectParentReactivation(input: {
+  status: unknown;
+  trashedAt: unknown;
+  heading?: { status: unknown } | null;
+}): { heading: { status: HeadingStatus; completedAt: null } | null } {
+  if (input.status !== ProjectStatus.ACTIVE || input.trashedAt != null) {
+    return { heading: null };
+  }
+  const heading =
+    input.heading && input.heading.status === HeadingStatus.COMPLETED
+      ? { status: HeadingStatus.ACTIVE, completedAt: null as null }
+      : null;
+  return { heading };
 }
 
 export function projectCompletePatch(now: string): ProjectPatch {

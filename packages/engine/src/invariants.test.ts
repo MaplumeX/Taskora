@@ -128,6 +128,26 @@ describe('repairEntity — project / subtask', () => {
     ).toEqual({ scheduledDate: null, repeatRule: null, completedAt: null });
   });
 
+  it('项目：分组必须属于项目所在区域；无区域、跨区域或指向项目分组时清空', () => {
+    const owners: Record<string, { projectId: string | null; areaId: string | null }> = {
+      hp: { projectId: 'p0', areaId: null },
+      ha1: { projectId: null, areaId: 'a1' },
+      ha2: { projectId: null, areaId: 'a2' },
+    };
+    const probe = { headingOwner: (id: string) => owners[id] };
+    expect(repairEntity('project', { areaId: 'a1', headingId: 'ha1' }, probe)).toEqual({});
+    expect(repairEntity('project', { areaId: 'a1', headingId: 'ha2' }, probe)).toEqual({
+      headingId: null,
+    });
+    expect(repairEntity('project', { areaId: 'a1', headingId: 'hp' }, probe)).toEqual({
+      headingId: null,
+    });
+    expect(repairEntity('project', { areaId: null, headingId: 'ha1' }, probe)).toEqual({
+      headingId: null,
+    });
+    expect(repairEntity('project', { areaId: 'a1', headingId: 'unknown' }, probe)).toEqual({});
+  });
+
   it('子任务：未了结没有了结时间', () => {
     expect(repairEntity('subtask', { status: 'ACTIVE', settledAt: '2026-09-01' })).toEqual({
       settledAt: null,

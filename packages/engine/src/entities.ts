@@ -122,6 +122,9 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('position'),
       f('feedPosition'),
       f('areaId'),
+      // Area Heading Projects: nullable Area Heading ref; only valid for same-Area heading.
+      // See ADR 2026-12-15-area-heading-projects.
+      f('headingId'),
       f('tagIds', { json: true }),
       f('createdAt'),
       f('updatedAt'),
@@ -237,7 +240,10 @@ export const COMPACT_NULL_REFS: Partial<
     { entity: 'task', field: 'areaId' },
     { entity: 'project', field: 'areaId' },
   ],
-  'project-heading': [{ entity: 'task', field: 'headingId' }],
+  'project-heading': [
+    { entity: 'task', field: 'headingId' },
+    { entity: 'project', field: 'headingId' },
+  ],
   // 父 Tag 被删除时子 Tag 提升为顶层（对齐 hub 的自关联 onDelete: SetNull）。
   tag: [{ entity: 'tag', field: 'parentId' }],
   // Task.project 是可选关系，Prisma 默认 onDelete: SetNull——hub 删除
@@ -268,6 +274,7 @@ export const REFERENCE_FIELDS: Partial<
   project: {
     tagIds: { entity: 'tag', array: true },
     areaId: { entity: 'area' },
+    headingId: { entity: 'project-heading' },
   },
   'project-heading': {
     projectId: { entity: 'project' },
@@ -329,6 +336,7 @@ export function schemaDdl(): string[] {
     'CREATE INDEX IF NOT EXISTS attachment_task ON attachment (taskId)',
     'CREATE INDEX IF NOT EXISTS project_heading_project ON project_heading (projectId)',
     'CREATE INDEX IF NOT EXISTS project_heading_area ON project_heading (areaId)',
+    'CREATE INDEX IF NOT EXISTS project_heading_ref ON project (headingId)',
     'CREATE INDEX IF NOT EXISTS tag_parent ON tag (parentId)',
     // Compact 登记（ADR 2026-09-20-device-initiated-delete-requests）：已被物理删除的实体 id，跨会话持久。
     // 只有 id，没有值与时钟——与 hub 的 CompactedEntity 同构。

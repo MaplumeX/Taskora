@@ -7,7 +7,7 @@ Things 风格的任务管理器（Web + 桌面端），围绕 Areas / Projects /
 ### 任务组织
 
 **Area（区域）**:
-用户生活/工作中的顶级组织单位，Projects 与 Tasks 可归属其下，直属 Tasks 可用 Headings 分组。删除 Area 时 Area 本身及其 Headings 物理删除（不进 Trash），其下的 Projects（连同其中的 Tasks）与直接归属的 Tasks 一并进 Trash；放回后不再归属任何 Area（或原 Heading）。
+用户生活/工作中的顶级组织单位，Projects 与直属 Tasks 可归属其下，并可共用 Area 内的 Headings 分组（未分组区与每个 Heading 内按活跃 Projects 在上、直属 Tasks 在下块内分层排列；侧边栏保持扁平列出该区域的活跃 Projects）。删除 Area 时 Area 本身及其 Headings 物理删除（不进 Trash），其下的 Projects（连同其中的 Tasks）与直接归属的 Tasks 一并进 Trash；放回后不再归属任何 Area（或原 Heading）。
 _Avoid_: 领域、分类、category
 
 **Project**:
@@ -39,7 +39,7 @@ _Avoid_: 休眠任务、inactive item、稍后（单用时易与 Snooze 混淆�
 _Avoid_: 折叠（不是折叠成一个组，而是把条目从列表里去掉）
 
 **Heading（分组标题，原 Project Heading）**:
-Project 或 Area 内的静态分组标题，用于组织 Project 内或 Area 直属的 Tasks（同步实体名沿用 `project-heading`）。可连同其下全部 Tasks 移到另一个 Project 或 Area，排在目标分组末尾，Tasks 保留分组归属；也可转换为新 Project（继承源项目或源区域的 Area）。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标，或属于任一 Area），打开即跳到所在项目或区域，该行成为 Selection 并滚入视野。已归档的 Heading 不允许存在未了结的活跃任务：重开其下任务，或在其下新建 / 移入 / 复制 / 放回活跃任务时，该分组一并取消归档。
+Project 或 Area 内的静态分组标题，用于组织 Project 内的 Tasks，或 Area 内的 Projects 与直属 Tasks（同步实体名沿用 `project-heading`）。可连同其下全部条目移到另一个 Project 或 Area，排在目标分组末尾并保留分组归属；也可转换为新 Project（继承源项目或源区域的 Area）。当 Area 下的 Heading 含有未进 Trash 的 Projects 时，不可移入其他 Project，也不可转换为 Project，仅可移往其他 Area（Projects 随分组迁移并保留 `headingId`）。删除 Heading 时其下直属 Tasks 与 Projects（连同项目内 Tasks）一并进 Trash，Heading 物理删除。归档 Heading 时若含活跃 Projects 先弹确认，确认后一并完成其下活跃 Projects（及其剩余活跃 Tasks，不派生 Repeat Instance）与直属 Tasks，已完成 Projects 与直属已了结 Tasks 在区域页「已了结」区按归档分组收拢展示。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标，或属于任一 Area），打开即跳到所在项目或区域，该行成为 Selection 并滚入视野。已归档的 Heading 不允许存在未了结的活跃任务或活跃项目：重开其下任务/项目（含通过重开任务联动重开其所属项目），或在其下新建 / 移入 / 复制 / 派生 / 放回活跃任务或项目时，该分组一并取消归档。
 _Avoid_: 项目标题（易与项目名称混淆）、Section、Group Header
 
 **Tag**:

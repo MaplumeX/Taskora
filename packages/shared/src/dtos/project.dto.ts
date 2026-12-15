@@ -8,6 +8,7 @@ export interface CreateProjectDto {
   title: string;
   notes?: string;
   areaId?: string;
+  headingId?: string;
   scheduledDate?: string; // ISO 8601
   /** 开始状态（ANYTIME / SOMEDAY，Project 不取 INBOX）。 */
   start?: Start;
@@ -25,6 +26,7 @@ export interface UpdateProjectDto {
   title?: string;
   notes?: string;
   areaId?: string | null;
+  headingId?: string | null;
   scheduledDate?: string | null;
   start?: Start;
   dueDate?: string | null;
@@ -54,6 +56,8 @@ export interface ProjectResponseDto {
   title: string;
   notes: string | null;
   areaId: string | null;
+  /** 所属区域分组标题 id；仅在归属 Area 且指向同 Area 下的 Heading 时有效。 */
+  headingId?: string | null;
   /** 列表位次（fractional indexing 字符串，ADR 2026-09-20-local-first-engine）；web 与桌面端共用的排序键。 */
   position?: string | null;
   status: ProjectStatus;

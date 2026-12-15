@@ -32,16 +32,21 @@ vi.mock('@taskora/api', async (importOriginal) => ({
     isPending: false,
   }),
   useProjectsQuery: () => ({
-    data: [
-      { ...pickerProject, id: 'project-1', title: 'Launch' },
-      { ...pickerProject, id: 'project-2', title: 'Roadmap' },
-    ],
+    data: projectsMock.current,
   }),
   useAreasQuery: () => ({
     data: [
       {
         id: 'area-1',
         title: 'Work',
+        notes: null,
+        tags: [],
+        createdAt: '2026-07-31T00:00:00.000Z',
+        updatedAt: '2026-07-31T00:00:00.000Z',
+      },
+      {
+        id: 'area-2',
+        title: 'Personal',
         notes: null,
         tags: [],
         createdAt: '2026-07-31T00:00:00.000Z',
@@ -63,7 +68,8 @@ const mutationMocks = vi.hoisted(() => ({
 
 const pickerProject = vi.hoisted(() => ({
   notes: null,
-  areaId: null,
+  areaId: null as string | null,
+  headingId: null as string | null,
   status: 'ACTIVE',
   start: 'ANYTIME',
   scheduledDate: null,
@@ -74,6 +80,10 @@ const pickerProject = vi.hoisted(() => ({
   taskCompletedCount: 0,
   createdAt: '2026-07-31T00:00:00.000Z',
   updatedAt: '2026-07-31T00:00:00.000Z',
+}));
+
+const projectsMock = vi.hoisted(() => ({
+  current: [] as Array<Record<string, unknown>>,
 }));
 
 const heading: ProjectHeadingResponseDto = {
@@ -90,6 +100,10 @@ describe('ProjectHeadingRow', () => {
   let restoreMedia: () => void;
   beforeEach(() => {
     vi.clearAllMocks();
+    projectsMock.current = [
+      { ...pickerProject, id: 'project-1', title: 'Launch' },
+      { ...pickerProject, id: 'project-2', title: 'Roadmap' },
+    ];
     useUiInteractionStore.setState({ pendingAutoEditId: null });
     restoreMedia = mockDesktop(true);
   });
@@ -149,7 +163,7 @@ describe('ProjectHeadingRow', () => {
       }),
     );
     await user.click(
-      await screen.findByRole('menuitem', {
+      await screen.findByRole('button', {
         name: /Delete heading|删除分组标题/,
       }),
     );
@@ -186,7 +200,7 @@ describe('ProjectHeadingRow', () => {
       }),
     );
     await user.click(
-      await screen.findByRole('menuitem', {
+      await screen.findByRole('button', {
         name: /Convert to Project|转换为项目/,
       }),
     );
@@ -215,7 +229,7 @@ describe('ProjectHeadingRow', () => {
         name: /Heading actions|分组标题操作/,
       }),
     );
-    await user.click(await screen.findByRole('menuitem', { name: /^Move$|^移动$/ }));
+    await user.click(await screen.findByRole('button', { name: /^Move$|^移动$/ }));
 
     const current = await screen.findByRole('option', { name: 'Launch' });
     expect(current).toHaveAttribute('aria-current', 'true');
@@ -242,7 +256,7 @@ describe('ProjectHeadingRow', () => {
         name: /Heading actions|分组标题操作/,
       }),
     );
-    await user.click(await screen.findByRole('menuitem', { name: /^Move$|^移动$/ }));
+    await user.click(await screen.findByRole('button', { name: /^Move$|^移动$/ }));
     await user.click(await screen.findByRole('option', { name: 'Work' }));
 
     expect(mutationMocks.move).toHaveBeenCalledWith(
@@ -263,7 +277,7 @@ describe('ProjectHeadingRow', () => {
       }),
     );
     await user.click(
-      await screen.findByRole('menuitem', {
+      await screen.findByRole('button', {
         name: /Archive|归档/,
       }),
     );
@@ -297,8 +311,8 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
 
-    expect(await screen.findByRole('menuitem', { name: /Unarchive|取消归档/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Archive$|^归档$/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Unarchive|取消归档/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Archive$|^归档$/ })).not.toBeInTheDocument();
   });
 
   it('unarchives the heading from the actions menu', async () => {
@@ -306,7 +320,7 @@ describe('ProjectHeadingRow', () => {
     render(<ProjectHeadingRow heading={archivedHeading} />);
 
     await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
-    await user.click(await screen.findByRole('menuitem', { name: /Unarchive|取消归档/ }));
+    await user.click(await screen.findByRole('button', { name: /Unarchive|取消归档/ }));
 
     expect(mutationMocks.unarchive).toHaveBeenCalledWith(
       'heading-1',
@@ -333,5 +347,46 @@ describe('ProjectHeadingRow', () => {
     } finally {
       Element.prototype.scrollIntoView = original;
     }
+  });
+
+  it('含活跃项目的区域 Heading：隐藏转为项目、移动仅列区域、归档与删除均提示含项目确认', async () => {
+    const user = userEvent.setup();
+    const areaHeading: ProjectHeadingResponseDto = {
+      ...heading,
+      id: 'area-heading-1',
+      projectId: null,
+      areaId: 'area-1',
+      title: 'Q1',
+    };
+    projectsMock.current = [
+      { ...pickerProject, id: 'project-1', title: 'Launch', areaId: 'area-1', headingId: 'area-heading-1' },
+      { ...pickerProject, id: 'project-2', title: 'Roadmap' },
+    ];
+    render(<ProjectHeadingRow heading={areaHeading} />);
+
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
+    expect(screen.queryByRole('button', { name: /Convert to Project|转换为项目/ })).not.toBeInTheDocument();
+
+    // 移动仅列区域，不显示项目
+    await user.click(await screen.findByRole('button', { name: /^Move$|^移动$/ }));
+    expect(await screen.findByRole('option', { name: 'Personal' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Roadmap' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // 归档含活跃项目时先弹二次确认
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
+    await user.click(await screen.findByRole('button', { name: /^Archive$|^归档$/ }));
+    expect(mutationMocks.archive).not.toHaveBeenCalled();
+    const archiveDialog = await screen.findByRole('dialog');
+    await user.click(within(archiveDialog).getByRole('button', { name: /^Archive$|^归档$/ }));
+    expect(mutationMocks.archive).toHaveBeenCalledWith('area-heading-1', expect.any(Object));
+    act(() => {
+      mutationMocks.archive.mock.calls[0][1].onSuccess?.();
+    });
+
+    // 删除确认文案提示包含项目
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
+    await user.click(await screen.findByRole('button', { name: /Delete heading|删除分组标题/ }));
+    expect(screen.getByText(/projects and tasks|所有项目、任务/)).toBeInTheDocument();
   });
 });

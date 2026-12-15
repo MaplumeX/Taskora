@@ -365,7 +365,16 @@ function GroupPickerContent({
   const projects = useGroupProjects(ids);
   const onError = () => toast.error(tc('saveFailed'));
   const patch = (data: UpdateProjectDto) => {
-    for (const project of projects) updateProject.mutate({ id: project.id, data }, { onError });
+    for (const project of projects) {
+      const resolved =
+        data.areaId !== undefined &&
+        data.headingId === undefined &&
+        project.areaId === data.areaId &&
+        project.headingId
+          ? { ...data, headingId: null }
+          : data;
+      updateProject.mutate({ id: project.id, data: resolved }, { onError });
+    }
   };
 
   if (kind === 'move') {

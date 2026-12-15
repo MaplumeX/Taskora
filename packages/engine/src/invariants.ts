@@ -153,6 +153,32 @@ export function repairEntity(
       fixOccurrence(date);
       // 项目不停留在 Inbox
       if (has('start')) fix('start', resolveProjectStart(fields.start));
+      // R2：项目分组必须属于项目所在区域（换区域 / 无区域 / 指向项目内分组时清空）。
+      // Dropping this allows orphaned cross-area or project-owned heading refs after LWW merge.
+      // See ADR 2026-12-15-area-heading-projects.
+      if (typeof fields.headingId === 'string') {
+        if (has('areaId') && fields.areaId == null) {
+          fix('headingId', null);
+        } else {
+          const owner =
+            probes.headingOwner?.(fields.headingId) ??
+            (probes.headingProject
+              ? (() => {
+                  const projectId = probes.headingProject(fields.headingId);
+                  return projectId !== undefined ? { projectId, areaId: null } : undefined;
+                })()
+              : undefined);
+          if (owner !== undefined) {
+            if (
+              owner.projectId != null ||
+              owner.areaId == null ||
+              (has('areaId') && fields.areaId !== owner.areaId)
+            ) {
+              fix('headingId', null);
+            }
+          }
+        }
+      }
       if (fields.status === ProjectStatus.ACTIVE) fix('completedAt', null);
       break;
     }

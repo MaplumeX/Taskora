@@ -54,6 +54,7 @@ export interface RepeatProjectParent {
   /** 视图模式（LIST / BOARD）：派生下一轮时沿用。 */
   viewMode?: unknown;
   areaId: string | null;
+  headingId?: string | null;
   tagIds: readonly string[];
 }
 
@@ -192,6 +193,7 @@ export function planRepeatProjectInstance(
       completedAt: null,
       trashedAt: null,
       areaId: parent.areaId,
+      headingId: parent.areaId ? (parent.headingId ?? null) : null,
       tagIds: [...parent.tagIds],
     },
     copyFor: (instanceId, children) => copyProjectContents(instanceId, children, delta, zones),

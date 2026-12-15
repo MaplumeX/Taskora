@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   countProjectTasks,
   planMarkReviewed,
   planProjectComplete,
   planProjectCreate,
   planProjectDuplicate,
+  planProjectParentReactivation,
   planProjectRepeatSkip,
   nextCopySettledAt,
   projectNextCopyBlock,
@@ -23,6 +29,7 @@ import {
   type ProjectContentsSource,
   type RepeatProjectCopy,
 } from '@taskora/engine';
+import { ProjectStatus } from '@taskora/shared';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SyncHubService, type HubWriteBatch } from '../sync/sync-hub.service';
@@ -57,6 +64,51 @@ export class ProjectsService {
     return project;
   }
 
+  /** 校验项目要挂入的区域分组：必须属于当前用户、无 projectId 且归属目标 Area。 */
+  private async assertAreaHeading(
+    tx: Pick<Prisma.TransactionClient, 'projectHeading'>,
+    userId: string,
+    areaId: string | null,
+    headingId: string | null | undefined,
+  ): Promise<void> {
+    if (!headingId) return;
+    if (!areaId) {
+      throw new BadRequestException('Project heading requires an area');
+    }
+    const heading = await tx.projectHeading.findFirst({
+      where: { id: headingId, userId },
+      select: { projectId: true, areaId: true },
+    });
+    if (!heading || heading.projectId !== null || heading.areaId !== areaId) {
+      throw new BadRequestException('Heading does not belong to target area');
+    }
+  }
+
+  /**
+   * 活跃项目落入已归档区域分组时自动取消归档该分组（See ADR 2026-12-15-area-heading-projects）。
+   */
+  private async reactivateAreaHeading(
+    batch: HubWriteBatch,
+    userId: string,
+    state: { status: unknown; trashedAt: unknown; headingId: string | null },
+  ): Promise<void> {
+    if (state.status !== ProjectStatus.ACTIVE || state.trashedAt != null || !state.headingId) {
+      return;
+    }
+    const heading = await batch.tx.projectHeading.findFirst({
+      where: { id: state.headingId, userId },
+      select: { status: true },
+    });
+    const plan = planProjectParentReactivation({
+      status: state.status,
+      trashedAt: state.trashedAt,
+      heading,
+    });
+    if (plan.heading) {
+      await batch.write('project-heading', state.headingId, toWireFields(plan.heading));
+    }
+  }
+
   /** 一批项目的进度计数（规则见 domain countProjectTasks）。 */
   private async counts(userId: string, projectIds: string[]) {
     return countProjectTasks(projectIds, await countedTasksOf(this.prisma, userId, projectIds));
@@ -84,11 +136,17 @@ export class ProjectsService {
     const fields = planProjectCreate(dto, zones, review);
     const id = randomUUID();
     const created = await this.hub.writeAsHub(userId, async (batch) => {
+      await this.assertAreaHeading(batch.tx, userId, fields.areaId, fields.headingId);
       // 新项目排在末尾
       const { last } = await edgePositions(batch.tx, 'Project', userId);
       await batch.write('project', id, {
         ...toWireFields(fields),
         position: positionBetween(last, null),
+      });
+      await this.reactivateAreaHeading(batch, userId, {
+        status: fields.status,
+        trashedAt: fields.trashedAt,
+        headingId: fields.headingId,
       });
       return batch.tx.project.findUniqueOrThrow({
         where: { id },
@@ -162,11 +220,21 @@ export class ProjectsService {
           )
         : null;
     const updated = await this.hub.writeAsHub(userId, async (batch) => {
+      const nextAreaId = patch.areaId !== undefined ? patch.areaId : existing.areaId;
+      const nextHeadingId = patch.headingId !== undefined ? patch.headingId : existing.headingId;
+      if (patch.headingId !== undefined) {
+        await this.assertAreaHeading(batch.tx, userId, nextAreaId, patch.headingId);
+      }
       // 全量 set 语义：tagIds 传 undefined 不动；传数组则整组替换
       await batch.write('project', id, toWireFields({ ...patch, ...restore?.project }));
       for (const task of restore?.tasks ?? []) {
         await batch.write('task', task.id, toWireFields(task.patch));
       }
+      await this.reactivateAreaHeading(batch, userId, {
+        status: existing.status,
+        trashedAt: restore ? null : existing.trashedAt,
+        headingId: nextHeadingId,
+      });
       return batch.tx.project.findUniqueOrThrow({
         where: { id },
         include: { tags: { include: { tag: true } } },
@@ -200,6 +268,11 @@ export class ProjectsService {
     await this.hub.writeAsHub(userId, async (batch) => {
       await batch.write('project', id, toWireFields(plan.project));
       for (const task of plan.tasks) await batch.write('task', task.id, toWireFields(task.patch));
+      await this.reactivateAreaHeading(batch, userId, {
+        status: existing.status,
+        trashedAt: null,
+        headingId: existing.headingId,
+      });
     });
     return { id, trashedAt: null };
   }
@@ -264,6 +337,7 @@ export class ProjectsService {
         repeatRule,
         reviewInterval: parseReviewInterval(parent.reviewInterval),
         areaId: parent.areaId,
+        headingId: parent.headingId,
         tagIds: parent.tags.map((pt) => pt.tagId),
       },
       completedAt,
@@ -309,6 +383,11 @@ export class ProjectsService {
     await batch.write('project', instanceId, {
       ...toWireFields(plan.project),
       position: positionBetween(projects[at]?.position ?? null, projects[at + 1]?.position ?? null),
+    });
+    await this.reactivateAreaHeading(batch, userId, {
+      status: plan.project.status,
+      trashedAt: plan.project.trashedAt,
+      headingId: plan.project.headingId,
     });
 
     await this.writeProjectCopy(batch, parent.id, tasks, (children) =>
@@ -406,6 +485,11 @@ export class ProjectsService {
           projects[at + 1]?.position ?? null,
         ),
       });
+      await this.reactivateAreaHeading(batch, userId, {
+        status: plan.project.status,
+        trashedAt: plan.project.trashedAt,
+        headingId: plan.project.headingId,
+      });
       await this.writeProjectCopy(batch, id, tasks, (children) => plan.copyFor(copyId, children));
     });
     return this.findOne(userId, copyId);
@@ -427,10 +511,15 @@ export class ProjectsService {
   }
 
   async uncomplete(userId: string, id: string) {
-    await this.requireProject(userId, id);
+    const existing = await this.requireProject(userId, id);
     // 只重开项目本身：已了结的任务与已派生的下一轮不动（recurring-projects spec）
     await this.hub.writeAsHub(userId, async (batch) => {
       await batch.write('project', id, toWireFields(projectReopenPatch()));
+      await this.reactivateAreaHeading(batch, userId, {
+        status: ProjectStatus.ACTIVE,
+        trashedAt: existing.trashedAt,
+        headingId: existing.headingId,
+      });
     });
     return this.findOne(userId, id);
   }

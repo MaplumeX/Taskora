@@ -100,8 +100,10 @@ model Project {
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   areaId    String?
   area      Area?            @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  headingId String?
+  heading   ProjectHeading?  @relation("AreaHeadingProjects", fields: [headingId], references: [id], onDelete: SetNull)
   tasks     Task[]
-  headings  ProjectHeading[]
+  headings  ProjectHeading[] @relation("ProjectHeadings")
 
   status         ProjectStatus @default(ACTIVE)
   /// Start（ADR 2026-10-11-things-start-model）：ANYTIME / SOMEDAY，项目不取 INBOX；有计划日期时恒为 ANYTIME。
@@ -141,7 +143,8 @@ model Project {
 
   @@index([userId])
   @@index([repeatSourceId])
-  @@index([areaId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
+  @@index([areaId])
+  @@index([headingId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 model AreaTag {
@@ -346,9 +349,10 @@ model ProjectHeading {
   userId       String
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   projectId    String?
-  project      Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project      Project?      @relation("ProjectHeadings", fields: [projectId], references: [id], onDelete: Cascade)
   areaId       String?
   area         Area?         @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  projects     Project[]     @relation("AreaHeadingProjects")
   tasks        Task[]
   status       HeadingStatus @default(ACTIVE)
   completedAt  DateTime?

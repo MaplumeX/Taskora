@@ -130,10 +130,54 @@ export function buildImportPlan(
   stats.mergedTags = mergedTagIds.size;
 
   // 父级缺失的 heading / 子实体丢弃；附件内容既不在包内也不在账号里时丢弃。
+  // Area Heading 在 project 之前写入（满足 Project.headingId 外键），Project Heading 在
+  // project 之后写入（满足 ProjectHeading.projectId 外键）。
+  // See ADR 2026-12-15-area-heading-projects.
+  const isAreaHeadingRow = (row: DataPackageEntity) =>
+    typeof row.fields.projectId !== 'string' && typeof row.fields.areaId === 'string';
+
   const kept = new Map<SyncEntity, DataPackageEntity[]>();
   const keptIds = new Map<SyncEntity, Set<string>>();
+  let keptAreaHeadings: DataPackageEntity[] = [];
+  let keptProjectHeadings: DataPackageEntity[] = [];
+
+  const registerKept = (entity: SyncEntity, list: DataPackageEntity[]) => {
+    const prev = kept.get(entity) ?? [];
+    kept.set(entity, [...prev, ...list]);
+    let set = keptIds.get(entity);
+    if (!set) keptIds.set(entity, (set = new Set()));
+    for (const row of list) {
+      set.add(row.id);
+      idsOf(entity).set(row.id, newId());
+    }
+  };
+
   for (const entity of WRITE_ORDER) {
     if (entity === 'tag') continue;
+    if (entity === 'project') {
+      // 在 project 之前先登记 Area Heading，使 project.headingId 可映射到新 id 且满足外键序。
+      keptAreaHeadings = rowsOf('project-heading')
+        .filter(isAreaHeadingRow)
+        .filter((row) => {
+          const areaId = row.fields.areaId;
+          if (typeof areaId === 'string' && keptIds.get('area')?.has(areaId)) return true;
+          skip('missing-parent');
+          return false;
+        });
+      registerKept('project-heading', keptAreaHeadings);
+    }
+    if (entity === 'project-heading') {
+      keptProjectHeadings = rowsOf('project-heading')
+        .filter((row) => !isAreaHeadingRow(row))
+        .filter((row) => {
+          const projectId = row.fields.projectId;
+          if (typeof projectId === 'string' && keptIds.get('project')?.has(projectId)) return true;
+          skip('missing-parent');
+          return false;
+        });
+      registerKept('project-heading', keptProjectHeadings);
+      continue;
+    }
     const required = REQUIRED_REFERENCES[entity];
     const list = rowsOf(entity).filter((row) => {
       if (required) {
@@ -159,9 +203,7 @@ export function buildImportPlan(
       }
       return true;
     });
-    kept.set(entity, list);
-    keptIds.set(entity, new Set(list.map((row) => row.id)));
-    for (const row of list) idsOf(entity).set(row.id, newId());
+    registerKept(entity, list);
   }
   kept.set(
     'tag',
@@ -171,13 +213,7 @@ export function buildImportPlan(
   const positions = appendedPositions(kept, target.lastPositions);
 
   const writes: ImportWrite[] = [];
-  for (const entity of WRITE_ORDER) {
-    const list =
-      entity === 'tag'
-        ? topologicalTags(kept.get('tag') ?? [])
-        : entity === 'task'
-          ? topologicalTasks(kept.get('task') ?? [])
-          : (kept.get(entity) ?? []);
+  const emitRows = (entity: SyncEntity, list: readonly DataPackageEntity[]) => {
     for (const row of list) {
       const fields = remapReferences(entity, row.fields, (refEntity, value) =>
         idsOf(refEntity).get(value),
@@ -186,6 +222,24 @@ export function buildImportPlan(
       if (override) Object.assign(fields, override);
       writes.push({ entity, id: idsOf(entity).get(row.id)!, fields });
     }
+  };
+  for (const entity of WRITE_ORDER) {
+    if (entity === 'project') {
+      emitRows('project-heading', keptAreaHeadings);
+    }
+    if (entity === 'project-heading') {
+      emitRows('project-heading', keptProjectHeadings);
+      const totalHeadings = keptAreaHeadings.length + keptProjectHeadings.length;
+      if (totalHeadings > 0) stats.created['project-heading'] = totalHeadings;
+      continue;
+    }
+    const list =
+      entity === 'tag'
+        ? topologicalTags(kept.get('tag') ?? [])
+        : entity === 'task'
+          ? topologicalTasks(kept.get('task') ?? [])
+          : (kept.get(entity) ?? []);
+    emitRows(entity, list);
     if (list.length > 0) stats.created[entity] = list.length;
   }
 

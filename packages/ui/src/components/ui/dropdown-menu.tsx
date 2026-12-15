@@ -39,7 +39,7 @@ const DropdownMenuSubContent = React.forwardRef<
   <DropdownMenuPrimitive.SubContent
     ref={ref}
     className={cn(
-      'z-50 min-w-[8rem] overflow-hidden rounded-[10px] bg-popover/90 text-popover-foreground shadow-popover backdrop-blur-xl backdrop-saturate-150 p-1 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+      'z-50 min-w-[8rem] overflow-hidden rounded-[10px] bg-popover/90 text-popover-foreground shadow-popover backdrop-blur-xl backdrop-saturate-150 p-1 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:pointer-events-none data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
       className,
     )}
     {...props}
@@ -56,7 +56,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[8rem] overflow-hidden rounded-[10px] bg-popover/90 text-popover-foreground shadow-popover backdrop-blur-xl backdrop-saturate-150 p-1 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'z-50 min-w-[8rem] overflow-hidden rounded-[10px] bg-popover/90 text-popover-foreground shadow-popover backdrop-blur-xl backdrop-saturate-150 p-1 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:pointer-events-none data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         className,
       )}
       {...props}
@@ -70,7 +70,7 @@ const DropdownMenuItem = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & {
     inset?: boolean;
   }
->(({ className, inset, ...props }, ref) => (
+>(({ className, inset, onPointerLeave, onPointerMove, ...props }, ref) => (
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
@@ -78,6 +78,16 @@ const DropdownMenuItem = React.forwardRef<
       inset && 'pl-8',
       className,
     )}
+    onPointerMove={(event) => {
+      onPointerMove?.(event);
+      if (event.currentTarget.closest('[data-state="closed"]')) event.preventDefault();
+    }}
+    onPointerLeave={(event) => {
+      onPointerLeave?.(event);
+      // 菜单退场动画期间阻止 Radix MenuItemImpl.onPointerLeave 调用 contentRef.focus()，
+      // 否则紧接着打开的 Popover 会因焦点被抢走而触发 onFocusOutside 闪退。
+      if (event.currentTarget.closest('[data-state="closed"]')) event.preventDefault();
+    }}
     {...props}
   />
 ));

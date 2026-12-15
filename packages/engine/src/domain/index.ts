@@ -114,6 +114,7 @@ export {
   planEmptyTrash,
   planProjectComplete,
   planProjectCreate,
+  planProjectParentReactivation,
   planProjectRestore,
   planProjectTrash,
   planProjectUpdate,
@@ -126,16 +127,25 @@ export {
   type ProjectPatch,
 } from './projects';
 export {
+  assertHeadingHasNoLiveProjects,
+  hasLiveProjects,
+  HeadingContainsProjectsError,
   HeadingLayoutMismatchError,
   headingUnarchivePatch,
+  isLayoutProject,
   isLayoutTask,
+  mergeSlotOrder,
   planHeadingArchive,
   planHeadingDelete,
   planHeadingLayout,
   planHeadingMove,
+  planHeadingProjectsArchive,
+  planHeadingProjectsDelete,
   planHeadingToProject,
   sortHeadings,
   type HeadingLayout,
+  type HeadingProject,
+  type HeadingProjectTask,
 } from './headings';
 export {
   copyAttachment,

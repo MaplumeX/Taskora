@@ -420,6 +420,14 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
       'CREATE INDEX IF NOT EXISTS project_heading_area ON project_heading (areaId)',
     );
   },
+  // 21 → 22：project 增加 headingId 与索引（区域分组标题支持放项目）。
+  // See ADR 2026-12-15-area-heading-projects.
+  async (storage) => {
+    await addColumnIfMissing(storage, 'project', 'headingId', 'TEXT');
+    await storage.exec(
+      'CREATE INDEX IF NOT EXISTS project_heading_ref ON project (headingId)',
+    );
+  },
 ];
 
 /** 当前代码的副本 schema 版本。 */

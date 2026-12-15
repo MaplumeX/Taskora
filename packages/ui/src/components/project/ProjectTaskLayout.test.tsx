@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import type { ProjectHeadingResponseDto, TaskResponseDto } from '@taskora/shared';
-import { HeadingStatus, Start, TaskStatus } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface DndHandlers {
@@ -1495,5 +1495,94 @@ describe('ProjectTaskLayout — Magic Plus 左边缘新建 Heading', () => {
     expect(harness.toastError).toHaveBeenCalled();
     expect(screen.queryByTestId('heading-placeholder')).toBeNull();
     expect(harness.saveMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectTaskLayout — Area Heading Projects', () => {
+  const areaHeading1: ProjectHeadingResponseDto = {
+    id: 'ah-1',
+    projectId: null,
+    areaId: 'area-1',
+    title: 'Phase 1',
+    status: HeadingStatus.ACTIVE,
+    completedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const areaHeading2: ProjectHeadingResponseDto = {
+    ...areaHeading1,
+    id: 'ah-2',
+    title: 'Phase 2',
+  };
+  const areaProject = (id: string, headingId: string | null) => ({
+    id,
+    title: `Project ${id}`,
+    notes: null,
+    areaId: 'area-1',
+    headingId,
+    status: ProjectStatus.ACTIVE,
+    start: Start.ANYTIME,
+    scheduledDate: null,
+    dueDate: null,
+    completedAt: null,
+    trashedAt: null,
+    tags: [],
+    taskTotalCount: 0,
+    taskCompletedCount: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  it('filterLayout keeps headings that contain at least one visible project even with zero visible tasks', () => {
+    const layout = normalizeLayout(
+      [task('t1', 'ah-2')],
+      [areaHeading1, areaHeading2],
+      [areaProject('p1', 'ah-1'), areaProject('p2', 'ah-2')],
+    );
+    const filtered = filterLayout(layout, new Set(), new Set(['p1']));
+    expect(filtered.headingIds).toEqual(['ah-1']);
+    expect(filtered.projectContainers).toEqual({
+      ungrouped: [],
+      'ah-1': ['p1'],
+      'ah-2': [],
+    });
+  });
+
+  it('mergeHiddenTasks merges hidden later projects back at their original container slots', () => {
+    const full = normalizeLayout(
+      [],
+      [areaHeading1],
+      [
+        areaProject('p-u1', null),
+        areaProject('p-later', 'ah-1'),
+        areaProject('p-h1', 'ah-1'),
+      ],
+    );
+    const visible = {
+      headingIds: ['ah-1'],
+      containers: { ungrouped: [], 'ah-1': [] },
+      projectContainers: { ungrouped: [], 'ah-1': ['p-u1', 'p-h1'] },
+    };
+    const merged = mergeHiddenTasks(full, visible);
+    expect(merged.projectContainers).toEqual({
+      ungrouped: [],
+      'ah-1': ['p-later', 'p-u1', 'p-h1'],
+    });
+  });
+
+  it('applyLayoutDrag moves projects into headings and reorders headings over projects', () => {
+    const layout = normalizeLayout(
+      [],
+      [areaHeading1, areaHeading2],
+      [areaProject('p1', null), areaProject('p2', 'ah-2')],
+    );
+    const movedProject = applyLayoutDrag(layout, 'project:p1', 'heading:ah-1');
+    expect(movedProject?.projectContainers).toEqual({
+      ungrouped: [],
+      'ah-1': ['p1'],
+      'ah-2': ['p2'],
+    });
+    const movedHeading = applyLayoutDrag(movedProject!, 'heading:ah-1', 'project:p2');
+    expect(movedHeading?.headingIds).toEqual(['ah-2', 'ah-1']);
   });
 });

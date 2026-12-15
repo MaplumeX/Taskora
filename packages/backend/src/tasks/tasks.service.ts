@@ -230,7 +230,7 @@ export class TasksService {
       state.projectId
         ? batch.tx.project.findFirst({
             where: { id: state.projectId, userId },
-            select: { status: true, trashedAt: true },
+            select: { status: true, trashedAt: true, headingId: true },
           })
         : Promise.resolve(null),
       state.headingId
@@ -240,17 +240,28 @@ export class TasksService {
           })
         : Promise.resolve(null),
     ]);
+    const projectHeading =
+      project?.headingId
+        ? await batch.tx.projectHeading.findFirst({
+            where: { id: project.headingId, userId },
+            select: { status: true },
+          })
+        : null;
     const plan = planParentReactivation({
       status: state.status,
       trashedAt: state.trashedAt,
       project,
       heading,
+      projectHeading,
     });
     if (plan.project && state.projectId) {
       await batch.write('project', state.projectId, toWireFields(plan.project));
     }
     if (plan.heading && state.headingId) {
       await batch.write('project-heading', state.headingId, toWireFields(plan.heading));
+    }
+    if (plan.projectHeading && project?.headingId) {
+      await batch.write('project-heading', project.headingId, toWireFields(plan.projectHeading));
     }
   }
 

@@ -6,8 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mockDesktop } from '@/test/media';
 
-import type { ProjectHeadingResponseDto, TaskResponseDto } from '@taskora/shared';
-import { HeadingStatus, Start, TaskStatus } from '@taskora/shared';
+import type {
+  ProjectHeadingResponseDto,
+  ProjectResponseDto,
+  TaskResponseDto,
+} from '@taskora/shared';
+import { HeadingStatus, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
 
 import { useProjectUiPrefsStore } from '@taskora/api';
 import { useUiInteractionStore } from '@taskora/api';
@@ -32,13 +36,22 @@ vi.mock('@taskora/api', async (importOriginal) => ({
   useReorderTasks: () => ({ mutate: vi.fn(), isPending: false }),
   taskKeys: { all: ['tasks'], detail: (id: string) => ['task', id] },
   useProjectHeadingsQuery: (...args: unknown[]) => queryMocks.useProjectHeadingsQuery(...args),
+  useAreaHeadingsQuery: (...args: unknown[]) => queryMocks.useAreaHeadingsQuery(...args),
   useUpdateProjectHeading: () => queryMocks.useUpdateProjectHeading(),
   useDeleteProjectHeading: () => queryMocks.useDeleteProjectHeading(),
   useConvertProjectHeadingToProject: () => queryMocks.useConvertProjectHeadingToProject(),
   useArchiveProjectHeading: () => queryMocks.useArchiveProjectHeading(),
   useUnarchiveProjectHeading: () => queryMocks.useUnarchiveProjectHeading(),
   useMoveProjectHeading: () => ({ mutate: vi.fn(), isPending: false }),
-  useProjectsQuery: () => ({ data: [] }),
+  useProjectsQuery: () => ({ data: queryMocks.projects }),
+  useCompleteProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useUncompleteProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useRestoreProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useDuplicateProject: () => ({ mutateAsync: vi.fn() }),
+  useSkipProject: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateProjectNextCopy: () => ({ mutate: vi.fn(), isPending: false }),
   useAreasQuery: () => ({ data: [] }),
   useTagsQuery: () => ({ data: [] }),
 }));
@@ -49,11 +62,13 @@ const queryMocks = vi.hoisted(() => ({
   useTasksQuery: vi.fn(),
   useUncompleteTask: vi.fn(),
   useProjectHeadingsQuery: vi.fn(),
+  useAreaHeadingsQuery: vi.fn(),
   useUpdateProjectHeading: vi.fn(),
   useDeleteProjectHeading: vi.fn(),
   useConvertProjectHeadingToProject: vi.fn(),
   useArchiveProjectHeading: vi.fn(),
   useUnarchiveProjectHeading: vi.fn(),
+  projects: [] as ProjectResponseDto[],
 }));
 
 /* ------------- mocks ------------- */
@@ -166,6 +181,12 @@ describe('ProjectSettledTasks', () => {
     useProjectUiPrefsStore.setState({ completedPanelExpanded: {} });
     useUiInteractionStore.setState({ expandedId: null, pendingAutoEditId: null });
     // default: no archived headings, heading mutations ready
+    queryMocks.projects = [];
+    queryMocks.useAreaHeadingsQuery.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    });
     mockHeadings([]);
     mockHeadingMutations();
   });
@@ -399,7 +420,7 @@ describe('ProjectSettledTasks', () => {
     await user.click(screen.getByRole('button', { name: /Heading actions|项目分组标题操作/ }));
 
     // click unarchive menu item
-    await user.click(await screen.findByRole('menuitem', { name: /Unarchive|取消归档/ }));
+    await user.click(await screen.findByRole('button', { name: /Unarchive|取消归档/ }));
 
     expect(unarchiveMutate).toHaveBeenCalledWith(
       'h-1',
@@ -475,5 +496,63 @@ describe('ProjectSettledTasks', () => {
 
     expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
     expect(screen.getByText('Revealed settled task')).toBeVisible();
+  });
+
+  it('区域页已了结区按已归档分组收拢已完成项目（位于组内直属任务之上）', async () => {
+    const user = userEvent.setup();
+    const archivedAreaHeading = makeHeading({
+      id: 'ah-1',
+      projectId: null,
+      areaId: 'area-1',
+      title: 'Archived Q1',
+      completedAt: '2025-08-12T00:00:00.000Z',
+    });
+    queryMocks.useAreaHeadingsQuery.mockReturnValue({
+      data: [archivedAreaHeading],
+      isLoading: false,
+      isError: false,
+    });
+    queryMocks.projects = [
+      {
+        id: 'proj-done',
+        title: 'Shipped Feature',
+        notes: null,
+        areaId: 'area-1',
+        headingId: 'ah-1',
+        status: ProjectStatus.COMPLETED,
+        start: Start.ANYTIME,
+        scheduledDate: null,
+        dueDate: null,
+        completedAt: '2025-08-12T00:00:00.000Z',
+        trashedAt: null,
+        tags: [],
+        taskTotalCount: 2,
+        taskCompletedCount: 2,
+        createdAt: '2025-08-01T00:00:00.000Z',
+        updatedAt: '2025-08-12T00:00:00.000Z',
+      },
+    ];
+    mockQuery([
+      makeTask({
+        id: 't-done',
+        title: 'Wrap-up task',
+        projectId: null,
+        areaId: 'area-1',
+        headingId: 'ah-1',
+        completedAt: '2025-08-12T00:00:00.000Z',
+      }),
+    ]);
+    mockUncomplete();
+
+    withQueryClient(<ProjectSettledTasks areaId="area-1" />);
+    // count = 1 completed project + 1 settled task + 1 archived heading = 3
+    expect(screen.getByText('3')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { expanded: false }));
+    const headingEl = screen.getByText('Archived Q1');
+    const projectEl = screen.getByText('Shipped Feature');
+    const taskEl = screen.getByText('Wrap-up task');
+    expect(headingEl.compareDocumentPosition(projectEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(projectEl.compareDocumentPosition(taskEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

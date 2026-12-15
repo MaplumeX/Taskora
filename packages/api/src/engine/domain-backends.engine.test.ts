@@ -668,4 +668,61 @@ describe('每域 Engine backends（V2：全实体离线）', () => {
     await areas.deleteArea(areaA.id);
     expect(await engine.get('project-heading', h2.id)).toBeNull();
   });
+
+  it('Area Heading Projects：项目可归入区域分组、原子重排保全局槽位、移动/转项目拦截、归档/删除级联与自动取消归档', async () => {
+    const areaA = await areas.createArea({ title: '工作' });
+    const areaB = await areas.createArea({ title: '生活' });
+    const h1 = await headings.createProjectHeading({ areaId: areaA.id, title: 'Q1' });
+    const h2 = await headings.createProjectHeading({ areaId: areaA.id, title: 'Q2' });
+
+    const pB1 = await projects.createProject({ title: '生活项目', areaId: areaB.id });
+    const p1 = await projects.createProject({ title: 'P1', areaId: areaA.id, headingId: h1.id });
+    const p2 = await projects.createProject({ title: 'P2', areaId: areaA.id });
+    const p1Task = await tasks.createTask({ title: 'P1内任务', projectId: p1.id });
+    expect(p1.headingId).toBe(h1.id);
+
+    // 1. 原子布局重排：P2 进 h2，h2 移到 h1 前，生活项目的全局槽位不变
+    await headings.reorderProjectHeadingLayout({
+      areaId: areaA.id,
+      ungroupedTaskIds: [],
+      ungroupedProjectIds: [],
+      groups: [
+        { headingId: h2.id, taskIds: [], projectIds: [p2.id] },
+        { headingId: h1.id, taskIds: [], projectIds: [p1.id] },
+      ],
+    });
+    expect((await projects.getProject(p2.id)).headingId).toBe(h2.id);
+    expect((await projects.getProjects()).map((p) => p.id)).toEqual([pB1.id, p2.id, p1.id]);
+
+    // 2. 含未删项目时禁止移入其他项目或转为项目；允许移往其他区域（项目随分组换 areaId）
+    await expect(headings.moveProjectHeading(h1.id, { projectId: pB1.id })).rejects.toThrow();
+    await expect(headings.convertProjectHeadingToProject(h1.id)).rejects.toThrow();
+    await headings.moveProjectHeading(h1.id, { areaId: areaB.id });
+    const p1Moved = await projects.getProject(p1.id);
+    expect(p1Moved.areaId).toBe(areaB.id);
+    expect(p1Moved.headingId).toBe(h1.id);
+
+    // 3. 归档含活跃项目的分组：项目及其活跃任务一并完成；重开项目内任务联动重开项目并取消归档分组
+    await headings.archiveProjectHeading(h1.id);
+    expect((await engine.get('project-heading', h1.id))?.fields.status).toBe(HeadingStatus.COMPLETED);
+    expect((await projects.getProject(p1.id)).status).toBe(ProjectStatus.COMPLETED);
+    expect((await tasks.getTask(p1Task.id)).status).toBe(TaskStatus.COMPLETED);
+
+    await tasks.uncompleteTask(p1Task.id);
+    expect((await projects.getProject(p1.id)).status).toBe(ProjectStatus.ACTIVE);
+    expect((await engine.get('project-heading', h1.id))?.fields.status).toBe(HeadingStatus.ACTIVE);
+
+    // 4. 复制项目沿用 headingId，项目换区域清空 headingId
+    const copy = await projects.duplicateProject(p1.id);
+    expect(copy.headingId).toBe(h1.id);
+    await projects.updateProject(copy.id, { areaId: areaA.id });
+    expect((await projects.getProject(copy.id)).headingId).toBeNull();
+
+    // 5. 删除分组：其下项目与项目内任务进 Trash，分组物理删除
+    await headings.deleteProjectHeading(h1.id);
+    expect(await engine.get('project-heading', h1.id)).toBeNull();
+    expect((await projects.getProject(p1.id)).trashedAt).not.toBeNull();
+    expect((await projects.getProject(p1.id)).headingId).toBeNull();
+    expect((await tasks.getTask(p1Task.id)).trashedAt).not.toBeNull();
+  });
 });

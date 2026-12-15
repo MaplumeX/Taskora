@@ -123,6 +123,7 @@ export function SidebarDropProvider({ children }: { children: React.ReactNode })
           break;
         case 'moveProjectToArea': {
           const order = projectOrderLastInArea(projects, action.id, action.areaId);
+          // 跨区域落点（sidebarDrop 已过滤同区域）由 planProjectUpdate / useUpdateProject 自动清空 headingId。
           updateProject.mutate(
             { id: action.id, data: { areaId: action.areaId } },
             { onError, onSuccess: () => order && reorderProjects.mutate(order, { onError }) },

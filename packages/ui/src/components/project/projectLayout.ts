@@ -1,6 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable';
 import type {
   ProjectHeadingResponseDto,
+  ProjectResponseDto,
   ReorderProjectHeadingLayoutDto,
   TaskResponseDto,
 } from '@taskora/shared';
@@ -34,11 +35,14 @@ export interface BoardTaskCollisionResult {
 export interface LayoutState {
   headingIds: string[];
   containers: Record<ContainerId, string[]>;
+  /** 区域页各容器（UNGROUPED / Heading）内的项目 id；项目页省略以保持结构不变。 */
+  projectContainers?: Record<ContainerId, string[]>;
 }
 
 export function normalizeLayout(
   tasks: TaskResponseDto[],
   headings: ProjectHeadingResponseDto[],
+  projects?: ProjectResponseDto[],
 ): LayoutState {
   const headingIds = headings.map((heading) => heading.id);
   const knownHeadings = new Set(headingIds);
@@ -51,43 +55,86 @@ export function normalizeLayout(
       task.headingId && knownHeadings.has(task.headingId) ? task.headingId : UNGROUPED;
     containers[container].push(task.id);
   });
-  return { headingIds, containers };
+  if (projects === undefined) return { headingIds, containers };
+  const projectContainers: Record<string, string[]> = { [UNGROUPED]: [] };
+  headingIds.forEach((id) => {
+    projectContainers[id] = [];
+  });
+  projects.forEach((project) => {
+    const container =
+      project.headingId && knownHeadings.has(project.headingId) ? project.headingId : UNGROUPED;
+    projectContainers[container].push(project.id);
+  });
+  return { headingIds, containers, projectContainers };
 }
 
-/** 过滤后的显示布局：容器只留可见任务，没有可见任务的 Heading 去掉。 */
-export function filterLayout(layout: LayoutState, visible: ReadonlySet<string>): LayoutState {
+/** 过滤后的显示布局：容器只留可见任务与项目，既无可见任务也无可见项目的 Heading 去掉。 */
+export function filterLayout(
+  layout: LayoutState,
+  visible: ReadonlySet<string>,
+  visibleProjects?: ReadonlySet<string> | null,
+): LayoutState {
   const containers = Object.fromEntries(
     Object.entries(layout.containers).map(([id, ids]) => [id, ids.filter((t) => visible.has(t))]),
   );
+  const projectContainers = layout.projectContainers
+    ? Object.fromEntries(
+        Object.entries(layout.projectContainers).map(([id, ids]) => [
+          id,
+          visibleProjects ? ids.filter((p) => visibleProjects.has(p)) : ids,
+        ]),
+      )
+    : undefined;
   return {
-    headingIds: layout.headingIds.filter((id) => (containers[id] ?? []).length > 0),
+    headingIds: layout.headingIds.filter(
+      (id) => (containers[id] ?? []).length > 0 || (projectContainers?.[id] ?? []).length > 0,
+    ),
     containers,
+    ...(projectContainers ? { projectContainers } : {}),
   };
 }
 
-/**
- * 把只含可见任务的布局合并回全量布局（Hide Later Items）：Heading 顺序取
- * `visible`；每个容器里隐藏任务（`full` 有、`visible` 没有的）留在原槽位，
- * 可见任务按新顺序依次填回可见槽位，多出的接在末尾。
- */
-export function mergeHiddenTasks(full: LayoutState, visible: LayoutState): LayoutState {
-  const shown = new Set(Object.values(visible.containers).flat());
+function mergeContainerSlots(
+  full: Record<ContainerId, string[]>,
+  visible: Record<ContainerId, string[]>,
+  headingIds: readonly string[],
+): Record<ContainerId, string[]> {
+  const shown = new Set(Object.values(visible).flat());
   const containers: Record<ContainerId, string[]> = {};
-  for (const id of [UNGROUPED, ...visible.headingIds]) {
-    const queue = [...(visible.containers[id] ?? [])];
+  for (const id of [UNGROUPED, ...headingIds]) {
+    const queue = [...(visible[id] ?? [])];
     const merged: string[] = [];
-    for (const taskId of full.containers[id] ?? []) {
-      if (!shown.has(taskId)) merged.push(taskId);
+    for (const itemId of full[id] ?? []) {
+      if (!shown.has(itemId)) merged.push(itemId);
       else if (queue.length > 0) merged.push(queue.shift()!);
     }
     containers[id] = [...merged, ...queue];
   }
-  return { headingIds: visible.headingIds, containers };
+  return containers;
+}
+
+/**
+ * 把只含可见条目的布局合并回全量布局（Hide Later Items）：Heading 顺序取
+ * `visible`；每个容器里隐藏任务 / 隐藏稍后项目留在原槽位，可见条目按新顺序
+ * 依次填回可见槽位，多出的接在末尾。
+ */
+export function mergeHiddenTasks(full: LayoutState, visible: LayoutState): LayoutState {
+  const containers = mergeContainerSlots(full.containers, visible.containers, visible.headingIds);
+  const projectContainers =
+    full.projectContainers && visible.projectContainers
+      ? mergeContainerSlots(full.projectContainers, visible.projectContainers, visible.headingIds)
+      : visible.projectContainers;
+  return {
+    headingIds: visible.headingIds,
+    containers,
+    ...(projectContainers ? { projectContainers } : {}),
+  };
 }
 
 export function serializeLayout(
   owner: string | { projectId?: string; areaId?: string },
   layout: LayoutState,
+  layoutProjectIds?: ReadonlySet<string>,
 ): ReorderProjectHeadingLayoutDto {
   const ownerFields =
     typeof owner === 'string'
@@ -95,18 +142,29 @@ export function serializeLayout(
       : owner.projectId
         ? { projectId: owner.projectId }
         : { areaId: owner.areaId };
+  const projectContainers = layout.projectContainers;
+  const pickProjects = (ids: string[] | undefined) => {
+    const list = ids ?? [];
+    return layoutProjectIds ? list.filter((id) => layoutProjectIds.has(id)) : list;
+  };
   return {
     ...ownerFields,
     ungroupedTaskIds: layout.containers[UNGROUPED] ?? [],
+    ...(projectContainers ? { ungroupedProjectIds: pickProjects(projectContainers[UNGROUPED]) } : {}),
     groups: layout.headingIds.map((headingId) => ({
       headingId,
       taskIds: layout.containers[headingId] ?? [],
+      ...(projectContainers ? { projectIds: pickProjects(projectContainers[headingId]) } : {}),
     })),
   };
 }
 
 export function taskId(id: string) {
   return `task:${id}`;
+}
+
+export function projectId(id: string) {
+  return `project:${id}`;
 }
 
 export function headingId(id: string) {
@@ -123,12 +181,26 @@ export function findTaskContainer(layout: LayoutState, id: string) {
   );
 }
 
-/** 键盘重排后的布局：按新行序（Heading 行 + 任务行）重新分配各容器。 */
+export function findProjectContainer(layout: LayoutState, id: string) {
+  if (!layout.projectContainers) return undefined;
+  return Object.keys(layout.projectContainers).find((container) =>
+    layout.projectContainers![container].includes(id),
+  );
+}
+
+/** 键盘重排后的布局：按新行序（Heading 行 + 项目行 + 任务行）重新分配各容器。 */
 export function layoutFromRowOrder(layout: LayoutState, rowIds: readonly string[]): LayoutState {
   const known = new Set(layout.headingIds);
+  const knownProjects = layout.projectContainers
+    ? new Set(Object.values(layout.projectContainers).flat())
+    : null;
   const containers: Record<string, string[]> = { [UNGROUPED]: [] };
+  const projectContainers: Record<string, string[]> | undefined = layout.projectContainers
+    ? { [UNGROUPED]: [] }
+    : undefined;
   layout.headingIds.forEach((id) => {
     containers[id] = [];
+    if (projectContainers) projectContainers[id] = [];
   });
   const headingIds: string[] = [];
   let current: ContainerId = UNGROUPED;
@@ -136,11 +208,13 @@ export function layoutFromRowOrder(layout: LayoutState, rowIds: readonly string[
     if (known.has(id)) {
       headingIds.push(id);
       current = id;
+    } else if (knownProjects?.has(id) && projectContainers) {
+      projectContainers[current].push(id);
     } else {
       containers[current].push(id);
     }
   }
-  return { headingIds, containers };
+  return { headingIds, containers, ...(projectContainers ? { projectContainers } : {}) };
 }
 
 /**
@@ -158,10 +232,13 @@ export function layoutWithHeadingFromTasks(
     Object.entries(layout.containers).map(([id, ids]) => [id, ids.filter((t) => !moved.has(t))]),
   );
   containers[newHeadingId] = [...taskIds];
+  const projectContainers = layout.projectContainers
+    ? { ...layout.projectContainers, [newHeadingId]: [] }
+    : undefined;
   const headingIds = layout.headingIds.filter((id) => id !== newHeadingId);
   const at = origin === UNGROUPED ? 0 : headingIds.indexOf(origin) + 1;
   headingIds.splice(at, 0, newHeadingId);
-  return { headingIds, containers };
+  return { headingIds, containers, ...(projectContainers ? { projectContainers } : {}) };
 }
 
 export function cloneLayout(layout: LayoutState): LayoutState {
@@ -170,12 +247,24 @@ export function cloneLayout(layout: LayoutState): LayoutState {
     containers: Object.fromEntries(
       Object.entries(layout.containers).map(([id, ids]) => [id, [...ids]]),
     ),
+    ...(layout.projectContainers
+      ? {
+          projectContainers: Object.fromEntries(
+            Object.entries(layout.projectContainers).map(([id, ids]) => [id, [...ids]]),
+          ),
+        }
+      : {}),
   };
 }
 
 /** 本列表的拖拽源与落点（共享拖拽上下文里按 id 前缀认领，ADR 2026-10-07-single-app-level-dnd-context）。 */
 export function isLayoutKey(key: string) {
-  return key.startsWith('task:') || key.startsWith('container:') || key.startsWith('heading:');
+  return (
+    key.startsWith('task:') ||
+    key.startsWith('project:') ||
+    key.startsWith('container:') ||
+    key.startsWith('heading:')
+  );
 }
 
 /** 布局中任务的显示顺序：无 Heading 区，其后各 Heading 下的任务。 */
@@ -223,17 +312,28 @@ export function withDragGroup(
 export function layoutsEqual(left: LayoutState, right: LayoutState) {
   if (left.headingIds.length !== right.headingIds.length) return false;
   if (left.headingIds.some((id, index) => id !== right.headingIds[index])) return false;
-  const containerIds = Object.keys(left.containers);
-  if (containerIds.length !== Object.keys(right.containers).length) return false;
-  return containerIds.every((id) => {
-    const leftIds = left.containers[id];
-    const rightIds = right.containers[id];
-    return (
-      rightIds !== undefined &&
-      leftIds.length === rightIds.length &&
-      leftIds.every((task, index) => task === rightIds[index])
-    );
-  });
+  const containersMatch = (
+    a: Record<ContainerId, string[]> | undefined,
+    b: Record<ContainerId, string[]> | undefined,
+  ) => {
+    if (a === undefined && b === undefined) return true;
+    if (a === undefined || b === undefined) return false;
+    const containerIds = Object.keys(a);
+    if (containerIds.length !== Object.keys(b).length) return false;
+    return containerIds.every((id) => {
+      const leftIds = a[id];
+      const rightIds = b[id];
+      return (
+        rightIds !== undefined &&
+        leftIds.length === rightIds.length &&
+        leftIds.every((item, index) => item === rightIds[index])
+      );
+    });
+  };
+  return (
+    containersMatch(left.containers, right.containers) &&
+    containersMatch(left.projectContainers, right.projectContainers)
+  );
 }
 
 export function resolveTaskPlacement(
@@ -253,6 +353,13 @@ export function resolveTaskPlacement(
     };
   }
 
+  if (overKey.startsWith('project:')) {
+    const overProject = overKey.slice('project:'.length);
+    const target = findProjectContainer(layout, overProject);
+    if (!target || !layout.containers[target]) return null;
+    return { containerId: target, index: 0 };
+  }
+
   if (overKey.startsWith('heading:')) {
     const target = overKey.slice('heading:'.length);
     if (!layout.containers[target]) return null;
@@ -267,6 +374,77 @@ export function resolveTaskPlacement(
   }
 
   return null;
+}
+
+export function resolveProjectPlacement(
+  layout: LayoutState,
+  overKey: string,
+  edge: TaskPlacementEdge,
+): TaskPlacement | null {
+  if (!layout.projectContainers) return null;
+  if (overKey.startsWith('project:')) {
+    const overProject = overKey.slice('project:'.length);
+    const target = findProjectContainer(layout, overProject);
+    if (!target) return null;
+    const overIndex = layout.projectContainers[target].indexOf(overProject);
+    if (overIndex < 0) return null;
+    return {
+      containerId: target,
+      index: overIndex + (edge === 'after' ? 1 : 0),
+    };
+  }
+
+  if (overKey.startsWith('heading:')) {
+    const target = overKey.slice('heading:'.length);
+    if (!layout.projectContainers[target]) return null;
+    return { containerId: target, index: 0 };
+  }
+
+  if (overKey.startsWith('task:')) {
+    const overTask = overKey.slice('task:'.length);
+    const target = findTaskContainer(layout, overTask);
+    if (!target) return null;
+    const targetIds = layout.projectContainers[target];
+    if (!targetIds) return null;
+    return { containerId: target, index: targetIds.length };
+  }
+
+  if (overKey.startsWith('container:')) {
+    const target = overKey.slice('container:'.length);
+    const targetIds = layout.projectContainers[target];
+    if (!targetIds) return null;
+    return { containerId: target, index: targetIds.length };
+  }
+
+  return null;
+}
+
+export function moveProjectToPlacement(
+  layout: LayoutState,
+  activeProjectId: string,
+  placement: TaskPlacement,
+): LayoutState | null {
+  if (!layout.projectContainers) return null;
+  const source = findProjectContainer(layout, activeProjectId);
+  const targetIds = layout.projectContainers[placement.containerId];
+  if (!source || !targetIds) return null;
+
+  const sourceIndex = layout.projectContainers[source].indexOf(activeProjectId);
+  let insertionIndex = Math.max(0, Math.min(placement.index, targetIds.length));
+  if (source === placement.containerId && sourceIndex < insertionIndex) {
+    insertionIndex -= 1;
+  }
+  const maxIndexAfterRemoval =
+    source === placement.containerId ? targetIds.length - 1 : targetIds.length;
+  insertionIndex = Math.min(insertionIndex, maxIndexAfterRemoval);
+  if (source === placement.containerId && sourceIndex === insertionIndex) return null;
+
+  const projectContainers = Object.fromEntries(
+    Object.entries(layout.projectContainers).map(([id, ids]) => [id, [...ids]]),
+  );
+  projectContainers[source].splice(sourceIndex, 1);
+  projectContainers[placement.containerId].splice(insertionIndex, 0, activeProjectId);
+  return { ...layout, projectContainers };
 }
 
 export function moveTaskToPlacement(
@@ -341,15 +519,24 @@ export function splitAtTask(
       [container]: ids.slice(0, index),
       [newHeadingId]: ids.slice(index + 1),
     },
+    ...(layout.projectContainers
+      ? { projectContainers: { ...layout.projectContainers, [newHeadingId]: [] } }
+      : {}),
   };
 }
 
 /** 布局里的 Heading 改 id（草稿 Heading → 新建好的 Heading）。 */
 export function renameHeading(layout: LayoutState, from: string, to: string): LayoutState {
   const { [from]: ids = [], ...containers } = layout.containers;
+  let projectContainers = layout.projectContainers;
+  if (projectContainers) {
+    const { [from]: projectIds = [], ...restProjects } = projectContainers;
+    projectContainers = { ...restProjects, [to]: projectIds };
+  }
   return {
     headingIds: layout.headingIds.map((id) => (id === from ? to : id)),
     containers: { ...containers, [to]: ids },
+    ...(projectContainers ? { projectContainers } : {}),
   };
 }
 
@@ -371,6 +558,9 @@ export function applyLayoutDrag(
     } else if (overKey.startsWith('task:')) {
       const candidate = findTaskContainer(layout, overKey.slice('task:'.length));
       if (candidate && candidate !== UNGROUPED) overHeading = candidate;
+    } else if (overKey.startsWith('project:')) {
+      const candidate = findProjectContainer(layout, overKey.slice('project:'.length));
+      if (candidate && candidate !== UNGROUPED) overHeading = candidate;
     }
     if (!overHeading) return null;
     const oldIndex = layout.headingIds.indexOf(activeHeading);
@@ -380,6 +570,12 @@ export function applyLayoutDrag(
       ...layout,
       headingIds: arrayMove(layout.headingIds, oldIndex, newIndex),
     };
+  }
+
+  if (activeKey.startsWith('project:')) {
+    const activeProject = activeKey.slice('project:'.length);
+    const placement = resolveProjectPlacement(layout, overKey, 'before');
+    return placement ? moveProjectToPlacement(layout, activeProject, placement) : null;
   }
 
   if (!activeKey.startsWith('task:')) return null;

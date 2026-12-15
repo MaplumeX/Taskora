@@ -140,7 +140,10 @@ export function KeyboardFieldPicker({ kind, ids, onClose }: Props) {
         if (single?.kind === 'project') {
           return (
             <ProjectMovePicker
-              current={{ areaId: single.item?.areaId ?? null }}
+              current={{
+                areaId: single.item?.areaId ?? null,
+                headingId: single.item?.headingId ?? null,
+              }}
               onSelect={(data) => {
                 patch(data);
                 onClose();

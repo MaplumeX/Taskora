@@ -120,6 +120,7 @@ export interface DuplicateProjectSource {
   /** 视图模式（LIST / BOARD）：复制时沿用。 */
   viewMode?: unknown;
   areaId: string | null;
+  headingId?: string | null;
   tagIds: readonly string[];
 }
 
@@ -155,6 +156,7 @@ export function planProjectDuplicate(
       completedAt: null,
       trashedAt: null,
       areaId: source.areaId,
+      headingId: source.areaId ? (source.headingId ?? null) : null,
       tagIds: [...source.tagIds],
     },
     copyFor: (copyId, children) => copyProjectContents(copyId, children, 0, zones),

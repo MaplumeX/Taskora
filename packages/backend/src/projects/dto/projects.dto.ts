@@ -30,6 +30,10 @@ export class CreateProjectDto {
   areaId?: string;
 
   @IsOptional()
+  @IsString()
+  headingId?: string;
+
+  @IsOptional()
   @IsDateString()
   scheduledDate?: string;
 
@@ -75,6 +79,10 @@ export class UpdateProjectDto {
   @IsOptional()
   @IsString()
   areaId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  headingId?: string | null;
 
   @IsOptional()
   @IsDateString()

@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   } | null,
   sidebarDrop: vi.fn(),
   reorderProjectsMutate: vi.fn(),
+  reorderHeadingLayoutMutate: vi.fn(),
   taskLayoutProps: null as Record<string, unknown> | null,
 }));
 
@@ -52,12 +53,33 @@ vi.mock('@/components/feed/ProjectFeedRow', async () => {
       ReactModule.createElement('div', { 'data-project-item': item.id }, item.title),
   };
 });
-vi.mock('@/components/project/ProjectTaskLayout', () => ({
-  ProjectTaskLayout: (props: Record<string, unknown>) => {
-    harness.taskLayoutProps = props;
-    return null;
-  },
-}));
+vi.mock('@/components/project/ProjectTaskLayout', async () => {
+  const ReactModule = await import('react');
+  const actual = await vi.importActual<typeof import('@/components/project/ProjectTaskLayout')>(
+    '@/components/project/ProjectTaskLayout',
+  );
+  return {
+    ...actual,
+    ProjectTaskLayout: (props: React.ComponentProps<typeof actual.ProjectTaskLayout>) => {
+      harness.taskLayoutProps = props as unknown as Record<string, unknown>;
+      return ReactModule.createElement(actual.ProjectTaskLayout, props);
+    },
+  };
+});
+vi.mock('@/components/project/ProjectHeadingRow', async () => {
+  const ReactModule = await import('react');
+  return {
+    ProjectHeadingRow: ({ heading }: { heading: ProjectHeadingResponseDto }) =>
+      ReactModule.createElement('div', { 'data-heading-item': heading.id }, heading.title),
+  };
+});
+vi.mock('@/components/task/TaskItem', async () => {
+  const ReactModule = await import('react');
+  return {
+    TaskItem: ({ task }: { task: TaskResponseDto }) =>
+      ReactModule.createElement('div', { 'data-task-item': task.id }, task.title),
+  };
+});
 vi.mock('@/components/project/ProjectSettledTasks', () => ({
   ProjectSettledTasks: () => null,
 }));
@@ -76,6 +98,7 @@ vi.mock('@taskora/api', async (importOriginal) => ({
   useUpdateArea: () => ({ mutate: harness.updateAreaMutate }),
   useReorderFeed: () => ({ mutate: harness.reorderFeedMutate }),
   useReorderProjects: () => ({ mutate: harness.reorderProjectsMutate }),
+  useReorderProjectHeadingLayout: () => ({ mutate: harness.reorderHeadingLayoutMutate }),
   useTagsQuery: () => ({ data: [] }),
   useEffectiveTags: () => effectiveTags,
 }));
@@ -147,6 +170,7 @@ beforeEach(() => {
   harness.dnd = null;
   harness.sidebarDrop.mockReset();
   harness.reorderProjectsMutate.mockReset();
+  harness.reorderHeadingLayoutMutate.mockReset();
   harness.taskLayoutProps = null;
   harness.reorderFeedMutate.mockReset();
   harness.updateAreaMutate.mockReset();
@@ -183,25 +207,69 @@ describe('AreaDetail later projects', () => {
     expect(renderedIds()).toEqual(['a1']);
   });
 
-  it('活跃项目拖拽排序以全量顺序写回，稍后与其他区域项目原位不动', () => {
+  it('活跃项目拖拽排序经布局原子写回，稍后项目原位保留在各自槽位', () => {
     renderArea();
-    act(() => harness.dnd?.onDragStart({ active: { id: 'a2' } }));
-    act(() => harness.dnd?.onDragEnd({ active: { id: 'a2' }, over: { id: 'a1' } }));
-    expect(harness.reorderProjectsMutate).toHaveBeenCalledWith(['x', 'a2', 'as', 'a1', 'af']);
+    act(() => harness.dnd?.onDragStart({ active: { id: 'project:a2' } }));
+    act(() => harness.dnd?.onDragEnd({ active: { id: 'project:a2' }, over: { id: 'project:a1' } }));
+    expect(harness.reorderHeadingLayoutMutate).toHaveBeenCalledWith(
+      {
+        areaId: 'a',
+        ungroupedTaskIds: [],
+        ungroupedProjectIds: ['a2', 'as', 'a1', 'af'],
+        groups: [],
+      },
+      expect.any(Object),
+    );
+  });
+
+  it('活跃项目可拖入区域分组标题，且同组内项目位于直属任务之上', () => {
+    harness.headings = [
+      {
+        id: 'h-1',
+        projectId: null,
+        areaId: 'a',
+        title: '阶段一',
+        status: HeadingStatus.ACTIVE,
+        completedAt: null,
+        createdAt: '2026-08-09T00:00:00.000Z',
+        updatedAt: '2026-08-09T00:00:00.000Z',
+      },
+    ];
+    harness.tasks = [{ ...task('t-h1', Start.ANYTIME), headingId: 'h-1' }];
+    renderArea();
+
+    act(() => harness.dnd?.onDragStart({ active: { id: 'project:a2' } }));
+    act(() => harness.dnd?.onDragEnd({ active: { id: 'project:a2' }, over: { id: 'heading:h-1' } }));
+    expect(harness.reorderHeadingLayoutMutate).toHaveBeenCalledWith(
+      {
+        areaId: 'a',
+        ungroupedTaskIds: [],
+        ungroupedProjectIds: ['a1', 'as', 'af'],
+        groups: [{ headingId: 'h-1', taskIds: ['t-h1'], projectIds: ['a2'] }],
+      },
+      expect.any(Object),
+    );
+
+    const h1Container = document.querySelector('[data-task-container="h-1"]')!;
+    const items = Array.from(h1Container.querySelectorAll('[data-project-item], [data-task-item]'));
+    expect(items.map((el) => el.getAttribute('data-project-item') ?? el.getAttribute('data-task-item'))).toEqual([
+      'a2',
+      't-h1',
+    ]);
   });
 
   it('活跃项目行可拖到侧边栏，不改动区域内顺序', () => {
     renderArea();
-    act(() => harness.dnd?.onDragStart({ active: { id: 'a2' } }));
+    act(() => harness.dnd?.onDragStart({ active: { id: 'project:a2' } }));
     act(() =>
-      harness.dnd?.onDragEnd({ active: { id: 'a2' }, over: { id: 'sidebar-drop:someday' } }),
+      harness.dnd?.onDragEnd({ active: { id: 'project:a2' }, over: { id: 'sidebar-drop:someday' } }),
     );
     expect(harness.sidebarDrop).toHaveBeenCalledWith(
       { kind: 'project', project: expect.objectContaining({ id: 'a2' }) },
       { kind: 'someday' },
       null,
     );
-    expect(harness.reorderProjectsMutate).not.toHaveBeenCalled();
+    expect(harness.reorderHeadingLayoutMutate).not.toHaveBeenCalled();
   });
 });
 
