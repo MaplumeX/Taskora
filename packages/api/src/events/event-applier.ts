@@ -279,8 +279,13 @@ const headingSubtaskComparator = (a: SubtaskResponseDto, b: SubtaskResponseDto) 
 // ---------- generic list surgery ----------
 
 function headingMatchesKey(heading: ProjectHeadingResponseDto, key: readonly unknown[]): boolean {
-  const params = (key[1] ?? {}) as { projectId?: string; includeArchived?: boolean };
+  const params = (key[1] ?? {}) as {
+    projectId?: string;
+    areaId?: string;
+    includeArchived?: boolean;
+  };
   if (params.projectId !== undefined && heading.projectId !== params.projectId) return false;
+  if (params.areaId !== undefined && (heading.areaId ?? null) !== params.areaId) return false;
   if (!params.includeArchived && heading.status !== HeadingStatus.ACTIVE) return false;
   return true;
 }

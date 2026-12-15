@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HeadingStatus } from '@taskora/shared';
-import type { ProjectHeadingResponseDto, ProjectResponseDto } from '@taskora/shared';
+import type { ProjectHeadingResponseDto } from '@taskora/shared';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -74,12 +74,16 @@ export function ProjectHeadingRow({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const rowRef = React.useRef<HTMLDivElement>(null);
   const archived = heading.status === HeadingStatus.COMPLETED;
-  const updateHeading = useUpdateProjectHeading(heading.projectId);
-  const deleteHeading = useDeleteProjectHeading(heading.projectId);
-  const convertHeading = useConvertProjectHeadingToProject(heading.projectId);
-  const archiveHeading = useArchiveProjectHeading(heading.projectId);
-  const unarchiveHeading = useUnarchiveProjectHeading(heading.projectId);
-  const moveHeading = useMoveProjectHeading(heading.projectId);
+  const owner = React.useMemo(
+    () => ({ projectId: heading.projectId, areaId: heading.areaId }),
+    [heading.projectId, heading.areaId],
+  );
+  const updateHeading = useUpdateProjectHeading(owner);
+  const deleteHeading = useDeleteProjectHeading(owner);
+  const convertHeading = useConvertProjectHeadingToProject(owner);
+  const archiveHeading = useArchiveProjectHeading(owner);
+  const unarchiveHeading = useUnarchiveProjectHeading(owner);
+  const moveHeading = useMoveProjectHeading(owner);
   const isDesktop = useIsDesktop();
 
   React.useEffect(() => {
@@ -136,25 +140,31 @@ export function ProjectHeadingRow({
       type="button"
       variant="ghost"
       size="icon"
-      aria-label={t('project:headingActions')}
+      aria-label={t('heading:actions')}
       className="h-7 w-7 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 max-md:h-11 max-md:w-11 max-md:opacity-100"
     >
       <MoreHorizontal className="h-4 w-4" />
     </Button>
   );
-  const moveTo = (project: ProjectResponseDto) => {
+  const moveTo = (target: { projectId?: string; areaId?: string }) => {
     setMoveOpen(false);
     moveHeading.mutate(
-      { id: heading.id, targetProjectId: project.id },
-      { onError: () => toast.error(t('project:moveHeadingFailed')) },
+      { id: heading.id, targetProjectId: target.projectId, targetAreaId: target.areaId },
+      { onError: () => toast.error(t('heading:moveFailed')) },
     );
   };
-  const movePicker = <HeadingMovePicker currentProjectId={heading.projectId} onSelect={moveTo} />;
+  const movePicker = (
+    <HeadingMovePicker
+      currentProjectId={heading.projectId}
+      currentAreaId={heading.areaId}
+      onSelect={moveTo}
+    />
+  );
 
   const items: MenuItem[] = [
     {
       icon: FolderTree,
-      label: t('project:moveHeading'),
+      label: t('heading:move'),
       disabled: moveHeading.isPending,
       onSelect: () => {
         keepMenuFocusRef.current = true;
@@ -163,32 +173,32 @@ export function ProjectHeadingRow({
     },
     {
       icon: FolderInput,
-      label: t('project:convertToProject'),
+      label: t('heading:convertToProject'),
       disabled: convertHeading.isPending,
       onSelect: () => setConvertOpen(true),
     },
     archived
       ? {
           icon: RotateCcw,
-          label: t('project:unarchive'),
+          label: t('heading:unarchive'),
           disabled: unarchiveHeading.isPending,
           onSelect: () =>
             unarchiveHeading.mutate(heading.id, {
-              onError: () => toast.error(t('project:unarchiveFailed')),
+              onError: () => toast.error(t('heading:unarchiveFailed')),
             }),
         }
       : {
           icon: Archive,
-          label: t('project:archive'),
+          label: t('heading:archive'),
           disabled: archiveHeading.isPending,
           onSelect: () =>
             archiveHeading.mutate(heading.id, {
-              onError: () => toast.error(t('project:archiveFailed')),
+              onError: () => toast.error(t('heading:archiveFailed')),
             }),
         },
     {
       icon: Trash2,
-      label: t('project:deleteHeading'),
+      label: t('heading:delete'),
       destructive: true,
       onSelect: () => setConfirmOpen(true),
     },
@@ -218,7 +228,7 @@ export function ProjectHeadingRow({
         {!archived && (
           <button
             type="button"
-            aria-label={t('project:dragHeading')}
+            aria-label={t('heading:drag')}
             className="cursor-grab rounded p-1 text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100 active:cursor-grabbing"
             {...dragHandleProps}
           >
@@ -229,8 +239,8 @@ export function ProjectHeadingRow({
           <input
             ref={inputRef}
             value={draft}
-            aria-label={t('project:headingPlaceholder')}
-            placeholder={t('project:headingPlaceholder')}
+            aria-label={t('heading:placeholder')}
+            placeholder={t('heading:placeholder')}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={commit}
             onKeyDown={(event) => {
@@ -257,7 +267,7 @@ export function ProjectHeadingRow({
               variant === 'board' ? 'font-semibold text-foreground' : 'font-bold text-primary',
             )}
           >
-            {heading.title || t('project:headingPlaceholder')}
+            {heading.title || t('heading:placeholder')}
           </button>
         )}
         {isDesktop ? (
@@ -290,7 +300,7 @@ export function ProjectHeadingRow({
         ) : (
           <ActionSheet>
             <ActionSheetTrigger asChild>{trigger}</ActionSheetTrigger>
-            <ActionSheetContent title={heading.title || t('project:headingPlaceholder')}>
+            <ActionSheetContent title={heading.title || t('heading:placeholder')}>
               <MenuItems items={items} sheet />
             </ActionSheetContent>
           </ActionSheet>
@@ -306,7 +316,7 @@ export function ProjectHeadingRow({
         </Popover>
       ) : (
         <FieldPickerDialog
-          label={t('project:moveHeading')}
+          label={t('heading:move')}
           open={moveOpen}
           onOpenChange={setMoveOpen}
         >
@@ -317,8 +327,8 @@ export function ProjectHeadingRow({
       <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('project:convertToProject')}</DialogTitle>
-            <DialogDescription>{t('project:convertHeadingConfirm')}</DialogDescription>
+            <DialogTitle>{t('heading:convertToProject')}</DialogTitle>
+            <DialogDescription>{t('heading:convertConfirm')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConvertOpen(false)}>
@@ -330,11 +340,11 @@ export function ProjectHeadingRow({
               onClick={() => {
                 convertHeading.mutate(heading.id, {
                   onSuccess: () => setConvertOpen(false),
-                  onError: () => toast.error(t('project:convertFailed')),
+                  onError: () => toast.error(t('heading:convertFailed')),
                 });
               }}
             >
-              {t('project:convertToProject')}
+              {t('heading:convertToProject')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -343,8 +353,8 @@ export function ProjectHeadingRow({
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('project:deleteHeadingTitle')}</DialogTitle>
-            <DialogDescription>{t('project:deleteHeadingDescription')}</DialogDescription>
+            <DialogTitle>{t('heading:deleteTitle')}</DialogTitle>
+            <DialogDescription>{t('heading:deleteDescription')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
@@ -357,11 +367,11 @@ export function ProjectHeadingRow({
               onClick={() => {
                 deleteHeading.mutate(heading.id, {
                   onSuccess: () => setConfirmOpen(false),
-                  onError: () => toast.error(t('project:deleteHeadingFailed')),
+                  onError: () => toast.error(t('heading:deleteFailed')),
                 });
               }}
             >
-              {t('project:deleteHeading')}
+              {t('heading:delete')}
             </Button>
           </DialogFooter>
         </DialogContent>

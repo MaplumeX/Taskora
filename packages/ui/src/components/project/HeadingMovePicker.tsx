@@ -2,26 +2,25 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAreasQuery, useLaterProjectKind, useProjectsQuery } from '@taskora/api';
-import type { ProjectResponseDto } from '@taskora/shared';
 
 import { MovePickerList } from '@/components/common/MovePickerList';
 import { MoveTargetRow, useHiddenLaterTargets } from '@/components/task/fields/MovePicker';
 import { buildMoveTargets, type MoveTarget } from '@/components/task/fields/moveTargets';
 
-type ProjectTarget = Extract<MoveTarget, { kind: 'project' }>;
+type HeadingMoveTarget = Exclude<MoveTarget, { kind: 'inbox' }>;
 
 interface Props {
-  /** 分组当前所在项目（打勾，选中不写入）。 */
-  currentProjectId: string;
-  onSelect: (project: ProjectResponseDto) => void;
+  /** 分组当前所在项目或区域（打勾，选中不写入）。 */
+  currentProjectId?: string | null;
+  currentAreaId?: string | null;
+  onSelect: (target: { projectId?: string; areaId?: string }) => void;
 }
 
 /**
- * Project Heading 的「移动」选择器（对齐 Things 3）：分组只能放进项目，
- * 候选与任务的移动选择器同源（未了结、未进 Trash 的项目，与侧边栏同序），
- * 去掉 Inbox 与区域行；行尾灰字标出所属区域。
+ * 分组标题的「移动」选择器：分组可移入任意未了结项目或区域，候选与任务的
+ * 移动选择器同源（与侧边栏同序），去掉 Inbox。
  */
-export function HeadingMovePicker({ currentProjectId, onSelect }: Props) {
+export function HeadingMovePicker({ currentProjectId, currentAreaId, onSelect }: Props) {
   const { t } = useTranslation();
   const { data: projects = [] } = useProjectsQuery();
   const { data: areas = [] } = useAreasQuery();
@@ -29,22 +28,19 @@ export function HeadingMovePicker({ currentProjectId, onSelect }: Props) {
   const [query, setQuery] = useState('');
 
   const targets = useMemo(() => {
-    const areaTitle = new Map(areas.map((area) => [area.id, area.title]));
     return buildMoveTargets({
       query,
       projects,
       areas,
       inboxNames: [],
       isLater: (project) => kindOf(project) !== null,
-    })
-      .filter((target): target is ProjectTarget => target.kind === 'project')
-      .map((target) => ({
-        ...target,
-        nested: false,
-        areaTitle: target.project.areaId ? (areaTitle.get(target.project.areaId) ?? null) : null,
-      }));
+    }).filter((target): target is HeadingMoveTarget => target.kind !== 'inbox');
   }, [query, projects, areas, kindOf]);
-  const currentId = `project:${currentProjectId}`;
+  const currentId = currentProjectId
+    ? `project:${currentProjectId}`
+    : currentAreaId
+      ? `area:${currentAreaId}`
+      : null;
   const later = useHiddenLaterTargets(targets, currentId);
 
   return (
@@ -53,10 +49,17 @@ export function HeadingMovePicker({ currentProjectId, onSelect }: Props) {
       currentId={currentId}
       query={query}
       onQueryChange={setQuery}
-      onSelect={(target) => onSelect(target.project)}
-      searchPlaceholder={t('project:moveHeadingSearchPlaceholder')}
-      emptyMessage={t('project:moveHeadingNoResults')}
+      onSelect={(target) =>
+        onSelect(
+          target.kind === 'project'
+            ? { projectId: target.project.id }
+            : { areaId: target.area.id },
+        )
+      }
+      searchPlaceholder={t('heading:moveSearchPlaceholder')}
+      emptyMessage={t('heading:moveNoResults')}
       renderTarget={(target) => <MoveTargetRow target={target} />}
+      isNested={(target) => target.kind === 'project' && target.nested}
       footer={later.footer}
       onInputKeyDown={later.onInputKeyDown}
     />

@@ -2,13 +2,19 @@ import * as React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
-import type { AreaResponseDto, ProjectResponseDto, TaskResponseDto } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import type {
+  AreaResponseDto,
+  ProjectHeadingResponseDto,
+  ProjectResponseDto,
+  TaskResponseDto,
+} from '@taskora/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   projects: [] as ProjectResponseDto[],
   tasks: [] as TaskResponseDto[],
+  headings: [] as ProjectHeadingResponseDto[],
   area: null as AreaResponseDto | null,
   reorderFeedMutate: vi.fn(),
   updateAreaMutate: vi.fn(),
@@ -19,7 +25,7 @@ const harness = vi.hoisted(() => ({
   } | null,
   sidebarDrop: vi.fn(),
   reorderProjectsMutate: vi.fn(),
-  taskListViewProps: null as Record<string, unknown> | null,
+  taskLayoutProps: null as Record<string, unknown> | null,
 }));
 
 vi.mock('@dnd-kit/core', async () => {
@@ -46,11 +52,14 @@ vi.mock('@/components/feed/ProjectFeedRow', async () => {
       ReactModule.createElement('div', { 'data-project-item': item.id }, item.title),
   };
 });
-vi.mock('@/components/task/TaskListView', () => ({
-  TaskListView: (props: Record<string, unknown>) => {
-    harness.taskListViewProps = props;
+vi.mock('@/components/project/ProjectTaskLayout', () => ({
+  ProjectTaskLayout: (props: Record<string, unknown>) => {
+    harness.taskLayoutProps = props;
     return null;
   },
+}));
+vi.mock('@/components/project/ProjectSettledTasks', () => ({
+  ProjectSettledTasks: () => null,
 }));
 vi.mock('@/components/area/AreaMoreMenu', () => ({ AreaMoreMenu: () => null }));
 vi.mock('react-i18next', () => ({
@@ -63,6 +72,7 @@ vi.mock('@taskora/api', async (importOriginal) => ({
   useAreasQuery: () => ({ data: harness.area ? [harness.area] : [] }),
   useProjectsQuery: () => ({ data: harness.projects }),
   useTasksQuery: () => ({ data: harness.tasks, isLoading: false, isError: false }),
+  useAreaHeadingsQuery: () => ({ data: harness.headings, isLoading: false, isError: false }),
   useUpdateArea: () => ({ mutate: harness.updateAreaMutate }),
   useReorderFeed: () => ({ mutate: harness.reorderFeedMutate }),
   useReorderProjects: () => ({ mutate: harness.reorderProjectsMutate }),
@@ -137,10 +147,11 @@ beforeEach(() => {
   harness.dnd = null;
   harness.sidebarDrop.mockReset();
   harness.reorderProjectsMutate.mockReset();
-  harness.taskListViewProps = null;
+  harness.taskLayoutProps = null;
   harness.reorderFeedMutate.mockReset();
   harness.updateAreaMutate.mockReset();
   harness.tasks = [];
+  harness.headings = [];
   harness.area = null;
   harness.projects = [
     project('x', null, 0),
@@ -288,9 +299,11 @@ describe('AreaDetail 稍后项（Hide Later Items）', () => {
 
   it('直属稍后任务不在「任务」段，与稍后项目混排在计划 / 某天小节', () => {
     renderArea();
-    expect((harness.taskListViewProps?.tasks as TaskResponseDto[]).map((t) => t.id)).toEqual([
-      't-now',
-    ]);
+    const hidden = harness.taskLayoutProps?.hiddenTaskIds as ReadonlySet<string> | null;
+    const shownIds = (harness.taskLayoutProps?.tasks as TaskResponseDto[])
+      .filter((t) => !hidden?.has(t.id))
+      .map((t) => t.id);
+    expect(shownIds).toEqual(['t-now']);
     const scheduled = screen.getByRole('region', { name: 'nav:upcoming' });
     // 计划按日期：任务 2098-06-01 在项目 2099-01-01 之前
     expect(scheduled.textContent!.indexOf('Task t-early')).toBeLessThan(
@@ -328,9 +341,25 @@ describe('AreaDetail 空状态', () => {
     expect(screen.queryByText('area:noTasks')).toBeNull();
   });
 
-  it('任务区隐藏空状态，不再传入空提示', () => {
+  it('任务区隐藏空状态，并传入区域 id 与分组标题', () => {
+    harness.headings = [
+      {
+        id: 'h-1',
+        projectId: null,
+        areaId: 'a',
+        title: 'Sprint',
+        status: HeadingStatus.ACTIVE,
+        completedAt: null,
+        createdAt: '2026-08-09T00:00:00.000Z',
+        updatedAt: '2026-08-09T00:00:00.000Z',
+      },
+    ];
     renderArea();
-    expect(harness.taskListViewProps).toMatchObject({ hideEmptyState: true, hideOwnership: true });
-    expect(harness.taskListViewProps).not.toHaveProperty('emptyHint');
+    expect(harness.taskLayoutProps).toMatchObject({
+      areaId: 'a',
+      emptyHint: null,
+      selectionRank: 1,
+      headings: harness.headings,
+    });
   });
 });

@@ -37,7 +37,18 @@ vi.mock('@taskora/api', async (importOriginal) => ({
       { ...pickerProject, id: 'project-2', title: 'Roadmap' },
     ],
   }),
-  useAreasQuery: () => ({ data: [] }),
+  useAreasQuery: () => ({
+    data: [
+      {
+        id: 'area-1',
+        title: 'Work',
+        notes: null,
+        tags: [],
+        createdAt: '2026-07-31T00:00:00.000Z',
+        updatedAt: '2026-07-31T00:00:00.000Z',
+      },
+    ],
+  }),
   useLaterProjectKind: () => () => null,
 }));
 
@@ -90,7 +101,7 @@ describe('ProjectHeadingRow', () => {
     const user = userEvent.setup();
     render(<ProjectHeadingRow heading={heading} />);
 
-    await user.click(screen.getByRole('button', { name: /Heading actions|项目分组标题操作/ }));
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Build' });
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
 
@@ -105,7 +116,7 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Build' }));
     const input = screen.getByRole('textbox', {
-      name: /New heading|新项目分组标题/,
+      name: /New heading|新分组标题/,
     });
     await user.clear(input);
     await user.type(input, 'Release');
@@ -122,7 +133,7 @@ describe('ProjectHeadingRow', () => {
     render(<ProjectHeadingRow heading={{ ...heading, title: '' }} />);
 
     const input = screen.getByRole('textbox', {
-      name: /New heading|新项目分组标题/,
+      name: /New heading|新分组标题/,
     });
     await waitFor(() => expect(input).toHaveFocus());
     expect(useUiInteractionStore.getState().pendingAutoEditId).toBeNull();
@@ -134,18 +145,18 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Heading actions|项目分组标题操作/,
+        name: /Heading actions|分组标题操作/,
       }),
     );
     await user.click(
       await screen.findByRole('menuitem', {
-        name: /Delete heading|删除项目分组标题/,
+        name: /Delete heading|删除分组标题/,
       }),
     );
 
     expect(
       screen.getByRole('dialog', {
-        name: /Delete this heading|删除这个标题/,
+        name: /Delete this heading|删除这个分组标题/,
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/including their subtasks|及其子任务/)).toBeInTheDocument();
@@ -153,7 +164,7 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Delete heading|删除项目分组标题/,
+        name: /Delete heading|删除分组标题/,
       }),
     );
     expect(mutationMocks.remove).toHaveBeenCalledWith(
@@ -171,7 +182,7 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Heading actions|项目分组标题操作/,
+        name: /Heading actions|分组标题操作/,
       }),
     );
     await user.click(
@@ -201,7 +212,7 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Heading actions|项目分组标题操作/,
+        name: /Heading actions|分组标题操作/,
       }),
     );
     await user.click(await screen.findByRole('menuitem', { name: /^Move$|^移动$/ }));
@@ -214,12 +225,32 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(screen.getByRole('option', { name: 'Roadmap' }));
     expect(mutationMocks.move).toHaveBeenCalledWith(
-      { id: 'heading-1', targetProjectId: 'project-2' },
+      { id: 'heading-1', targetProjectId: 'project-2', targetAreaId: undefined },
       expect.objectContaining({
         onError: expect.any(Function),
       }),
     );
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+  });
+
+  it('moves the heading to an area from the actions menu', async () => {
+    const user = userEvent.setup();
+    render(<ProjectHeadingRow heading={heading} />);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /Heading actions|分组标题操作/,
+      }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: /^Move$|^移动$/ }));
+    await user.click(await screen.findByRole('option', { name: 'Work' }));
+
+    expect(mutationMocks.move).toHaveBeenCalledWith(
+      { id: 'heading-1', targetProjectId: undefined, targetAreaId: 'area-1' },
+      expect.objectContaining({
+        onError: expect.any(Function),
+      }),
+    );
   });
 
   it('archives the heading from the actions menu', async () => {
@@ -228,7 +259,7 @@ describe('ProjectHeadingRow', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Heading actions|项目分组标题操作/,
+        name: /Heading actions|分组标题操作/,
       }),
     );
     await user.click(
@@ -256,7 +287,7 @@ describe('ProjectHeadingRow', () => {
   it('hides the drag handle for an archived heading', () => {
     render(<ProjectHeadingRow heading={archivedHeading} />);
     expect(
-      screen.queryByRole('button', { name: /Drag heading|拖动项目分组标题/ }),
+      screen.queryByRole('button', { name: /Drag heading|拖动分组标题/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -264,7 +295,7 @@ describe('ProjectHeadingRow', () => {
     const user = userEvent.setup();
     render(<ProjectHeadingRow heading={archivedHeading} />);
 
-    await user.click(screen.getByRole('button', { name: /Heading actions|项目分组标题操作/ }));
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
 
     expect(await screen.findByRole('menuitem', { name: /Unarchive|取消归档/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /^Archive$|^归档$/ })).not.toBeInTheDocument();
@@ -274,7 +305,7 @@ describe('ProjectHeadingRow', () => {
     const user = userEvent.setup();
     render(<ProjectHeadingRow heading={archivedHeading} />);
 
-    await user.click(screen.getByRole('button', { name: /Heading actions|项目分组标题操作/ }));
+    await user.click(screen.getByRole('button', { name: /Heading actions|分组标题操作/ }));
     await user.click(await screen.findByRole('menuitem', { name: /Unarchive|取消归档/ }));
 
     expect(mutationMocks.unarchive).toHaveBeenCalledWith(

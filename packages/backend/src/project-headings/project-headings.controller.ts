@@ -27,7 +27,11 @@ export class ProjectHeadingsController {
 
   @Get()
   findAll(@Request() req: { user: { id: string } }, @Query() query: ProjectHeadingQueryDto) {
-    return this.headingsService.findAll(req.user.id, query.projectId, query.includeArchived);
+    return this.headingsService.findAll(
+      req.user.id,
+      { projectId: query.projectId, areaId: query.areaId },
+      query.includeArchived,
+    );
   }
 
   @Get('active')
@@ -56,7 +60,10 @@ export class ProjectHeadingsController {
     @Param('id') id: string,
     @Body() dto: MoveProjectHeadingDto,
   ) {
-    return this.headingsService.move(req.user.id, id, dto.projectId);
+    return this.headingsService.move(req.user.id, id, {
+      projectId: dto.projectId,
+      areaId: dto.areaId,
+    });
   }
 
   @Post(':id/archive')

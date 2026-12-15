@@ -149,6 +149,21 @@ describe('buildImportPlan', () => {
     expect(write(result, 'task', 'x').fields.headingId).toBeNull();
   });
 
+  it('区域分组标题导入时保留并重映射 areaId，其下任务保留 headingId', () => {
+    const result = plan({
+      area: [{ id: 'a1', fields: { title: '工作' } }],
+      'project-heading': [{ id: 'ha', fields: { title: '本周重点', projectId: null, areaId: 'a1' } }],
+      task: [{ id: 'k1', fields: { title: '写周报', areaId: 'a1', headingId: 'ha' } }],
+    });
+    const areaWrite = write(result, 'area', '工作');
+    const headingWrite = write(result, 'project-heading', '本周重点');
+    const taskWrite = write(result, 'task', '写周报');
+    expect(headingWrite.fields.projectId).toBeNull();
+    expect(headingWrite.fields.areaId).toBe(areaWrite.id);
+    expect(taskWrite.fields.areaId).toBe(areaWrite.id);
+    expect(taskWrite.fields.headingId).toBe(headingWrite.id);
+  });
+
   it('附件内容在包内或账号里才导入，否则跳过', () => {
     const result = plan(
       {

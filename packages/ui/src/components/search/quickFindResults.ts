@@ -33,7 +33,8 @@ export type QuickFindItem =
       kind: 'heading';
       id: string;
       heading: ProjectHeadingResponseDto;
-      project: ProjectResponseDto;
+      project?: ProjectResponseDto;
+      area?: AreaResponseDto;
     }
   | { kind: 'tag'; id: string; tag: TagResponseDto }
   | { kind: 'task'; id: string; hit: TaskSearchHit };
@@ -52,8 +53,8 @@ export interface QuickFindInput {
   projects: ProjectResponseDto[];
   areas: AreaResponseDto[];
   /**
-   * 未归档的 Project Heading（按位次）：所属项目在「区域与项目」组的常规
-   * 候选里才出现；同档按项目的侧边栏顺序、再按位次。搜索页不传。
+   * 未归档的分组标题（按位次）：所属项目或区域在「区域与项目」组的常规
+   * 候选里才出现；同档按所属项目 / 区域的侧边栏顺序、再按位次。搜索页不传。
    */
   headings?: ProjectHeadingResponseDto[];
   tags: TagResponseDto[];
@@ -127,12 +128,39 @@ export function buildQuickFindGroups(input: QuickFindInput): QuickFindGroup[] {
       : { kind: 'project', id: `project:${entry.project.id}`, project: entry.project },
   );
 
-  const projectRank = new Map(listedProjects.map((project, index) => [project.id, index]));
+  const parentRank = new Map<string, number>();
+  const projectById = new Map<string, ProjectResponseDto>();
+  const areaById = new Map<string, AreaResponseDto>();
+  parents.forEach((entry, index) => {
+    if (entry.kind === 'project') {
+      if (!parentRank.has(`project:${entry.project.id}`)) {
+        parentRank.set(`project:${entry.project.id}`, index);
+      }
+      projectById.set(entry.project.id, entry.project);
+    } else {
+      parentRank.set(`area:${entry.area.id}`, index);
+      areaById.set(entry.area.id, entry.area);
+    }
+  });
+  const listedProjectIds = new Set(listedProjects.map((project) => project.id));
+  const headingParentKey = (heading: ProjectHeadingResponseDto): string | null => {
+    if (heading.projectId && listedProjectIds.has(heading.projectId)) {
+      return `project:${heading.projectId}`;
+    }
+    if (heading.areaId && areaById.has(heading.areaId)) {
+      return `area:${heading.areaId}`;
+    }
+    return null;
+  };
   const headingCandidates = tagged
     ? []
     : (input.headings ?? [])
-        .filter((heading) => projectRank.has(heading.projectId))
-        .sort((a, b) => projectRank.get(a.projectId)! - projectRank.get(b.projectId)!);
+        .filter((heading) => headingParentKey(heading) !== null)
+        .sort(
+          (a, b) =>
+            (parentRank.get(headingParentKey(a)!) ?? 0) -
+            (parentRank.get(headingParentKey(b)!) ?? 0),
+        );
   const headings: QuickFindItem[] = rankByName(
     headingCandidates,
     (heading) => [heading.title],
@@ -141,7 +169,11 @@ export function buildQuickFindGroups(input: QuickFindInput): QuickFindGroup[] {
     kind: 'heading',
     id: `heading:${heading.id}`,
     heading,
-    project: listedProjects[projectRank.get(heading.projectId)!],
+    ...(heading.projectId
+      ? { project: projectById.get(heading.projectId) }
+      : heading.areaId
+        ? { area: areaById.get(heading.areaId) }
+        : {}),
   }));
 
   const tags: QuickFindItem[] = tagged
@@ -178,7 +210,11 @@ export function quickFindRoute(item: QuickFindItem): string | null {
     case 'project':
       return `/projects/${item.project.id}`;
     case 'heading':
-      return `/projects/${item.heading.projectId}`;
+      return item.heading.projectId
+        ? `/projects/${item.heading.projectId}`
+        : item.heading.areaId
+          ? `/areas/${item.heading.areaId}`
+          : null;
     case 'tag':
       return `/tags/${item.tag.id}`;
     case 'task':

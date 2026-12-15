@@ -55,6 +55,7 @@ model Area {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   projects  Project[]
+  headings  ProjectHeading[]
   tasks     Task[]
   tags      AreaTag[]
 
@@ -344,8 +345,10 @@ model ProjectHeading {
   position     String?
   userId       String
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId    String
-  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId    String?
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  areaId       String?
+  area         Area?         @relation(fields: [areaId], references: [id], onDelete: Cascade)
   tasks        Task[]
   status       HeadingStatus @default(ACTIVE)
   completedAt  DateTime?
@@ -356,7 +359,8 @@ model ProjectHeading {
   fieldDigests Json?
 
   @@index([userId])
-  @@index([projectId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
+  @@index([projectId])
+  @@index([areaId]) /// 字段级 LWW 时钟（ADR 2026-09-20-local-first-engine）：{field: "hlc:deviceId"}。
 }
 
 /// BYOK configuration for the conversational Assistant (see ADR 2026-09-16-backend-agent-with-pi-agent-core-byok).

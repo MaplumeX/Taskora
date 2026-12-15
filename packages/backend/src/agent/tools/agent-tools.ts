@@ -745,13 +745,14 @@ export class AgentToolsService {
       }),
       defineTool({
         name: 'reorder_project_layout',
-        label: 'Reorder project layout',
+        label: 'Reorder heading layout',
         description:
-          'Reorder a project: sets the order of its headings and which tasks sit under which heading. The payload must cover the project EXACTLY: every active heading appears once as a group (group order = heading order) and every visible task (active, not trashed) appears exactly once either in a group or in ungroupedTaskIds. Fetch the current ids with get_project first; the call fails if any id is missing, unknown or duplicated. Nothing is deleted and the order can be changed again at any time.',
+          'Reorder headings and tasks inside a project or an area: sets the order of its headings and which tasks sit under which heading. Provide exactly one of projectId or areaId. The payload must cover the container EXACTLY: every active heading appears once as a group (group order = heading order) and every visible direct task (active, not trashed) appears exactly once either in a group or in ungroupedTaskIds. Nothing is deleted and the order can be changed again at any time.',
         parameters: Type.Object({
-          projectId: Type.String(),
+          projectId: Type.Optional(Type.String()),
+          areaId: Type.Optional(Type.String()),
           ungroupedTaskIds: Type.Array(Type.String(), {
-            description: 'Visible task ids placed directly under the project, in order',
+            description: 'Visible task ids placed directly under the project or area, in order',
           }),
           groups: Type.Array(
             Type.Object({
@@ -766,15 +767,19 @@ export class AgentToolsService {
         execute: async (_id, params) => {
           await this.projectHeadings.reorder(userId, {
             projectId: params.projectId,
+            areaId: params.areaId,
             ungroupedTaskIds: params.ungroupedTaskIds,
             groups: params.groups,
           });
-          return textResult({
-            projectId: params.projectId,
-            headings: params.groups.length,
-            ungroupedTasks: params.ungroupedTaskIds.length,
-            groupedTasks: params.groups.reduce((sum, group) => sum + group.taskIds.length, 0),
-          });
+          return textResult(
+            compact({
+              projectId: params.projectId,
+              areaId: params.areaId,
+              headings: params.groups.length,
+              ungroupedTasks: params.ungroupedTaskIds.length,
+              groupedTasks: params.groups.reduce((sum, group) => sum + group.taskIds.length, 0),
+            }),
+          );
         },
       }),
 
@@ -939,16 +944,18 @@ export class AgentToolsService {
       }),
       defineTool({
         name: 'create_project_heading',
-        label: 'Create project heading',
+        label: 'Create heading',
         description:
-          'Create a static grouping heading inside a project to organize its tasks. Reversible: the heading can be renamed or deleted later.',
+          'Create a static grouping heading inside a project or an area to organize its tasks. Provide exactly one of projectId or areaId. Reversible: the heading can be renamed or deleted later.',
         parameters: Type.Object({
-          projectId: Type.String(),
+          projectId: Type.Optional(Type.String()),
+          areaId: Type.Optional(Type.String()),
           title: Type.String(),
         }),
         execute: async (_id, params) => {
           const heading = await this.projectHeadings.create(userId, {
             projectId: params.projectId,
+            areaId: params.areaId,
             title: params.title,
           });
           return textResult(compact({ id: heading.id, title: heading.title }));
@@ -956,8 +963,8 @@ export class AgentToolsService {
       }),
       defineTool({
         name: 'update_project_heading',
-        label: 'Update project heading',
-        description: 'Rename a project heading. Reversible: edit again later.',
+        label: 'Update heading',
+        description: 'Rename a heading. Reversible: edit again later.',
         parameters: Type.Object({
           id: Type.String(),
           title: Type.String(),
@@ -973,7 +980,7 @@ export class AgentToolsService {
       }),
       defineTool({
         name: 'delete_project_heading',
-        label: 'Delete project heading',
+        label: 'Delete heading',
         description:
           'Permanently delete a heading (hard delete, cannot be undone). Its tasks are soft-deleted to the trash and stay restorable. Destructive: needs user approval.',
         destructive: true,

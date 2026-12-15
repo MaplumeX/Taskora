@@ -7,7 +7,7 @@
  * 副本与位次分配。
  */
 
-import type { Engine } from '@taskora/engine';
+import type { Engine, ListWhere } from '@taskora/engine';
 import {
   headingUnarchivePatch,
   isLayoutTask,
@@ -26,11 +26,30 @@ import { HeadingStatus } from '@taskora/shared';
 import type { ProjectHeadingResponseDto } from '@taskora/shared';
 
 import { currentReviewContext } from '@/utils/date';
-import type { ProjectHeadingBackend } from '../api/project-heading-backend';
+import type { HeadingOwnerInput, ProjectHeadingBackend } from '../api/project-heading-backend';
 import { positionedRows, projectHeadingRowToDto, projectRowToDto, tagRowToDto } from './mappers';
 
 export interface EngineProjectHeadingBackendOptions {
   engine: Engine;
+}
+
+type ResolvedOwner =
+  | { kind: 'project'; projectId: string }
+  | { kind: 'area'; areaId: string };
+
+function resolveOwner(owner: HeadingOwnerInput): ResolvedOwner {
+  if (typeof owner === 'string') {
+    if (!owner) throw new Error('projectId or areaId is required');
+    return { kind: 'project', projectId: owner };
+  }
+  const hasProject = typeof owner.projectId === 'string' && owner.projectId.length > 0;
+  const hasArea = typeof owner.areaId === 'string' && owner.areaId.length > 0;
+  if (hasProject === hasArea) {
+    throw new Error('Provide exactly one of projectId or areaId');
+  }
+  return hasProject
+    ? { kind: 'project', projectId: owner.projectId! }
+    : { kind: 'area', areaId: owner.areaId! };
 }
 
 export function createEngineProjectHeadingBackend(
@@ -50,6 +69,20 @@ export function createEngineProjectHeadingBackend(
     if (!project) throw new Error(`Project not found: ${projectId}`);
   }
 
+  async function assertArea(areaId: string): Promise<void> {
+    const area = await engine.get('area', areaId);
+    if (!area) throw new Error(`Area not found: ${areaId}`);
+  }
+
+  async function assertOwner(owner: ResolvedOwner): Promise<void> {
+    if (owner.kind === 'project') await assertProject(owner.projectId);
+    else await assertArea(owner.areaId);
+  }
+
+  function ownerWhere(owner: ResolvedOwner): ListWhere {
+    return owner.kind === 'project' ? { projectId: owner.projectId } : { areaId: owner.areaId };
+  }
+
   /** heading 下的直接 tasks（含 trashed）。 */
   async function tasksUnderHeading(headingId: string) {
     return engine.list('task', { where: { headingId } });
@@ -59,9 +92,10 @@ export function createEngineProjectHeadingBackend(
     rows.map((row) => ({ id: row.id, status: row.fields.status, trashedAt: row.fields.trashedAt }));
 
   return {
-    async getProjectHeadings(projectId, options) {
-      await assertProject(projectId);
-      const headings = (await engine.list('project-heading', { where: { projectId } })).filter(
+    async getProjectHeadings(ownerInput, options) {
+      const owner = resolveOwner(ownerInput);
+      await assertOwner(owner);
+      const headings = (await engine.list('project-heading', { where: ownerWhere(owner) })).filter(
         (row) => options?.includeArchived || row.fields.status === HeadingStatus.ACTIVE,
       );
       const rowById = new Map(headings.map((row) => [row.id, row]));
@@ -81,12 +115,14 @@ export function createEngineProjectHeadingBackend(
     },
 
     async createProjectHeading(data) {
-      await assertProject(data.projectId);
+      const owner = resolveOwner(data);
+      await assertOwner(owner);
       const siblings = await engine.list('project-heading', {
-        where: { projectId: data.projectId },
+        where: ownerWhere(owner),
       });
       const id = await engine.create('project-heading', {
-        projectId: data.projectId,
+        projectId: owner.kind === 'project' ? owner.projectId : null,
+        areaId: owner.kind === 'area' ? owner.areaId : null,
         title: data.title,
         // 追加末尾
         position: positionAtEnd(positionedRows(siblings)),
@@ -123,11 +159,18 @@ export function createEngineProjectHeadingBackend(
     async convertProjectHeadingToProject(id) {
       const heading = await engine.get('project-heading', id);
       if (!heading) throw new Error(`Heading not found: ${id}`);
-      const source = await engine.get('project', heading.fields.projectId as string);
-      if (!source) throw new Error(`Project not found: ${heading.fields.projectId}`);
+      let sourceAreaId: string | null = null;
+      if (typeof heading.fields.projectId === 'string') {
+        const source = await engine.get('project', heading.fields.projectId);
+        if (!source) throw new Error(`Project not found: ${heading.fields.projectId}`);
+        sourceAreaId = (source.fields.areaId as string | null) ?? null;
+      } else if (typeof heading.fields.areaId === 'string') {
+        await assertArea(heading.fields.areaId);
+        sourceAreaId = heading.fields.areaId;
+      }
       const plan = planHeadingToProject(
         (heading.fields.title as string) ?? '',
-        (source.fields.areaId as string | null) ?? null,
+        sourceAreaId,
         currentReviewContext(),
       );
 
@@ -154,14 +197,21 @@ export function createEngineProjectHeadingBackend(
       return projectRowToDto(row, tags, 0, 0);
     },
 
-    async moveProjectHeading(id, projectId) {
+    async moveProjectHeading(id, targetInput) {
+      const target = resolveOwner(targetInput);
       const heading = await engine.get('project-heading', id);
       if (!heading) throw new Error(`Heading not found: ${id}`);
-      if (heading.fields.projectId === projectId) return projectHeadingRowToDto(heading);
-      await assertProject(projectId);
-      const plan = planHeadingMove(projectId);
-      const siblings = await engine.list('project-heading', { where: { projectId } });
-      // 先写分组再写任务（合并修复按分组所属项目校验任务的 headingId）
+      const sameOwner =
+        target.kind === 'project'
+          ? heading.fields.projectId === target.projectId && (heading.fields.areaId ?? null) === null
+          : heading.fields.areaId === target.areaId && (heading.fields.projectId ?? null) === null;
+      if (sameOwner) return projectHeadingRowToDto(heading);
+      await assertOwner(target);
+      const plan = planHeadingMove(
+        target.kind === 'project' ? { projectId: target.projectId } : { areaId: target.areaId },
+      );
+      const siblings = await engine.list('project-heading', { where: ownerWhere(target) });
+      // 先写分组再写任务（合并修复按分组当前归属校验任务的 headingId）
       await engine.update('project-heading', id, {
         ...plan.headingPatch,
         position: positionAtEnd(positionedRows(siblings)),
@@ -175,24 +225,30 @@ export function createEngineProjectHeadingBackend(
     },
 
     async reorderProjectHeadingLayout(data) {
-      await assertProject(data.projectId);
+      const owner = resolveOwner(data);
+      await assertOwner(owner);
       const headings = await engine.list('project-heading', {
-        where: { projectId: data.projectId, status: HeadingStatus.ACTIVE },
+        where: { ...ownerWhere(owner), status: HeadingStatus.ACTIVE },
       });
-      const projectTasks = (
-        await engine.list('task', { where: { projectId: data.projectId, trashedAt: null } })
+      const ownerTasks = (
+        await engine.list('task', {
+          where:
+            owner.kind === 'project'
+              ? { projectId: owner.projectId, trashedAt: null }
+              : { areaId: owner.areaId, projectId: null, trashedAt: null },
+        })
       ).filter((row) => isLayoutTask(row.fields as { status: unknown; trashedAt: unknown }));
       // 校验（与当前数据不符 → HeadingLayoutMismatchError，要求刷新重试）并得到目标状态
       const plan = planHeadingLayout(
         data,
         headings.map((row) => row.id),
-        projectTasks.map((row) => row.id),
+        ownerTasks.map((row) => row.id),
       );
 
       // 只写真正变化的字段，一个事务一次通知：heading 的位次、task
       // 的 headingId（跨组移动）与 position（按整页视觉顺序，只给必须
       // 移动的行分配新键）。
-      const taskById = new Map(projectTasks.map((row) => [row.id, row]));
+      const taskById = new Map(ownerTasks.map((row) => [row.id, row]));
       const patches = new Map<string, Record<string, unknown>>();
       const patchOf = (id: string) => {
         const patch = patches.get(id) ?? {};

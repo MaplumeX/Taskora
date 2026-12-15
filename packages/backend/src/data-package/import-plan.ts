@@ -31,18 +31,17 @@ import type {
  *   在全新的父级里，保留原 Position。
  */
 
-/** REFERENCE_FIELDS 之外的引用：重复来源、heading 所属项目。 */
+/** REFERENCE_FIELDS 之外的引用：重复来源。 */
 const EXTRA_REFERENCES: Partial<Record<SyncEntity, Record<string, SyncEntity>>> = {
   task: { repeatSourceId: 'task' },
   project: { repeatSourceId: 'project' },
-  'project-heading': { projectId: 'project' },
 };
 
-/** 父级失效时整条丢弃（而不是置 null）的引用：Task 子实体与 heading。 */
-const REQUIRED_REFERENCES: Partial<Record<SyncEntity, string>> = {
-  subtask: 'taskId',
-  attachment: 'taskId',
-  'project-heading': 'projectId',
+/** 父级失效时整条丢弃（而不是置 null）的引用：Task 子实体与 heading（项目或区域二选一）。 */
+const REQUIRED_REFERENCES: Partial<Record<SyncEntity, string[]>> = {
+  subtask: ['taskId'],
+  attachment: ['taskId'],
+  'project-heading': ['projectId', 'areaId'],
 };
 
 /** 写入顺序：被引用的实体在前（同事务内外键须先存在）。 */
@@ -136,11 +135,14 @@ export function buildImportPlan(
   for (const entity of WRITE_ORDER) {
     if (entity === 'tag') continue;
     const required = REQUIRED_REFERENCES[entity];
-    const parent = required ? referencedEntity(entity, required) : null;
     const list = rowsOf(entity).filter((row) => {
-      if (required && parent) {
-        const value = row.fields[required];
-        if (typeof value !== 'string' || !keptIds.get(parent)?.has(value)) {
+      if (required) {
+        const hasValidParent = required.some((field) => {
+          const parent = referencedEntity(entity, field);
+          const value = row.fields[field];
+          return parent !== null && typeof value === 'string' && keptIds.get(parent)?.has(value);
+        });
+        if (!hasValidParent) {
           skip('missing-parent');
           return false;
         }

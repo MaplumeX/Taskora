@@ -121,9 +121,9 @@ async function dropSortOrder(storage: SqlStorage): Promise<void> {
 }
 
 async function createMissingTables(storage: SqlStorage): Promise<void> {
-  // 当前 DDL 的索引引用 tag.parentId：已有的旧 tag 表先补列（10 → 11 再把
-  // tagGroupId 迁过来）
+  // 当前 DDL 的索引引用 tag.parentId 与 project_heading.areaId：已有的旧表先补列
   await addColumnIfMissing(storage, 'tag', 'parentId', 'TEXT');
+  await addColumnIfMissing(storage, 'project_heading', 'areaId', 'TEXT');
   for (const statement of schemaDdl()) await storage.exec(statement);
 }
 
@@ -413,6 +413,13 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
   // 19 → 20：task 增加 graphPosition（依赖图自由画布同步坐标）。
   // See ADR 2026-12-14-task-dependency-graph-canvas.
   (storage) => addColumnIfMissing(storage, 'task', 'graphPosition', 'TEXT'),
+  // 20 → 21：project_heading 增加 areaId 与索引（区域支持分组标题）。
+  async (storage) => {
+    await addColumnIfMissing(storage, 'project_heading', 'areaId', 'TEXT');
+    await storage.exec(
+      'CREATE INDEX IF NOT EXISTS project_heading_area ON project_heading (areaId)',
+    );
+  },
 ];
 
 /** 当前代码的副本 schema 版本。 */

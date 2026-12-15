@@ -87,11 +87,11 @@ export function ContentBottomBar() {
             </Hint>
           )}
           {showAddHeading && (
-            <Hint label={t('project:addHeading')} action="newHeading">
+            <Hint label={t('heading:add')} action="newHeading">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t('project:addHeading')}
+                aria-label={t('heading:add')}
                 onClick={handleAddHeading}
                 disabled={addHeadingPending}
               >

@@ -7,7 +7,7 @@ Things 风格的任务管理器（Web + 桌面端），围绕 Areas / Projects /
 ### 任务组织
 
 **Area（区域）**:
-用户生活/工作中的顶级组织单位，Projects 与 Tasks 可归属其下。删除 Area 时 Area 本身物理删除（不进 Trash），其下的 Projects（连同其中的 Tasks）与直接归属的 Tasks 一并进 Trash；放回后不再归属任何 Area。
+用户生活/工作中的顶级组织单位，Projects 与 Tasks 可归属其下，直属 Tasks 可用 Headings 分组。删除 Area 时 Area 本身及其 Headings 物理删除（不进 Trash），其下的 Projects（连同其中的 Tasks）与直接归属的 Tasks 一并进 Trash；放回后不再归属任何 Area（或原 Heading）。
 _Avoid_: 领域、分类、category
 
 **Project**:
@@ -38,8 +38,8 @@ _Avoid_: 休眠任务、inactive item、稍后（单用时易与 Snooze 混淆�
 列表底部一个按钮切换的显示状态：显示时为「隐藏稍后项」，隐藏时为「显示 N 个稍后项」，列表没有稍后项时不出现；另有快捷键 ⇧⌘E，没有菜单项。默认显示。项目页、区域页的状态是 Project / Area 的普通字段 `hideLaterItems`（字段级 LWW、跨端同步）；Move 选择器是一个账号偏好。Quick Find 没有这个开关。隐藏只影响渲染，被隐藏的条目照常出现在 Today / Upcoming 等其他视图；从 Quick Find 跳到被隐藏的条目时，目标列表自动切回显示。
 _Avoid_: 折叠（不是折叠成一个组，而是把条目从列表里去掉）
 
-**Project Heading（项目分组标题）**:
-Project 内的静态分组标题，用于组织 Project 内的 Tasks。可连同其下全部 Tasks 移到另一个 Project（对齐 Things 3 的 Move），排在目标项目分组末尾，Tasks 保留分组归属。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标），打开即跳到所在项目，该行成为 Selection 并滚入视野。已归档的 Heading 不允许存在未了结的活跃任务：重开其下任务，或在其下新建 / 移入 / 复制 / 放回活跃任务时，该分组一并取消归档。
+**Heading（分组标题，原 Project Heading）**:
+Project 或 Area 内的静态分组标题，用于组织 Project 内或 Area 直属的 Tasks（同步实体名沿用 `project-heading`）。可连同其下全部 Tasks 移到另一个 Project 或 Area，排在目标分组末尾，Tasks 保留分组归属；也可转换为新 Project（继承源项目或源区域的 Area）。未归档的 Heading 可在 Quick Find 中按名称搜到（所属项目须是导航目标，或属于任一 Area），打开即跳到所在项目或区域，该行成为 Selection 并滚入视野。已归档的 Heading 不允许存在未了结的活跃任务：重开其下任务，或在其下新建 / 移入 / 复制 / 放回活跃任务时，该分组一并取消归档。
 _Avoid_: 项目标题（易与项目名称混淆）、Section、Group Header
 
 **Tag**:
@@ -301,7 +301,7 @@ _Avoid_: 延迟保存、草稿（编辑并没有推迟写入）
 _Avoid_: Selection（键盘专属）、编辑模式、批量选择
 
 **Magic Plus**:
-手机端右下角的添加按钮（对齐 Things 3 iPhone）。点按新建（追加到列表末尾；只有首页弹菜单选择新建什么，区域页同其他列表直接新建任务，区域内的新项目由首页把按钮拖进该区域新建）；按住拖动则把一条新建的空条目放到落点，字段变化与现有行拖到同一落点完全一致（插入位置、跨组改归属、进 Heading、Upcoming 某天改计划日期）。另有三个专属落点：左下角 Inbox 目标（就地弹出快速添加卡片）、项目页屏幕左边缘（新建 Heading，切开所在组）、首页区域内（在该区域新建项目）。多选模式中不显示。
+手机端右下角的添加按钮（对齐 Things 3 iPhone）。点按新建（追加到列表末尾；只有首页弹菜单选择新建什么，区域页同其他列表直接新建任务，区域内的新项目由首页把按钮拖进该区域新建）；按住拖动则把一条新建的空条目放到落点，字段变化与现有行拖到同一落点完全一致（插入位置、跨组改归属、进 Heading、Upcoming 某天改计划日期）。另有三个专属落点：左下角 Inbox 目标（就地弹出快速添加卡片）、项目页或区域页屏幕左边缘（新建 Heading，切开所在组）、首页区域内（在该区域新建项目）。多选模式中不显示。
 _Avoid_: FAB（实现名，可用于代码）、加号按钮、浮动按钮
 
 **Undo（撤销）**:

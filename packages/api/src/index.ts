@@ -101,6 +101,7 @@ export { createEngineTagBackend } from './engine/tag-backend.engine';
 export {
   setProjectHeadingBackend,
   currentProjectHeadingBackend,
+  type HeadingOwnerInput,
   type ProjectHeadingBackend,
 } from './api/project-heading-backend';
 export { createEngineProjectHeadingBackend } from './engine/project-heading-backend.engine';

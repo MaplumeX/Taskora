@@ -16,14 +16,15 @@ import {
   useUncompleteTask,
 } from '@taskora/api';
 import { useTaskRowSelection } from '@taskora/api';
-import { useProjectHeadingsQuery } from '@taskora/api';
+import { useAreaHeadingsQuery, useProjectHeadingsQuery } from '@taskora/api';
 import { useProjectUiPrefsStore } from '@taskora/api';
 import { cn } from '@/lib/utils';
 import { Collapse } from '@/components/ui/collapse';
 import { ProjectHeadingRow } from './ProjectHeadingRow';
 
 interface Props {
-  projectId: string;
+  projectId?: string;
+  areaId?: string;
   /** 已完成项目默认展开已了结区（从 Logbook 点进项目时直接可见内容，对齐 Things 3）。 */
   defaultExpanded?: boolean;
 }
@@ -37,17 +38,22 @@ function byRecentFirst<T>(at: (item: T) => string) {
   return (a: T, b: T) => at(b).localeCompare(at(a));
 }
 
-export function ProjectSettledTasks({ projectId, defaultExpanded = false }: Props) {
+export function ProjectSettledTasks({ projectId, areaId, defaultExpanded = false }: Props) {
   const { t } = useTranslation('project');
+  const ownerId = projectId ?? areaId ?? '';
   const { data: mixedTasks = [], isLoading, isError } = useTasksQuery({
-    projectId,
+    ...(projectId ? { projectId } : { areaId }),
     completed: true,
   });
-  const { data: allHeadings = [] } = useProjectHeadingsQuery(projectId, {
+  const { data: projectHeadings = [] } = useProjectHeadingsQuery(projectId, {
     includeArchived: true,
   });
+  const { data: areaHeadings = [] } = useAreaHeadingsQuery(areaId, {
+    includeArchived: true,
+  });
+  const allHeadings = projectId ? projectHeadings : areaHeadings;
   const expanded = useProjectUiPrefsStore(
-    (s) => s.completedPanelExpanded[projectId] ?? defaultExpanded,
+    (s) => s.completedPanelExpanded[ownerId] ?? defaultExpanded,
   );
   const setCompletedPanelExpanded = useProjectUiPrefsStore(
     (s) => s.setCompletedPanelExpanded,
@@ -71,13 +77,13 @@ export function ProjectSettledTasks({ projectId, defaultExpanded = false }: Prop
     [mixedTasks, isLogged],
   );
 
-  // Quick Find / 通知 Reveal 指向本项目内的已了结任务时自动展开该区（对齐 Things 3）。
+  // Quick Find / 通知 Reveal 指向本容器内的已了结任务时自动展开该区（对齐 Things 3）。
   useEffect(() => {
-    if (!revealId || expanded) return;
+    if (!revealId || expanded || !ownerId) return;
     if (settledTasks.some((task) => task.id === revealId)) {
-      setCompletedPanelExpanded(projectId, true);
+      setCompletedPanelExpanded(ownerId, true);
     }
-  }, [revealId, expanded, settledTasks, projectId, setCompletedPanelExpanded]);
+  }, [revealId, expanded, settledTasks, ownerId, setCompletedPanelExpanded]);
 
   const archivedHeadings = useMemo(
     () => allHeadings.filter((h) => h.status === HeadingStatus.COMPLETED),
@@ -144,7 +150,7 @@ export function ProjectSettledTasks({ projectId, defaultExpanded = false }: Prop
     <div className="flex flex-col pt-4">
       <button
         type="button"
-        onClick={() => setCompletedPanelExpanded(projectId, !expanded)}
+        onClick={() => setCompletedPanelExpanded(ownerId, !expanded)}
         className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/40"
         aria-expanded={expanded}
       >

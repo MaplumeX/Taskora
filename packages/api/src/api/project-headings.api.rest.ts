@@ -7,15 +7,24 @@ import type {
 } from '@taskora/shared';
 
 import { apiClient } from './client';
+import type { HeadingOwnerInput } from './project-heading-backend';
+
+function ownerParams(owner: HeadingOwnerInput): { projectId?: string; areaId?: string } {
+  if (typeof owner === 'string') return { projectId: owner };
+  return {
+    ...(owner.projectId ? { projectId: owner.projectId } : {}),
+    ...(owner.areaId ? { areaId: owner.areaId } : {}),
+  };
+}
 
 /** REST 实现（thin-client，web 端在过渡期维持现状，ADR 2026-09-20-local-first-engine）。 */
 export function getProjectHeadings(
-  projectId: string,
+  owner: HeadingOwnerInput,
   options?: { includeArchived?: boolean },
 ): Promise<ProjectHeadingResponseDto[]> {
   return apiClient
     .get<ProjectHeadingResponseDto[]>('/project-headings', {
-      params: { projectId, includeArchived: options?.includeArchived },
+      params: { ...ownerParams(owner), includeArchived: options?.includeArchived },
     })
     .then((response) => response.data);
 }
@@ -55,10 +64,10 @@ export function convertProjectHeadingToProject(id: string): Promise<ProjectRespo
 
 export function moveProjectHeading(
   id: string,
-  projectId: string,
+  target: HeadingOwnerInput,
 ): Promise<ProjectHeadingResponseDto> {
   return apiClient
-    .post<ProjectHeadingResponseDto>(`/project-headings/${id}/move`, { projectId })
+    .post<ProjectHeadingResponseDto>(`/project-headings/${id}/move`, ownerParams(target))
     .then((response) => response.data);
 }
 

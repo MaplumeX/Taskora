@@ -280,7 +280,8 @@ export function projectHeadingRowToDto(row: ReplicaRow): ProjectHeadingResponseD
   const f = row.fields;
   return {
     id: row.id,
-    projectId: (f.projectId as string) ?? '',
+    projectId: (f.projectId as string | null) ?? null,
+    areaId: (f.areaId as string | null) ?? null,
     title: (f.title as string) ?? '',
     position: typeof f.position === 'string' ? f.position : null,
     status: (f.status as HeadingStatus) ?? HeadingStatus.ACTIVE,

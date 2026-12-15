@@ -216,8 +216,28 @@ describe('buildQuickFindGroups', () => {
       tags: ['tag:g1'],
     });
     const [first] = groups[0].items;
-    expect(first.kind === 'heading' && first.project.id).toBe('p1');
+    expect(first.kind === 'heading' && first.project?.id).toBe('p1');
     expect(quickFindRoute(first)).toBe('/projects/p1');
+  });
+
+  it('区域分组标题也能搜到并跳到对应区域', () => {
+    const groups = buildQuickFindGroups(
+      input({
+        query: 'plan',
+        areas: [area('a1', 'Work')],
+        headings: [
+          {
+            ...heading('h-area', 'p1', 'Planning'),
+            projectId: null,
+            areaId: 'a1',
+          },
+        ],
+      }),
+    );
+    expect(summary(groups)).toEqual({ headings: ['heading:h-area'] });
+    const [first] = groups[0].items;
+    expect(first.kind === 'heading' && first.area?.id).toBe('a1');
+    expect(quickFindRoute(first)).toBe('/areas/a1');
   });
 
   it('所属项目不是导航目标（已移入 Logbook / 在 Trash）时，其 Heading 不出现', () => {

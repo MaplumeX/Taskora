@@ -119,12 +119,16 @@ export function QuickFindRow({ item, query, projectTitle, areaTitle }: RowProps)
           <Heading className="h-4 w-4 shrink-0 text-primary" />
           <span className="flex-1 truncate">
             <Highlighted
-              text={item.heading.title || t('project:headingPlaceholder')}
+              text={item.heading.title || t('heading:placeholder')}
               query={query}
             />
           </span>
           <span className="max-w-[40%] shrink-0 truncate text-meta text-muted-foreground">
-            {item.project.title || t('project:newItemPlaceholder')}
+            {item.project
+              ? item.project.title || t('project:newItemPlaceholder')
+              : item.area
+                ? item.area.title || t('area:newItemPlaceholder')
+                : ''}
           </span>
         </div>
       );

@@ -135,6 +135,8 @@ export {
 } from './hub';
 export {
   repairEntity,
+  type HeadingOwner,
+  type HeadingOwnerProbe,
   type HeadingProjectProbe,
   type RepairProbes,
   type TagParentProbe,

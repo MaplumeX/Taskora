@@ -270,7 +270,7 @@ export function ProjectBoardLayout({
                 { projectId, title: '' },
                 {
                   onSuccess: (heading) => setPendingHeading({ headingId: heading.id, taskIds }),
-                  onError: () => toast.error(t('project:createHeadingFailed')),
+                  onError: () => toast.error(t('heading:createFailed')),
                 },
               ),
           }
@@ -630,7 +630,7 @@ export function ProjectBoardLayout({
         onSuccess: (created) => {
           useUiInteractionStore.getState().setPendingAutoEditId(created.id);
         },
-        onError: () => toast.error(t('project:createHeadingFailed')),
+        onError: () => toast.error(t('heading:createFailed')),
       },
     );
   }, [createHeading, projectId, t]);
@@ -721,7 +721,7 @@ export function ProjectBoardLayout({
           className="flex h-11 w-52 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-meta font-medium text-muted-foreground transition-colors duration-fast hover:border-foreground/30 hover:bg-sidebar/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:w-[70vw] max-md:snap-center"
         >
           <Plus className="h-4 w-4 shrink-0" />
-          <span>{t('project:addHeading')}</span>
+          <span>{t('heading:add')}</span>
         </button>
       )}
 
@@ -750,7 +750,7 @@ export function ProjectBoardLayout({
             >
               <div className="flex min-h-8 items-center px-1.5 py-0.5">
                 <span className="truncate text-section font-semibold text-foreground">
-                  {activeHeading.title || t('project:headingPlaceholder')}
+                  {activeHeading.title || t('heading:placeholder')}
                 </span>
               </div>
             </div>

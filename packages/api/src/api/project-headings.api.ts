@@ -6,17 +6,17 @@ import type {
   UpdateProjectHeadingDto,
 } from '@taskora/shared';
 
-import { currentProjectHeadingBackend } from './project-heading-backend';
+import { currentProjectHeadingBackend, type HeadingOwnerInput } from './project-heading-backend';
 
 /**
  * Project Heading API 门面 — 数据源随 TaskBackend 同一注入模式切换
  * （V2 spec）：默认 REST（web），桌面端登录装配时切到 Local Replica。
  */
 export function getProjectHeadings(
-  projectId: string,
+  owner: HeadingOwnerInput,
   options?: { includeArchived?: boolean },
 ): Promise<ProjectHeadingResponseDto[]> {
-  return currentProjectHeadingBackend().getProjectHeadings(projectId, options);
+  return currentProjectHeadingBackend().getProjectHeadings(owner, options);
 }
 
 export function getActiveHeadings(): Promise<ProjectHeadingResponseDto[]> {
@@ -46,9 +46,9 @@ export function convertProjectHeadingToProject(id: string): Promise<ProjectRespo
 
 export function moveProjectHeading(
   id: string,
-  projectId: string,
+  target: HeadingOwnerInput,
 ): Promise<ProjectHeadingResponseDto> {
-  return currentProjectHeadingBackend().moveProjectHeading(id, projectId);
+  return currentProjectHeadingBackend().moveProjectHeading(id, target);
 }
 
 export function reorderProjectHeadingLayout(data: ReorderProjectHeadingLayoutDto): Promise<void> {

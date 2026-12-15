@@ -66,7 +66,7 @@ export function useContentBottomActions(route: BottomActionsRouteContext) {
   const showAddArea = isHome;
   const isProjectDetail = view === 'projects' && !!routeId;
   const projectExists = projects?.some((project) => project.id === routeId) ?? false;
-  const showAddHeading = isProjectDetail && projectExists;
+  const showAddHeading = (isProjectDetail && projectExists) || (isAreaDetail && areaExists);
 
   const handleAddTask = useCallback(() => {
     const payload: CreateTaskDto = { title: '', ...ctx };
@@ -89,18 +89,18 @@ export function useContentBottomActions(route: BottomActionsRouteContext) {
 
   const handleAddHeading = useCallback(() => {
     if (!routeId) return;
-    createHeading.mutate(
-      { projectId: routeId, title: '' },
-      {
-        onSuccess: (heading) => {
-          setPendingAutoEditId(heading.id);
-          // 与新建任务一致：Selection 移到新 heading 行，释放旧行焦点。
-          useSelectionStore.getState().setSelection([heading.id]);
-        },
-        onError: () => toast.error(t('project:createHeadingFailed')),
+    const payload = isAreaDetail
+      ? { areaId: routeId, title: '' }
+      : { projectId: routeId, title: '' };
+    createHeading.mutate(payload, {
+      onSuccess: (heading) => {
+        setPendingAutoEditId(heading.id);
+        // 与新建任务一致：Selection 移到新 heading 行，释放旧行焦点。
+        useSelectionStore.getState().setSelection([heading.id]);
       },
-    );
-  }, [routeId, createHeading, setPendingAutoEditId, t]);
+      onError: () => toast.error(t('heading:createFailed')),
+    });
+  }, [routeId, isAreaDetail, createHeading, setPendingAutoEditId, t]);
 
   return {
     showAddTask,

@@ -7,6 +7,7 @@ import navZh from './locales/zh/nav.json';
 import calendarZh from './locales/zh/calendar.json';
 import taskZh from './locales/zh/task.json';
 import projectZh from './locales/zh/project.json';
+import headingZh from './locales/zh/heading.json';
 import areaZh from './locales/zh/area.json';
 import tagZh from './locales/zh/tag.json';
 import authZh from './locales/zh/auth.json';
@@ -24,6 +25,7 @@ import navEn from './locales/en/nav.json';
 import calendarEn from './locales/en/calendar.json';
 import taskEn from './locales/en/task.json';
 import projectEn from './locales/en/project.json';
+import headingEn from './locales/en/heading.json';
 import areaEn from './locales/en/area.json';
 import tagEn from './locales/en/tag.json';
 import authEn from './locales/en/auth.json';
@@ -43,6 +45,7 @@ export const namespaces = [
   'calendar',
   'task',
   'project',
+  'heading',
   'area',
   'tag',
   'auth',
@@ -67,6 +70,7 @@ void i18n
         calendar: calendarZh,
         task: taskZh,
         project: projectZh,
+        heading: headingZh,
         area: areaZh,
         tag: tagZh,
         auth: authZh,
@@ -85,6 +89,7 @@ void i18n
         calendar: calendarEn,
         task: taskEn,
         project: projectEn,
+        heading: headingEn,
         area: areaEn,
         tag: tagEn,
         auth: authEn,
