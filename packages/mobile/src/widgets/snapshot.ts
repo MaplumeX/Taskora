@@ -13,6 +13,7 @@ import {
   calendarDateKey,
   instantDateKey,
   isLaterProject,
+  isTaskBlocked,
   ProjectStatus,
   TaskStatus,
   type AreaResponseDto,
@@ -73,11 +74,16 @@ export interface WidgetSnapshotTask {
   projectId: string | null;
   projectTitle: string | null;
   areaId: string | null;
+  areaTitle: string | null;
   effectiveAreaId: string | null;
   inLaterProject: boolean;
   matchedTagIds: string[];
   subtasksTotal: number;
   subtasksDone: number;
+  hasNotes: boolean;
+  hasRepeat: boolean;
+  hasAttachments: boolean;
+  blocked: boolean;
 }
 
 export interface WidgetSnapshot {
@@ -103,6 +109,8 @@ export interface WidgetSnapshotInput {
   areas: readonly AreaResponseDto[];
   tags: readonly TagResponseDto[];
   subtasksByTaskId?: ReadonlyMap<string, SubtaskProgress>;
+  attachmentTaskIds?: ReadonlySet<string>;
+  taskDependenciesEnabled?: boolean;
   timeZone: string;
   legacyDateTimeZone: string;
   theme: ThemeMode;
@@ -159,6 +167,7 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
 
   const snapshotTasks: WidgetSnapshotTask[] = activeTasks.map((task) => {
     const project = task.projectId ? allProjectsById.get(task.projectId) : undefined;
+    const directArea = task.areaId ? areaById.get(task.areaId) : undefined;
     const effectiveAreaId = project?.areaId ?? task.areaId ?? null;
     const area = effectiveAreaId ? areaById.get(effectiveAreaId) : undefined;
 
@@ -172,6 +181,9 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
     const subtasksDone =
       subtaskProgress?.done ??
       (task.subtasks?.filter((s) => s.status === TaskStatus.COMPLETED).length ?? 0);
+    const hasAttachments = Boolean(
+      input.attachmentTaskIds?.has(task.id) || (task.attachments?.length ?? 0) > 0,
+    );
 
     return {
       id: task.id,
@@ -185,11 +197,16 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
       projectId: task.projectId ?? null,
       projectTitle: project?.title ?? null,
       areaId: task.areaId ?? null,
+      areaTitle: directArea?.title ?? null,
       effectiveAreaId,
       inLaterProject: task.projectId ? laterProjectIds.has(task.projectId) : false,
       matchedTagIds: expandTagAncestors(effectiveTagSeeds, tagParentById),
       subtasksTotal,
       subtasksDone,
+      hasNotes: Boolean(task.notes?.trim()),
+      hasRepeat: Boolean(task.repeatRule),
+      hasAttachments,
+      blocked: Boolean(input.taskDependenciesEnabled && isTaskBlocked(task)),
     };
   });
 

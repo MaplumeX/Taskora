@@ -35,6 +35,7 @@ const prefsState = {
   theme: 'system' as 'system' | 'light' | 'dark',
   language: 'zh' as 'zh' | 'en',
   weekStartsOn: 1 as 0 | 1,
+  features: {} as Record<string, boolean>,
 };
 const prefsSubscribers = new Set<(state: typeof prefsState, prev: typeof prefsState) => void>();
 
