@@ -115,13 +115,9 @@ export function ProjectProgressPie({
         />
       )}
       {/* 已完成时实心填充 */}
-      {isChecked && (
-        <circle cx="10" cy="10" r={RADIUS} fill="currentColor" className="text-primary" />
-      )}
+      {isChecked && <circle cx="10" cy="10" r={RADIUS} className="fill-primary" />}
       {/* 已取消时同样实心填充（主题色） */}
-      {isCancelled && (
-        <circle cx="10" cy="10" r={RADIUS} fill="currentColor" className="text-primary" />
-      )}
+      {isCancelled && <circle cx="10" cy="10" r={RADIUS} className="fill-primary" />}
       {/* 中心勾（仅项目已完成时） */}
       {isChecked && (
         <path
