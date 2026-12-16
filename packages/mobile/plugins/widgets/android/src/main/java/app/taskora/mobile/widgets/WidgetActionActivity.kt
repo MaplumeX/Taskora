@@ -38,7 +38,7 @@ class WidgetActionActivity : Activity() {
             WidgetCompletionDelivery.schedule(appContext)
             WidgetsPlugin.notifyCompletionsAvailable()
         }
-        TaskoraWidgetProvider.updateAll(appContext)
+        TaskoraWidgetProvider.updateAllProviders(appContext)
     }
 
     private fun handleOpenTask(taskId: String) {

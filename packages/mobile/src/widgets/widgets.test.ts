@@ -20,6 +20,8 @@ const completeTaskMock = vi.fn(async () => ({}));
 const getProjectsMock = vi.fn(async () => []);
 const getAreasMock = vi.fn(async () => []);
 const getTagsMock = vi.fn(async () => []);
+const listCalendarSubscriptionsMock = vi.fn<() => Promise<unknown[]>>(async () => []);
+const getCalendarEventsMock = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []);
 const requestNavigationMock = vi.fn();
 const requestTaskRevealMock = vi.fn();
 
@@ -39,30 +41,36 @@ const prefsState = {
 };
 const prefsSubscribers = new Set<(state: typeof prefsState, prev: typeof prefsState) => void>();
 
-vi.mock('@taskora/api', () => ({
-  createEngineTaskBackend: vi.fn(() => ({ completeTask: completeTaskMock })),
-  currentTaskBackend: () => ({ getTasks: getTasksMock, completeTask: completeTaskMock }),
-  getProjects: () => getProjectsMock(),
-  getAreas: () => getAreasMock(),
-  getTags: () => getTagsMock(),
-  i18n: { t: (key: string) => key },
-  requestNavigation: (...args: unknown[]) => requestNavigationMock(...args),
-  requestTaskReveal: (...args: unknown[]) => requestTaskRevealMock(...args),
-  useAuthStore: {
-    getState: () => authState,
-    subscribe: (cb: (state: typeof authState, prev: typeof authState) => void) => {
-      authSubscribers.add(cb);
-      return () => authSubscribers.delete(cb);
+vi.mock('@taskora/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@taskora/api')>();
+  return {
+    ...actual,
+    createEngineTaskBackend: vi.fn(() => ({ completeTask: completeTaskMock })),
+    currentTaskBackend: () => ({ getTasks: getTasksMock, completeTask: completeTaskMock }),
+    getProjects: () => getProjectsMock(),
+    getAreas: () => getAreasMock(),
+    getTags: () => getTagsMock(),
+    listCalendarSubscriptions: () => listCalendarSubscriptionsMock(),
+    getCalendarEvents: (...args: unknown[]) => getCalendarEventsMock(...args),
+    i18n: { t: (key: string) => key },
+    requestNavigation: (...args: unknown[]) => requestNavigationMock(...args),
+    requestTaskReveal: (...args: unknown[]) => requestTaskRevealMock(...args),
+    useAuthStore: {
+      getState: () => authState,
+      subscribe: (cb: (state: typeof authState, prev: typeof authState) => void) => {
+        authSubscribers.add(cb);
+        return () => authSubscribers.delete(cb);
+      },
     },
-  },
-  usePreferencesStore: {
-    getState: () => prefsState,
-    subscribe: (cb: (state: typeof prefsState, prev: typeof prefsState) => void) => {
-      prefsSubscribers.add(cb);
-      return () => prefsSubscribers.delete(cb);
+    usePreferencesStore: {
+      getState: () => prefsState,
+      subscribe: (cb: (state: typeof prefsState, prev: typeof prefsState) => void) => {
+        prefsSubscribers.add(cb);
+        return () => prefsSubscribers.delete(cb);
+      },
     },
-  },
-}));
+  };
+});
 
 vi.mock('../engine/mobile-engine', () => ({
   getMobileEngine: () => null,
@@ -88,6 +96,10 @@ describe('widgets coordinator', () => {
     listeners.clear();
     getTasksMock.mockClear();
     completeTaskMock.mockClear();
+    listCalendarSubscriptionsMock.mockReset();
+    listCalendarSubscriptionsMock.mockResolvedValue([]);
+    getCalendarEventsMock.mockReset();
+    getCalendarEventsMock.mockResolvedValue([]);
     requestNavigationMock.mockClear();
     requestTaskRevealMock.mockClear();
     authState.token = null;
@@ -153,6 +165,61 @@ describe('widgets coordinator', () => {
     await vi.waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith('plugin:widgets|clear_snapshot');
       expect(invokeMock).toHaveBeenCalledWith('plugin:statusbar|clear_quick_add_data');
+    });
+  });
+
+  it('有启用日历订阅时拉取日程并写入快照；日程接口失败时不阻断快照推送', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'plugin:widgets|take_launch_action') return null;
+      if (cmd === 'plugin:widgets|take_pending_completions') return [];
+      return undefined;
+    });
+    listCalendarSubscriptionsMock.mockResolvedValueOnce([
+      { id: 'sub-1', name: 'Work', color: 'blue', enabled: true },
+    ]);
+    getCalendarEventsMock.mockResolvedValueOnce([
+      {
+        id: 'ev-1',
+        subscriptionId: 'sub-1',
+        color: 'blue',
+        title: '站会',
+        start: '2026-12-17',
+        end: '2026-12-18',
+        allDay: true,
+      },
+    ]);
+
+    initWidgets();
+    setAuth({ token: 'tok', user: { id: 'u-1', email: 'a@b.c' } });
+
+    await vi.waitFor(() => {
+      expect(getCalendarEventsMock).toHaveBeenCalledTimes(1);
+      expect(invokeMock).toHaveBeenCalledWith(
+        'plugin:widgets|sync_snapshot',
+        expect.objectContaining({ args: { data: expect.any(String) } }),
+      );
+    });
+
+    const syncCall = invokeMock.mock.calls.find(
+      (call) => call[0] === 'plugin:widgets|sync_snapshot',
+    );
+    const payload = JSON.parse((syncCall?.[1] as { args: { data: string } }).args.data);
+    expect(payload.weekStartsOn).toBe(1);
+    expect(payload.calendarEvents).toEqual([
+      { id: 'ev-1', title: '站会', date: '2026-12-17', color: 'blue' },
+    ]);
+
+    // 登出再登入且日程请求失败时仍正常推送快照
+    invokeMock.mockClear();
+    setAuth({ token: null, user: null });
+    listCalendarSubscriptionsMock.mockRejectedValueOnce(new Error('offline'));
+    setAuth({ token: 'tok2', user: { id: 'u-2', email: 'b@b.c' } });
+
+    await vi.waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        'plugin:widgets|sync_snapshot',
+        expect.objectContaining({ args: { data: expect.any(String) } }),
+      );
     });
   });
 });

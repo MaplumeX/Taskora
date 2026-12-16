@@ -19,7 +19,7 @@ internal object WidgetMidnightAlarm {
     private const val REQUEST_CODE = 622001
 
     fun schedule(context: Context, timeZoneId: String) {
-        if (!TaskoraWidgetProvider.hasWidgets(context)) {
+        if (!TaskoraWidgetProvider.hasAnyWidgets(context)) {
             cancel(context)
             return
         }
@@ -59,11 +59,11 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             intent.getStringExtra(WidgetMidnightAlarm.EXTRA_DRAFT_JSON)?.let { draft ->
                 WidgetStore.recordOptimisticQuickAdd(appContext, draft)
             }
-            TaskoraWidgetProvider.updateAll(appContext)
+            TaskoraWidgetProvider.updateAllProviders(appContext)
             return
         }
 
-        TaskoraWidgetProvider.updateAll(appContext)
+        TaskoraWidgetProvider.updateAllProviders(appContext)
         val snapshot = WidgetQueries.parseSnapshot(WidgetStore.getSnapshotRaw(appContext))
         if (snapshot != null) {
             WidgetMidnightAlarm.schedule(appContext, snapshot.timeZone)

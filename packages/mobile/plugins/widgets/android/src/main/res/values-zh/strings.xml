@@ -9,4 +9,22 @@
     <string name="widget_preview_task_1">整理项目方案</string>
     <string name="widget_preview_task_2">准备本周进展同步</string>
     <string name="widget_preview_task_3">预约牙科检查</string>
+
+    <string name="widget_calendar_name">Taskora 日历</string>
+    <string name="widget_calendar_description">在桌面查看月历网格中的任务、日程与重复预告，支持翻月与点击查看当天详情。</string>
+    <string name="widget_calendar_prev_cd">上个月</string>
+    <string name="widget_calendar_next_cd">下个月</string>
+    <string name="widget_calendar_today">今天</string>
+    <string name="widget_calendar_preview_month">2026年12月</string>
+    <string name="widget_cal_w1">一</string>
+    <string name="widget_cal_w2">二</string>
+    <string name="widget_cal_w3">三</string>
+    <string name="widget_cal_w4">四</string>
+    <string name="widget_cal_w5">五</string>
+    <string name="widget_cal_w6">六</string>
+    <string name="widget_cal_w7">日</string>
+    <string name="widget_cal_preview_event">站会</string>
+    <string name="widget_cal_preview_task">评审</string>
+    <string name="widget_cal_preview_deadline">截止</string>
+    <string name="widget_cal_preview_repeat">周会</string>
 </resources>

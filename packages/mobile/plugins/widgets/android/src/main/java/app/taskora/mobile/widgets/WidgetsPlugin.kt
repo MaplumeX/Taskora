@@ -96,7 +96,7 @@ class WidgetsPlugin(private val activity: Activity) : Plugin(activity) {
                 WidgetMidnightAlarm.schedule(appContext, snapshot.timeZone)
             }
             if (changed) {
-                TaskoraWidgetProvider.updateAll(appContext)
+                TaskoraWidgetProvider.updateAllProviders(appContext)
             }
             invoke.resolve()
         } catch (e: Exception) {
@@ -110,7 +110,7 @@ class WidgetsPlugin(private val activity: Activity) : Plugin(activity) {
             val appContext = activity.applicationContext
             WidgetStore.clearSnapshot(appContext)
             WidgetMidnightAlarm.cancel(appContext)
-            TaskoraWidgetProvider.updateAll(appContext)
+            TaskoraWidgetProvider.updateAllProviders(appContext)
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject("failed to clear widget snapshot: ${e.message}")

@@ -9,4 +9,22 @@
     <string name="widget_preview_task_1">Review project plan</string>
     <string name="widget_preview_task_2">Prepare weekly update</string>
     <string name="widget_preview_task_3">Book dentist appointment</string>
+
+    <string name="widget_calendar_name">Taskora Calendar</string>
+    <string name="widget_calendar_description">View tasks, calendar events, and repeat previews in a monthly calendar grid.</string>
+    <string name="widget_calendar_prev_cd">Previous month</string>
+    <string name="widget_calendar_next_cd">Next month</string>
+    <string name="widget_calendar_today">Today</string>
+    <string name="widget_calendar_preview_month">December 2026</string>
+    <string name="widget_cal_w1">M</string>
+    <string name="widget_cal_w2">T</string>
+    <string name="widget_cal_w3">W</string>
+    <string name="widget_cal_w4">T</string>
+    <string name="widget_cal_w5">F</string>
+    <string name="widget_cal_w6">S</string>
+    <string name="widget_cal_w7">S</string>
+    <string name="widget_cal_preview_event">Sync</string>
+    <string name="widget_cal_preview_task">Plan</string>
+    <string name="widget_cal_preview_deadline">Due</string>
+    <string name="widget_cal_preview_repeat">Weekly</string>
 </resources>

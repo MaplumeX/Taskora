@@ -16,21 +16,29 @@ import {
   createEngineTaskBackend,
   currentTaskBackend,
   getAreas,
+  getCalendarEvents,
   getProjects,
   getTags,
   i18n,
+  listCalendarSubscriptions,
   requestNavigation,
   requestTaskReveal,
   useAuthStore,
   usePreferencesStore,
 } from '@taskora/api';
-import { resolveFeatureEnabled, TaskStatus } from '@taskora/shared';
+import {
+  instantDateKey,
+  resolveFeatureEnabled,
+  TaskStatus,
+  type CalendarEventDto,
+} from '@taskora/shared';
 
 import { getMobileEngine } from '../engine/mobile-engine';
 import { isTauriRuntime } from '../engine/tauri-storage';
 import { clearQuickAddData, syncQuickAddData } from '../status-bar/quick-add-snapshot';
 import {
   buildWidgetSnapshot,
+  calendarWidgetEventWindow,
   type SubtaskProgress,
   type WidgetSnapshotLabels,
 } from './snapshot';
@@ -45,6 +53,7 @@ import {
 } from './tauri-shell';
 
 const REFRESH_DEBOUNCE_MS = 350;
+const CALENDAR_EVENTS_TTL_MS = 5 * 60 * 1000;
 
 let initialized = false;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,6 +61,8 @@ let refreshInFlight: Promise<void> | null = null;
 let refreshPending = false;
 let drainInFlight: Promise<void> | null = null;
 let drainPending = false;
+let calendarEventsCache: { key: string; fetchedAt: number; events: CalendarEventDto[] } | null =
+  null;
 let unsubscribeAuth: (() => void) | null = null;
 let unsubscribePrefs: (() => void) | null = null;
 let unsubscribeCompletions: (() => void) | null = null;
@@ -89,7 +100,44 @@ function collectLabels(): WidgetSnapshotLabels {
     dueDaysLeft: i18n.t('widget:dueDaysLeft'),
     dueOverdue: i18n.t('widget:dueOverdue'),
     addTask: i18n.t('widget:addTask'),
+    calendar: i18n.t('widget:calendar'),
+    calendarToday: i18n.t('widget:calendarToday'),
+    calendarPrevious: i18n.t('widget:calendarPrevious'),
+    calendarNext: i18n.t('widget:calendarNext'),
   };
+}
+
+/**
+ * 拉取日历小组件窗口内的外部日程（Calendar Event，经 Sync Hub REST）。
+ * 频繁任务编辑复用 5 分钟内存缓存，避免重复请求；离线或失败时返回空数组不阻塞快照推送。
+ */
+async function loadCalendarEvents(
+  todayKey: string,
+  timeZone: string,
+): Promise<CalendarEventDto[]> {
+  const userId = useAuthStore.getState().user?.id ?? '';
+  const cacheKey = `${userId}:${timeZone}:${todayKey}`;
+  const now = Date.now();
+  if (
+    calendarEventsCache &&
+    calendarEventsCache.key === cacheKey &&
+    now - calendarEventsCache.fetchedAt < CALENDAR_EVENTS_TTL_MS
+  ) {
+    return calendarEventsCache.events;
+  }
+  try {
+    const subscriptions = await listCalendarSubscriptions();
+    if (!subscriptions.some((sub) => sub.enabled)) {
+      calendarEventsCache = { key: cacheKey, fetchedAt: now, events: [] };
+      return [];
+    }
+    const [from, to] = calendarWidgetEventWindow(todayKey);
+    const events = await getCalendarEvents(from, to);
+    calendarEventsCache = { key: cacheKey, fetchedAt: now, events };
+    return events;
+  } catch {
+    return [];
+  }
 }
 
 async function loadSubtaskProgress(): Promise<Map<string, SubtaskProgress> | undefined> {
@@ -172,20 +220,34 @@ export function refreshWidgetsNow(): Promise<void> {
     do {
       refreshPending = false;
       try {
-        const [tasks, projects, areas, tags, subtasksByTaskId, attachmentTaskIds] =
-          await Promise.all([
-            currentTaskBackend().getTasks({}),
-            getProjects(),
-            getAreas(),
-            getTags(),
-            loadSubtaskProgress(),
-            loadAttachmentTaskIds(),
-          ]);
-        if (!isLoggedIn()) break;
-        const { timeZone, legacyDateTimeZone, theme, language, features } =
+        const now = new Date();
+        const { timeZone, legacyDateTimeZone, theme, language, weekStartsOn, features } =
           usePreferencesStore.getState();
+        const todayKey = instantDateKey(now, timeZone);
+        const [
+          tasks,
+          scheduledTasks,
+          calendarEvents,
+          projects,
+          areas,
+          tags,
+          subtasksByTaskId,
+          attachmentTaskIds,
+        ] = await Promise.all([
+          currentTaskBackend().getTasks({}),
+          currentTaskBackend().getTasks({ completed: true, hasScheduled: true }),
+          loadCalendarEvents(todayKey, timeZone),
+          getProjects(),
+          getAreas(),
+          getTags(),
+          loadSubtaskProgress(),
+          loadAttachmentTaskIds(),
+        ]);
+        if (!isLoggedIn()) break;
         const snapshot = buildWidgetSnapshot({
           tasks,
+          scheduledTasks,
+          calendarEvents,
           projects,
           areas,
           tags,
@@ -196,7 +258,9 @@ export function refreshWidgetsNow(): Promise<void> {
           legacyDateTimeZone,
           theme,
           language,
+          weekStartsOn,
           labels: collectLabels(),
+          now,
         });
         await syncWidgetSnapshot(JSON.stringify(snapshot));
         // 状态栏通知关闭时，小组件「+」仍需最新的快速添加数据快照（项目/区域/标签/时区）。
@@ -265,6 +329,7 @@ export function initWidgets(): void {
         clearTimeout(debounceTimer);
         debounceTimer = null;
       }
+      calendarEventsCache = null;
       void clearWidgetSnapshot();
       void clearQuickAddData().catch(() => undefined);
     }
@@ -284,9 +349,10 @@ export function initWidgets(): void {
     }
   });
 
-  // 回前台：消费后台勾选完成并同步跨天 / 新状态。
+  // 回前台：消费后台勾选完成并同步跨天 / 新状态（同时刷新外部日程缓存）。
   visibilityHandler = () => {
     if (document.visibilityState === 'visible' && isLoggedIn()) {
+      calendarEventsCache = null;
       void drainWidgetCompletions().then(() => scheduleWidgetsRefresh());
     }
   };
@@ -308,6 +374,7 @@ export function __resetWidgetsForTest(): void {
   refreshPending = false;
   drainInFlight = null;
   drainPending = false;
+  calendarEventsCache = null;
   unsubscribeAuth?.();
   unsubscribeAuth = null;
   unsubscribePrefs?.();

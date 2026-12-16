@@ -41,13 +41,16 @@ class TaskoraWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             WidgetStore.deleteConfig(appContext, appWidgetId)
         }
-        if (!hasWidgets(appContext)) {
+        if (!hasAnyWidgets(appContext)) {
             WidgetMidnightAlarm.cancel(appContext)
         }
     }
 
     override fun onDisabled(context: Context) {
-        WidgetMidnightAlarm.cancel(context.applicationContext)
+        val appContext = context.applicationContext
+        if (!hasAnyWidgets(appContext)) {
+            WidgetMidnightAlarm.cancel(appContext)
+        }
     }
 
     companion object {
@@ -61,6 +64,14 @@ class TaskoraWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, TaskoraWidgetProvider::class.java))
             return ids.isNotEmpty()
+        }
+
+        fun hasAnyWidgets(context: Context): Boolean =
+            hasWidgets(context) || TaskoraCalendarWidgetProvider.hasWidgets(context)
+
+        fun updateAllProviders(context: Context) {
+            updateAll(context)
+            TaskoraCalendarWidgetProvider.updateAll(context)
         }
 
         fun updateAll(context: Context) {
