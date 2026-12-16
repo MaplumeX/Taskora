@@ -28,6 +28,7 @@ import {
   createEngineProjectBackend,
   createEngineProjectHeadingBackend,
   createEngineTagBackend,
+  createEngineSmartListBackend,
   createEngineTaskBackend,
   createHttpSyncTransport,
   onRemoteChangeEvent,
@@ -38,6 +39,7 @@ import {
   setProjectHeadingBackend,
   setSyncStatus,
   setTagBackend,
+  setSmartListBackend,
   setTaskBackend,
   TabEngine,
   undoHistory,
@@ -170,6 +172,7 @@ function startSession(queryClient: QueryClient, runtime: WebEngineRuntime, userI
   setProjectBackend(createEngineProjectBackend({ engine: recorded }));
   setAreaBackend(createEngineAreaBackend({ engine: recorded }));
   setTagBackend(createEngineTagBackend({ engine: recorded }));
+  setSmartListBackend(createEngineSmartListBackend({ engine: recorded }));
   setProjectHeadingBackend(createEngineProjectHeadingBackend({ engine: recorded }));
   // SSE 只作「远端有变更」的提示（leader 据此 pull），界面由响应式查询驱动
   setEventStreamCacheSurgery(false);
@@ -367,6 +370,7 @@ function resetBackends(): void {
   setProjectBackend(undefined);
   setAreaBackend(undefined);
   setTagBackend(undefined);
+  setSmartListBackend(undefined);
   setProjectHeadingBackend(undefined);
 }
 

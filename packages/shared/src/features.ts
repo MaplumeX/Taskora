@@ -4,7 +4,7 @@
  * 禁用功能只隐藏入口并回退核心呈现，不改写已有实体数据。
  * See ADR 2026-12-14-optional-feature-registry.
  */
-export type FeatureId = 'projectBoard' | 'taskDependencies';
+export type FeatureId = 'projectBoard' | 'taskDependencies' | 'smartLists';
 
 export type FeatureFlags = Partial<Record<FeatureId, boolean>>;
 
@@ -26,6 +26,12 @@ export const OPTIONAL_FEATURES: readonly OptionalFeatureDefinition[] = [
     id: 'taskDependencies',
     titleKey: 'settings:featureTaskDependenciesTitle',
     descriptionKey: 'settings:featureTaskDependenciesDesc',
+    defaultEnabled: false,
+  },
+  {
+    id: 'smartLists',
+    titleKey: 'settings:featureSmartListsTitle',
+    descriptionKey: 'settings:featureSmartListsDesc',
     defaultEnabled: false,
   },
 ] as const;

@@ -119,3 +119,18 @@ taskora review done project <projectId> --json
 taskora review done area <areaId> --json
 taskora review postpone project <projectId> 2026-12-28 --json
 ```
+
+## Smart Lists
+
+```bash
+taskora smart-list list --json
+taskora smart-list show <smartListId> --json
+taskora smart-list tasks <smartListId> --json
+taskora smart-list create "Due This Week" \
+  --icon clock --color amber \
+  --rules-json '{"type":"group","combinator":"OR","children":[{"type":"condition","field":"dueDate","op":"overdue"},{"type":"condition","field":"dueDate","op":"nextDays","days":7}]}' \
+  --json
+taskora smart-list update <smartListId> --no-show-count --json
+taskora smart-list reorder <id1> <id2> --json
+taskora smart-list delete <smartListId> --yes --json           # hard delete (admin PAT; tasks untouched)
+```

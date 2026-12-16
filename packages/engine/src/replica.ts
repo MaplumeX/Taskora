@@ -59,6 +59,7 @@ const REPAIR_ORDER: SyncEntity[] = [
   'task',
   'subtask',
   'attachment',
+  'smart-list',
 ];
 
 export interface ReplicaRow {

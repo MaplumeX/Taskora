@@ -12,6 +12,11 @@ export type SettingsTab =
   | 'integrations'
   | 'calendars';
 
+export type SmartListEditorState =
+  | { mode: 'create' }
+  | { mode: 'edit'; smartListId: string }
+  | null;
+
 interface UiInteractionState {
   expandedId: string | null;
   /**
@@ -47,6 +52,8 @@ interface UiInteractionState {
   graphCanvasActive: boolean;
   /** Anytime 视图临时显示被阻塞任务（默认 false；Reveal / 底部按钮切换）。 */
   anytimeShowBlocked: boolean;
+  /** 智能列表新建 / 编辑浮起弹窗状态（全局单例，供侧边栏 / 手机首页 / 详情页唤起）。 */
+  smartListEditor: SmartListEditorState;
   setSearchOpen: (open: boolean) => void;
   openSearch: (seed?: string) => void;
   takeSearchSeed: () => string | null;
@@ -64,6 +71,8 @@ interface UiInteractionState {
   openSettings: (tab?: SettingsTab) => void;
   closeSettings: () => void;
   setSettingsTab: (tab: SettingsTab) => void;
+  openSmartListEditor: (state: NonNullable<SmartListEditorState>) => void;
+  closeSmartListEditor: () => void;
 }
 
 export const useUiInteractionStore = create<UiInteractionState>()((set, get) => ({
@@ -80,6 +89,7 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
   boardCanvasActive: false,
   graphCanvasActive: false,
   anytimeShowBlocked: false,
+  smartListEditor: null,
   setSearchOpen: (open) =>
     set(open ? { searchOpen: true } : { searchOpen: false, searchSeed: null }),
   openSearch: (seed) => set({ searchOpen: true, searchSeed: seed || null }),
@@ -106,4 +116,6 @@ export const useUiInteractionStore = create<UiInteractionState>()((set, get) => 
     set({ settingsOpen: true, settingsTab: tab ?? 'appearance', settingsEntryTab: tab ?? null }),
   closeSettings: () => set({ settingsOpen: false }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
+  openSmartListEditor: (state) => set({ smartListEditor: state }),
+  closeSmartListEditor: () => set({ smartListEditor: null }),
 }));

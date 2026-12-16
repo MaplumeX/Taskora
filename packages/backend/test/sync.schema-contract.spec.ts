@@ -22,6 +22,7 @@ const PRISMA_MODEL_NAMES: Record<string, string> = {
   area: 'Area',
   tag: 'Tag',
   attachment: 'Attachment',
+  'smart-list': 'SmartList',
 };
 
 type PrismaMapping =
@@ -119,6 +120,7 @@ describe('Engine SQL schema ↔ Prisma schema 契约', () => {
       Area: new Set(['userId', 'fieldClocks', 'fieldDigests']),
       Tag: new Set(['userId', 'fieldClocks', 'fieldDigests']),
       Attachment: new Set(['fieldClocks', 'fieldDigests']),
+      SmartList: new Set(['userId', 'fieldClocks', 'fieldDigests']),
     };
 
     for (const [entity, modelName] of Object.entries(PRISMA_MODEL_NAMES)) {

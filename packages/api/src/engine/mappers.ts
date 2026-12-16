@@ -8,8 +8,14 @@
 
 import { resolveProjectViewMode, type Positioned, type ReplicaRow } from '@taskora/engine';
 import {
+  DEFAULT_SMART_LIST_COLOR,
+  DEFAULT_SMART_LIST_ICON,
+  defaultSmartListRules,
   HeadingStatus,
+  isSmartListColor,
+  isSmartListIcon,
   normalizeReviewInterval,
+  normalizeSmartListRules,
   normalizeTaskGraphPosition,
   ProjectStatus,
   Start,
@@ -22,6 +28,9 @@ import type {
   ProjectResponseDto,
   RepeatRule,
   ReviewInterval,
+  SmartListColor,
+  SmartListIcon,
+  SmartListResponseDto,
   SubtaskResponseDto,
   TagResponseDto,
   TaskDependencyRef,
@@ -64,6 +73,22 @@ export function tagRowToDto(row: ReplicaRow): TagResponseDto {
     color: (f.color as string) ?? '#3B82F6',
     position: typeof f.position === 'string' ? f.position : null,
     parentId: typeof f.parentId === 'string' ? f.parentId : null,
+    createdAt: (f.createdAt as string) ?? new Date().toISOString(),
+    updatedAt: (f.updatedAt as string) ?? new Date().toISOString(),
+  };
+}
+
+export function smartListRowToDto(row: ReplicaRow): SmartListResponseDto {
+  const f = row.fields;
+  const rules = normalizeSmartListRules(f.rules) ?? defaultSmartListRules();
+  return {
+    id: row.id,
+    title: (f.title as string) ?? '',
+    icon: (isSmartListIcon(f.icon) ? f.icon : DEFAULT_SMART_LIST_ICON) as SmartListIcon,
+    color: (isSmartListColor(f.color) ? f.color : DEFAULT_SMART_LIST_COLOR) as SmartListColor,
+    rules,
+    showCount: f.showCount === undefined || f.showCount === null ? true : Boolean(f.showCount),
+    position: typeof f.position === 'string' ? f.position : null,
     createdAt: (f.createdAt as string) ?? new Date().toISOString(),
     updatedAt: (f.updatedAt as string) ?? new Date().toISOString(),
   };

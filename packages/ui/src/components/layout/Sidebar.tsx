@@ -9,13 +9,14 @@ import { useAuthStore } from '@taskora/api';
 import { useLogout } from '@taskora/api';
 import { SidebarBottomBar } from '@/components/layout/SidebarBottomBar';
 import { SidebarProjectSection } from '@/components/layout/SidebarProjectSection';
+import { SidebarSmartListSection } from '@/components/smart-list/SidebarSmartListSection';
 import { mainNav, reviewNav, trashNav, type NavItem } from '@/components/layout/navItems';
 import { sidebarDropOverClass, sidebarRowClass } from '@/components/layout/sidebarRowClass';
 import { useBucketCounts } from '@/components/layout/useBucketCounts';
 import type { SidebarDropTarget } from '@/components/layout/sidebarDrop';
 import { useSidebarDropArea, useSidebarDropTarget } from '../../lib/appDnd';
 import { dndListProps } from '../../lib/dnd';
-import { useReviewCount } from '@taskora/api';
+import { useFeatureEnabled, useReviewCount } from '@taskora/api';
 
 /** 侧边栏主导航（日志移至与废纸篓同一分组） */
 const SIDEBAR_MAIN_NAV = mainNav.filter((item) => item.to !== '/logbook');
@@ -120,6 +121,7 @@ export function Sidebar() {
   const { inboxCount, todayCount, todayDueCount } = useBucketCounts();
   const dropArea = useSidebarDropArea();
   const reviewCount = useReviewCount();
+  const smartListsEnabled = useFeatureEnabled('smartLists');
   const countByRoute: Record<string, number> = {
     '/inbox': inboxCount,
     '/today': todayCount,
@@ -209,6 +211,8 @@ export function Sidebar() {
               />
             ))}
           </div>
+
+          {smartListsEnabled && <SidebarSmartListSection variant="sidebar" />}
 
           <div className="mt-4 flex flex-col">
             <SidebarProjectSection projects={allProjects} areas={areas} dropTargets />

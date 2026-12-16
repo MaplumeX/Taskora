@@ -9,3 +9,4 @@
 - **Repeat Rule**: Stored directly on a Task or Project (no separate template entity). Completing a repeating item derives the next Repeat Instance automatically. Editing `scheduledDate` alone creates a Repeat Exception (keeps rhythm via `occurrenceDate`).
 - **Task Dependency (`blockedByIds`)**: Explicit DAG of predecessor Task IDs. A task with an active non-trashed predecessor is blocked; completing, cancelling, or trashing the predecessor unblocks it. Cycles and self-dependencies are rejected.
 - **Logging Mode (`IMMEDIATE` / `DAILY` / `MANUAL`)**: Controls when settled (`COMPLETED` / `CANCELLED`) items leave active views for Logbook. Use `taskora log-completed` to advance the watermark in manual/daily modes.
+- **Smart List**: User-defined dynamic query view matching active, non-trashed Tasks via a nested `AND` / `OR` / `NOT` rule tree (max depth 4, max 50 nodes). Hard-deleting a Smart List never deletes any Tasks.

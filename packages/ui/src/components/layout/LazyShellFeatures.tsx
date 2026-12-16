@@ -6,6 +6,7 @@ import { shellLoaders } from '../../lib/page-loaders';
 
 const AssistantPanel = lazy(shellLoaders.AssistantPanel);
 const SettingsModal = lazy(shellLoaders.SettingsModal);
+const SmartListEditorDialog = lazy(shellLoaders.SmartListEditorDialog);
 
 /** 首次打开才加载；之后保持挂载，保留原有关闭时的状态和清理行为。 */
 function useHasOpened(open: boolean): boolean {
@@ -32,6 +33,16 @@ export function LazySettingsModal() {
   return mounted ? (
     <Suspense fallback={null}>
       <SettingsModal />
+    </Suspense>
+  ) : null;
+}
+
+export function LazySmartListEditorDialog() {
+  const open = useUiInteractionStore((state) => state.smartListEditor !== null);
+  const mounted = useHasOpened(open);
+  return mounted ? (
+    <Suspense fallback={null}>
+      <SmartListEditorDialog />
     </Suspense>
   ) : null;
 }

@@ -46,6 +46,7 @@
   "settings": "设置",
   "newProject": "新增项目",
   "newArea": "新增区域",
+  "newSmartList": "新建智能列表",
   "more": "更多",
   "clear": "清除",
   "clearField": "清除{{field}}",

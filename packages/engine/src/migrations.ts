@@ -48,6 +48,13 @@ export const ATTACHMENT_RESYNC_META_KEY = 'attachmentResync';
  */
 export const START_MODEL_RESYNC_META_KEY = 'startModelResync';
 
+/**
+ * 副本加了 smart_list 表、等待在协议 8 的 hub 上做一次 bootstrap
+ * （_engine_meta 键）：旧版本跳过了 hub 下发的 smart-list 变更。
+ * See ADR 2026-12-16-smart-lists.
+ */
+export const SMART_LIST_RESYNC_META_KEY = 'smartListResync';
+
 async function tableExists(storage: SqlStorage, table: string): Promise<boolean> {
   const rows = await storage.all<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -426,6 +433,15 @@ export const REPLICA_MIGRATIONS: readonly ReplicaMigration[] = [
     await addColumnIfMissing(storage, 'project', 'headingId', 'TEXT');
     await storage.exec(
       'CREATE INDEX IF NOT EXISTS project_heading_ref ON project (headingId)',
+    );
+  },
+  // 22 → 23：新增 smart_list 表并登记一次性 bootstrap（旧协议 7 客户端跳过了 smart-list）。
+  // See ADR 2026-12-16-smart-lists.
+  async (storage) => {
+    await storage.exec(entityTableDdl('smart-list'));
+    await storage.run(
+      'INSERT INTO _engine_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [SMART_LIST_RESYNC_META_KEY, '1'],
     );
   },
 ];

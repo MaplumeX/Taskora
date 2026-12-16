@@ -8,6 +8,7 @@ import { SubtasksService } from '../../subtasks/subtasks.service';
 import { ProjectHeadingsService } from '../../project-headings/project-headings.service';
 import { FeedService } from '../../feed/feed.service';
 import { ReviewService } from '../../review/review.service';
+import { SmartListsService } from '../../smart-lists/smart-lists.service';
 import type { TaskoraAgentTool } from './taskora-tool';
 import type { AnySharedTool, ToolCatalogDeps } from './tool-definition';
 import { toPiAgentTool } from './pi-adapter';
@@ -19,6 +20,7 @@ import { buildHeadingTools } from './catalog/headings.tools';
 import { buildTagTools } from './catalog/tags.tools';
 import { buildViewTools } from './catalog/views.tools';
 import { buildReviewTools } from './catalog/review.tools';
+import { buildSmartListTools } from './catalog/smart-lists.tools';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tools are a heterogeneous set by design
 export type AnyAgentTool = TaskoraAgentTool<any>;
@@ -51,6 +53,7 @@ export class AgentToolsService {
     private readonly projectHeadings: ProjectHeadingsService,
     private readonly feed: FeedService,
     @Optional() private readonly review?: ReviewService,
+    @Optional() private readonly smartLists?: SmartListsService,
   ) {}
 
   private deps(): ToolCatalogDeps {
@@ -63,6 +66,7 @@ export class AgentToolsService {
       projectHeadings: this.projectHeadings,
       feed: this.feed,
       review: this.review,
+      smartLists: this.smartLists,
     };
   }
 
@@ -96,6 +100,7 @@ export class AgentToolsService {
           () => this.projects.findOne(userId, id),
           () => this.tasks.findOne(userId, id),
           () => this.tags.findOne(userId, id),
+          ...(this.smartLists ? [() => this.smartLists!.findOne(userId, id)] : []),
         ];
         for (const lookup of lookups) {
           try {
@@ -123,6 +128,7 @@ export class AgentToolsService {
       ...buildTagTools(deps, userId),
       ...buildViewTools(deps, userId),
       ...buildReviewTools(deps, userId),
+      ...buildSmartListTools(deps, userId),
     ];
   }
 

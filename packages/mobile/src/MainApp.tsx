@@ -32,6 +32,7 @@ const Someday = lazy(() => import('@taskora/ui/pages/Someday'));
 const LaterProjects = lazy(() => import('@taskora/ui/pages/LaterProjects'));
 const TagDetail = lazy(() => import('@taskora/ui/pages/TagDetail'));
 const Tags = lazy(() => import('@taskora/ui/pages/Tags'));
+const SmartListDetail = lazy(() => import('@taskora/ui/pages/SmartListDetail'));
 const Today = lazy(() => import('@taskora/ui/pages/Today'));
 const Trash = lazy(() => import('@taskora/ui/pages/Trash'));
 const Upcoming = lazy(() => import('@taskora/ui/pages/Upcoming'));
@@ -72,6 +73,7 @@ export function MainApp() {
               <Route path="/areas/:id" element={<AreaDetail />} />
               <Route path="/tags" element={<Tags />} />
               <Route path="/tags/:tagId" element={<TagDetail />} />
+              <Route path="/smart-lists/:id" element={<SmartListDetail />} />
               <Route path="/trash" element={<Trash />} />
               <Route path="/search" element={<Search />} />
               <Route path="/agent" element={<AgentPage />} />

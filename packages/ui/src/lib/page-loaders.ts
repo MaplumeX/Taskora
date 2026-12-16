@@ -21,6 +21,7 @@ export const pageLoaders = {
   LaterProjects: moduleLoader(() => import('../pages/LaterProjects')),
   Tags: moduleLoader(() => import('../pages/Tags')),
   TagDetail: moduleLoader(() => import('../pages/TagDetail')),
+  SmartListDetail: moduleLoader(() => import('../pages/SmartListDetail')),
   Trash: moduleLoader(() => import('../pages/Trash')),
   Search: moduleLoader(() => import('../pages/Search')),
   Agent: moduleLoader(() => import('../pages/Agent')),
@@ -35,6 +36,11 @@ export const shellLoaders = {
   AssistantPanel: moduleLoader(() =>
     import('../components/agent/AssistantPanel').then((module) => ({
       default: module.AssistantPanel,
+    })),
+  ),
+  SmartListEditorDialog: moduleLoader(() =>
+    import('../components/smart-list/SmartListEditorDialog').then((module) => ({
+      default: module.SmartListEditorDialog,
     })),
   ),
 };
@@ -56,6 +62,7 @@ export function loaderForRoute(pathname: string): ModuleLoader<unknown> | undefi
   if (pathname.startsWith('/projects/')) return pageLoaders.ProjectDetail;
   if (pathname.startsWith('/areas/')) return pageLoaders.AreaDetail;
   if (pathname.startsWith('/tags/')) return pageLoaders.TagDetail;
+  if (pathname.startsWith('/smart-lists/')) return pageLoaders.SmartListDetail;
   if (pathname === '/review' || pathname.startsWith('/review/')) return pageLoaders.Review;
   const routes: Record<string, ModuleLoader<unknown>> = {
     '/': pageLoaders.Today,

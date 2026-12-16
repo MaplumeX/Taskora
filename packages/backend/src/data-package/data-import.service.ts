@@ -168,6 +168,7 @@ async function readTarget(
   const project = await edgePositions(tx, 'Project', userId);
   const tag = await edgePositions(tx, 'Tag', userId);
   const area = await edgePositions(tx, 'Area', userId);
+  const smartList = await edgePositions(tx, 'SmartList', userId);
   const feed = await tx.$queryRawUnsafe<Array<{ key: string }>>(
     `SELECT "feedPosition" AS key FROM "Project" WHERE "userId" = $1 AND "feedPosition" IS NOT NULL ORDER BY "feedPosition" COLLATE "C" DESC LIMIT 1`,
     userId,
@@ -179,6 +180,7 @@ async function readTarget(
       project: project.last,
       tag: tag.last,
       area: area.last,
+      'smart-list': smartList.last,
       feed: maxKey(feed[0]?.key ?? null, project.last),
     },
     blobHashes,

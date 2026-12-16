@@ -94,6 +94,7 @@ export {
   SYNC_LOG_RETENTION_DAYS,
   SYNC_PROTOCOL_HEADER,
   SYNC_PROTOCOL_VERSION,
+  SMART_LIST_PROTOCOL,
   START_MODEL_PROTOCOL,
   SyncHubTooOldError,
   SyncUpgradeRequiredError,
@@ -119,6 +120,7 @@ export {
 export {
   REPLICA_MIGRATIONS,
   REPLICA_SCHEMA_VERSION,
+  SMART_LIST_RESYNC_META_KEY,
   ReplicaSchemaTooNewError,
   migrateReplica,
   readSchemaVersion,

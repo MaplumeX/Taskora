@@ -70,6 +70,7 @@ const PRISMA_TABLE_NAMES: Record<SyncEntity, string> = {
   area: 'Area',
   tag: 'Tag',
   attachment: 'Attachment',
+  'smart-list': 'SmartList',
 };
 
 /**

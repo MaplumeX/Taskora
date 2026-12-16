@@ -1,6 +1,6 @@
 ---
 name: taskora
-description: Operate a self-hosted Taskora task manager through the `taskora` CLI (`@maplume/taskora-cli`). Use when the user asks to inspect, triage, schedule, organize, complete, review, or clean up Taskora Tasks, Subtasks, Projects, Areas, Headings, Tags, Task Dependencies, or Bucket / Hidden List views (Inbox, Today, Tomorrow, Upcoming, Anytime, Someday, Deadlines, Repeating, Logbook, Trash).
+description: Operate a self-hosted Taskora task manager through the `taskora` CLI (`@maplume/taskora-cli`). Use when the user asks to inspect, triage, schedule, organize, complete, review, or clean up Taskora Tasks, Subtasks, Projects, Areas, Headings, Tags, Smart Lists, Task Dependencies, or Bucket / Hidden List views (Inbox, Today, Tomorrow, Upcoming, Anytime, Someday, Deadlines, Repeating, Logbook, Trash).
 ---
 
 # Taskora CLI Skill
@@ -33,7 +33,7 @@ taskora auth status --json
   - `5` = not found (404)
 - **Safety boundary for destructive operations**:
   - **Soft deletes** (`task delete`, `project delete`) move items to Trash and are reversible via `restore`; normal `write` PATs allow them.
-  - **Permanent hard deletes** (`trash empty`, `area delete`, `heading delete`, `tag delete`, `subtask delete`) require BOTH an explicit confirmation from the user in conversation AND `--yes` on the CLI AND an `admin`-scoped PAT. Never pass `--yes` without explicit user intent.
+  - **Permanent hard deletes** (`trash empty`, `area delete`, `heading delete`, `tag delete`, `subtask delete`, `smart-list delete`) require BOTH an explicit confirmation from the user in conversation AND `--yes` on the CLI AND an `admin`-scoped PAT. Never pass `--yes` without explicit user intent.
 
 ## 3. Core Domain Rules (Do Not Violate)
 

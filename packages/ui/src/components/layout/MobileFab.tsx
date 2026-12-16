@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { FolderPlus, Layers, Plus } from 'lucide-react';
+import { FolderPlus, Layers, Plus, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDraggable } from '@dnd-kit/core';
 
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   useContentBottomActionsForRoute,
+  useFeatureEnabled,
   useMultiSelectStore,
   useUiInteractionStore,
 } from '@taskora/api';
@@ -56,6 +57,8 @@ export function MobileFab({ scope = 'shell' }: { scope?: 'shell' | 'home' }) {
   const addProjectLabel = showAddArea ? t('common:newProject') : t('project:addProject');
   const multiSelecting = useMultiSelectStore((s) => s.active);
   const taskExpanded = useUiInteractionStore((s) => s.expandedId !== null);
+  const openSmartListEditor = useUiInteractionStore((s) => s.openSmartListEditor);
+  const smartListsEnabled = useFeatureEnabled('smartLists');
   const { pathname } = useLocation();
   // 回顾模式底部有回顾工具栏：按钮让到它上方
   const inReview = pathname.startsWith('/review/');
@@ -145,6 +148,12 @@ export function MobileFab({ scope = 'shell' }: { scope?: 'shell' | 'home' }) {
               <DropdownMenuItem disabled={addAreaPending} onClick={() => handleAddArea()}>
                 <Layers className="h-4 w-4" />
                 {t('common:newArea')}
+              </DropdownMenuItem>
+            )}
+            {smartListsEnabled && (
+              <DropdownMenuItem onClick={() => openSmartListEditor({ mode: 'create' })}>
+                <Sparkles className="h-4 w-4" />
+                {t('common:newSmartList')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

@@ -150,6 +150,10 @@ _Avoid_: 到期列表、DDL 列表
 不在侧边栏、没有计数、只能从 Quick Find 的「列表」组进入的列表（对齐 Things 3）：Tomorrow、Deadlines、Repeating、All Projects、Logged Projects。不能固定到侧边栏，也不在手机首页。
 _Avoid_: 智能列表、smart list、隐藏视图
 
+**Smart List（智能列表）**:
+受 `smartLists` 可选功能门控、用户自定义的动态规则任务视图（同步实体 `smart-list`，协议 v8，不提高最低协议版本）：仅匹配未了结（`ACTIVE`）且未进 `Trash` 的 `Task`，以可视化嵌套布尔规则树（`AND` / `OR` / `NOT`，最大深度 4、最多 50 节点）按 7 类维度（`Effective Tags` 子树、`Start` 与稍后状态、计划日期、截止日期、`Area`/`Project` 归属、提醒/重复/子任务/附件/备注/文本，以及启用 `taskDependencies` 时的阻塞状态）实时求值；规则引用的实体被物理删除时不静默改写规则，运行时按未命中处理并在编辑器标示「已失效」。每个智能列表同步保存名称、精选线性图标（14 种）、亮/暗校色图标色键（8 种，不含红色）、排序方式、分组方式、是否显示侧边栏灰色计数与 `Position`。直接列于侧边栏与手机首页「回顾/日志/废纸篓」和「区域与项目」之间（无列表或功能关闭时隐身），接入 `Quick Find`、`.taskora` `Data Package`（导入时重映射规则内引用 ID）、内置 Assistant、`/api/v1/mcp` 与 `taskora smart-list` CLI。纯查询视图（支持行编辑、`Expanded Linger`、`Selection`、`Multi-Select Mode` 与 `TagFilterBar`，不支持列表内拖拽重排与直接新建任务）；删除走 `Delete Request` 物理删除，不进 `Trash`、不影响任何 `Task`。
+_Avoid_: 隐藏列表（那是内置的 `Hidden List`）、过滤器（过泛）
+
 **Tomorrow（明天）**:
 Upcoming 中计划日期为账号时区明天的 Task 与 Project（与 Upcoming「明天」一节同一批条目）的隐藏列表；截止日期在明天不算。展示同 Today：按偏好分组或平铺、可拖拽排序，不显示 Repeat Preview。
 _Avoid_: 明日待办

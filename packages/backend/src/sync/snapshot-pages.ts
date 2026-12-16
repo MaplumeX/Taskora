@@ -31,6 +31,7 @@ export const SNAPSHOT_PHASES: ReadonlyArray<{
   { entity: 'area' },
   { entity: 'project' },
   { entity: 'project-heading' },
+  { entity: 'smart-list' },
   { entity: 'task', where: { status: TaskStatus.ACTIVE } },
   { entity: 'task', where: { status: { not: TaskStatus.ACTIVE } } },
   { entity: 'subtask' },

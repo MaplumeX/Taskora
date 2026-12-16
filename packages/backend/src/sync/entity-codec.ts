@@ -18,9 +18,12 @@ import { Prisma } from '@prisma/client';
 import {
   HeadingStatus,
   normalizeReviewInterval,
+  normalizeSmartListRules,
   normalizeTaskGraphPosition,
   ProjectStatus,
   ProjectViewMode,
+  SMART_LIST_COLORS,
+  SMART_LIST_ICONS,
   Start,
   TaskStatus,
 } from '@taskora/shared';
@@ -150,6 +153,19 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
     enumFields: {},
     jsonFields: new Set(),
     intFields: new Set(['size']),
+  },
+  'smart-list': {
+    entity: 'smart-list',
+    def: ENTITIES['smart-list'],
+    model: 'smartList',
+    dateFields: new Set(['createdAt', 'updatedAt']),
+    enumFields: {
+      icon: new Set<string>(SMART_LIST_ICONS),
+      color: new Set<string>(SMART_LIST_COLORS),
+    },
+    jsonFields: new Set(['rules']),
+    jsonNormalizers: { rules: normalizeSmartListRules },
+    boolFields: new Set(['showCount']),
   },
 };
 
@@ -412,10 +428,16 @@ export function toPrismaData(
       if (value === null) {
         data[fieldName] = null;
       } else if (normalize) {
-        // 结构不合法：落库为 null，并以必胜时钟下发空值
+        // 结构不合法：可空列落库为 null，不可空列剔除（交给默认值 / 保留旧值），并以必胜时钟收敛
         const normalized = normalize(value);
-        data[fieldName] = normalized === null ? null : JSON.stringify(normalized);
-        if (normalized === null) rejected.push(fieldName);
+        if (normalized === null) {
+          if (!NON_NULLABLE_COLUMNS.get(codec.model.toLowerCase())?.has(fieldName)) {
+            data[fieldName] = null;
+          }
+          rejected.push(fieldName);
+        } else {
+          data[fieldName] = JSON.stringify(normalized);
+        }
       } else if (typeof value === 'object' && !Array.isArray(value)) {
         data[fieldName] = JSON.stringify(value);
       } else {

@@ -31,6 +31,7 @@ model User {
   calendarSubscriptions CalendarSubscription[]
   dataImports           DataImport[]
   personalAccessTokens  PersonalAccessToken[]
+  smartLists            SmartList[]
 }
 
 enum PatScope {
@@ -545,4 +546,26 @@ model DataImport {
   stats      Json
 
   @@index([userId, exportId])
+}
+
+/// Smart List（智能列表，ADR 2026-12-16-smart-lists）：用户自定义的嵌套布尔规则任务视图。
+/// 独立同步实体（协议 v8），物理删除走 Delete Request，不进 Trash、不影响任何 Task。
+model SmartList {
+  id           String   @id @default(uuid())
+  title        String
+  icon         String   @default("sparkles")
+  color        String   @default("blue")
+  /// 规则树 JSON 文本（SmartListRuleGroup，经 normalizeSmartListRules 校验）
+  rules        String   @default("{\"type\":\"group\",\"combinator\":\"AND\",\"children\":[]}")
+  showCount    Boolean  @default(true)
+  /// Position：fractional indexing 排序位次（ADR 2026-09-20-local-first-engine）
+  position     String?
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  fieldClocks  Json?
+  fieldDigests Json?
+
+  @@index([userId])
 }

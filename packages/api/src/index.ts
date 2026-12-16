@@ -51,6 +51,7 @@ export * from './api/feed.api';
 export * from './api/project-headings.api';
 export * from './api/projects.api';
 export * from './api/tags.api';
+export * from './api/smart-lists.api';
 export * from './api/tasks.api';
 export * from './api/calendar.api';
 export { setTaskBackend, currentTaskBackend, type TaskBackend } from './api/task-backend';
@@ -99,6 +100,12 @@ export { createEngineAreaBackend } from './engine/area-backend.engine';
 export { setTagBackend, currentTagBackend, type TagBackend } from './api/tag-backend';
 export { createEngineTagBackend } from './engine/tag-backend.engine';
 export {
+  setSmartListBackend,
+  currentSmartListBackend,
+  type SmartListBackend,
+} from './api/smart-list-backend';
+export { createEngineSmartListBackend } from './engine/smart-list-backend.engine';
+export {
   setProjectHeadingBackend,
   currentProjectHeadingBackend,
   type HeadingOwnerInput,
@@ -129,6 +136,7 @@ export * from './hooks/useProjects';
 export * from './hooks/useReview';
 export * from './hooks/useEffectiveTags';
 export * from './hooks/useTags';
+export * from './hooks/useSmartLists';
 export * from './hooks/useTasks';
 export * from './hooks/useAttachments';
 export {

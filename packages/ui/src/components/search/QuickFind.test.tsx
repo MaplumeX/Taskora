@@ -32,6 +32,7 @@ vi.mock('@taskora/api', async (importOriginal) => ({
   useProjectsQuery: vi.fn(),
   useAreasQuery: vi.fn(),
   useActiveHeadingsQuery: vi.fn(),
+  useSmartListsQuery: () => ({ data: [] }),
   useTagsQuery: vi.fn(),
   useTaskSearchQuery: vi.fn(),
   useRevealTask: vi.fn(),
