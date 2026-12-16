@@ -50,6 +50,7 @@ export default {
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
+          text: 'hsl(var(--primary-text))',
         },
         secondary: {
           DEFAULT: 'hsl(var(--secondary))',
@@ -58,6 +59,7 @@ export default {
         destructive: {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))',
+          text: 'hsl(var(--destructive-text))',
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
@@ -92,6 +94,20 @@ export default {
           anytime: 'hsl(var(--nav-anytime))',
           someday: 'hsl(var(--nav-someday))',
           logbook: 'hsl(var(--nav-logbook))',
+        },
+      },
+      // 文字色自动走 --primary-text / --destructive-text：暗色模式下深底文字提亮，
+      // 实心按钮与菜单高亮（bg-primary / bg-destructive）保持深底配白字，两边同过 WCAG AA。
+      textColor: {
+        primary: {
+          DEFAULT: 'hsl(var(--primary-text))',
+          foreground: 'hsl(var(--primary-foreground))',
+          text: 'hsl(var(--primary-text))',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive-text))',
+          foreground: 'hsl(var(--destructive-foreground))',
+          text: 'hsl(var(--destructive-text))',
         },
       },
       borderRadius: {

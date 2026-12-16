@@ -744,7 +744,7 @@ function ProjectGraphCanvasInner({
         const selected = selectedEdgeId === edge.id;
         const color =
           selected || inChain
-            ? 'hsl(var(--primary))'
+            ? 'hsl(var(--primary-text))'
             : hasFocusHighlight
               ? 'hsl(var(--muted-foreground) / 0.18)'
               : 'hsl(var(--muted-foreground) / 0.55)';

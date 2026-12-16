@@ -55,7 +55,7 @@ export const ProjectGraphEdge = React.memo(function ProjectGraphEdge({
   const removable = data?.removable ?? false;
 
   const stroke = selected || isFocusedChain
-    ? 'hsl(var(--primary))'
+    ? 'hsl(var(--primary-text))'
     : isDimmed
       ? 'hsl(var(--muted-foreground) / 0.18)'
       : 'hsl(var(--muted-foreground) / 0.55)';
