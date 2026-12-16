@@ -16,6 +16,7 @@ import { isTaskBlocked, ProjectStatus, Start, TaskStatus } from '@taskora/shared
 
 import { hiddenListNavs, mainNav, trashNav, type NavItem } from '@/components/layout/navItems';
 import { ProjectProgressPie } from '@/components/project/ProjectProgressRing';
+import { smartListColorClass, smartListIconComponent } from '@/components/smart-list/smartListTheme';
 import { cn } from '@/lib/utils';
 import { highlightParts, type QuickFindItem } from './quickFindResults';
 
@@ -61,6 +62,22 @@ export function QuickFindRow({ item, query, projectTitle, areaTitle }: RowProps)
   const depsEnabled = useFeatureEnabled('taskDependencies');
   switch (item.kind) {
     case 'list': {
+      if (item.target.smartList) {
+        const Icon = smartListIconComponent(item.target.smartList.icon);
+        return (
+          <div className="flex items-center gap-2">
+            <Icon
+              className={cn(
+                'h-4 w-4 shrink-0',
+                smartListColorClass(item.target.smartList.color),
+              )}
+            />
+            <span className="truncate">
+              <Highlighted text={item.target.names[0]} query={query} />
+            </span>
+          </div>
+        );
+      }
       const nav = LIST_TARGETS.find((target) => target.to === item.target.to)!;
       const Icon = nav.icon;
       return (

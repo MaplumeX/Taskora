@@ -9,7 +9,11 @@ import { MultiSelectToolbar } from '@/components/task/MultiSelectToolbar';
 import { ExpandedTaskToolbar } from '@/components/task/ExpandedTaskToolbar';
 import { SwipeWhenPicker } from '@/components/task/SwipeWhenPicker';
 import { UndoPrompt } from '@/components/common/UndoPrompt';
-import { LazyAssistantPanel, LazySettingsModal } from './LazyShellFeatures';
+import {
+  LazyAssistantPanel,
+  LazySettingsModal,
+  LazySmartListEditorDialog,
+} from './LazyShellFeatures';
 import { SyncIndicator } from './SyncIndicator';
 import { UpdatePrompt } from './UpdatePrompt';
 import { SidebarDropProvider } from './SidebarDropProvider';
@@ -54,6 +58,7 @@ export function AppShell() {
         {/* 摇一摇撤销的确认（手机壳检测摇晃后请求；其余端不会弹出）。 */}
         <UndoPrompt />
         <LazySettingsModal />
+        <LazySmartListEditorDialog />
         <KeyboardShortcuts />
         {/* 同步指示器（V2）：仅在离线 / 需要升级时出现在角落，不拦操作 */}
         <SyncIndicator />

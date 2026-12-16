@@ -25,6 +25,7 @@ const TABLE_NAMES: Record<string, string> = {
   area: 'Area',
   tag: 'Tag',
   attachment: 'Attachment',
+  'smart-list': 'SmartList',
 };
 
 const BATCH_SIZE = 500;

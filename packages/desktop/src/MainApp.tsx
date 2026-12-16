@@ -35,6 +35,7 @@ const Someday = lazy(pageLoaders.Someday);
 const LaterProjects = lazy(pageLoaders.LaterProjects);
 const TagDetail = lazy(pageLoaders.TagDetail);
 const Tags = lazy(pageLoaders.Tags);
+const SmartListDetail = lazy(pageLoaders.SmartListDetail);
 const Today = lazy(pageLoaders.Today);
 const Trash = lazy(pageLoaders.Trash);
 const Upcoming = lazy(pageLoaders.Upcoming);
@@ -82,6 +83,7 @@ export function MainApp({ initialRoute = '/today' }: { initialRoute?: string }) 
                 <Route path="/areas/:id" element={<AreaDetail />} />
                 <Route path="/tags" element={<Tags />} />
                 <Route path="/tags/:tagId" element={<TagDetail />} />
+                <Route path="/smart-lists/:id" element={<SmartListDetail />} />
                 <Route path="/trash" element={<Trash />} />
                 <Route path="/search" element={<Search />} />
                 <Route path="/agent" element={<AgentPage />} />

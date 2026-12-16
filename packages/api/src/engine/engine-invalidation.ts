@@ -8,12 +8,12 @@ import type { SyncEntity } from '@taskora/engine';
  * 桌面端与移动端共用这一张表。
  */
 export const INVALIDATION_BY_ENTITY: Record<SyncEntity, string[][]> = {
-  task: [['tasks'], ['task'], ['feed'], ['projects'], ['project']],
-  subtask: [['tasks'], ['task']],
-  attachment: [['task']],
-  project: [['projects'], ['project'], ['feed']],
+  task: [['tasks'], ['task'], ['feed'], ['projects'], ['project'], ['smart-list-tasks'], ['smart-list-counts']],
+  subtask: [['tasks'], ['task'], ['smart-list-tasks'], ['smart-list-counts']],
+  attachment: [['task'], ['smart-list-tasks'], ['smart-list-counts']],
+  project: [['projects'], ['project'], ['feed'], ['smart-list-tasks'], ['smart-list-counts']],
   'project-heading': [['project-headings']],
-  area: [['areas'], ['area'], ['feed']],
+  area: [['areas'], ['area'], ['feed'], ['smart-list-tasks'], ['smart-list-counts']],
   tag: [
     ['tags'],
     ['tag'],
@@ -24,7 +24,10 @@ export const INVALIDATION_BY_ENTITY: Record<SyncEntity, string[][]> = {
     ['areas'],
     ['area'],
     ['feed'],
+    ['smart-list-tasks'],
+    ['smart-list-counts'],
   ],
+  'smart-list': [['smart-lists'], ['smart-list'], ['smart-list-tasks'], ['smart-list-counts']],
 };
 
 const ALL_QUERY_ROOTS = [...new Set(Object.values(INVALIDATION_BY_ENTITY).flat())];

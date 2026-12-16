@@ -32,6 +32,8 @@ import {
   createEngineAreaBackend,
   setTagBackend,
   createEngineTagBackend,
+  setSmartListBackend,
+  createEngineSmartListBackend,
   setProjectHeadingBackend,
   createEngineProjectHeadingBackend,
   setSyncStatus,
@@ -133,6 +135,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     setProjectBackend(createEngineProjectBackend({ engine: recorded }));
     setAreaBackend(createEngineAreaBackend({ engine: recorded }));
     setTagBackend(createEngineTagBackend({ engine: recorded }));
+    setSmartListBackend(createEngineSmartListBackend({ engine: recorded }));
     setProjectHeadingBackend(createEngineProjectHeadingBackend({ engine: recorded }));
     // 注册失败不阻塞本地使用；成功时启用提醒的后台同步（issue 09）
     void registerDevice(deviceId)
@@ -258,6 +261,7 @@ function resetBackends(): void {
   setProjectBackend(undefined);
   setAreaBackend(undefined);
   setTagBackend(undefined);
+  setSmartListBackend(undefined);
   setProjectHeadingBackend(undefined);
 }
 

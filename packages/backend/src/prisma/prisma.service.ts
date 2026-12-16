@@ -82,6 +82,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get attachment() {
     return this.extended.attachment;
   }
+  get smartList() {
+    return this.extended.smartList;
+  }
   get agentConfig() {
     return this.extended.agentConfig;
   }

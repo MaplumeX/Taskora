@@ -4,6 +4,7 @@ import { registerAuthCommands } from './commands/auth';
 import { registerViewCommands } from './commands/views';
 import { registerTaskCommands } from './commands/tasks';
 import { registerStructureCommands } from './commands/structure';
+import { registerSmartListCommands } from './commands/smart-lists';
 import { registerSkillCommands } from './commands/skill';
 
 export function buildProgram(): Command {
@@ -22,6 +23,7 @@ export function buildProgram(): Command {
   registerViewCommands(program);
   registerTaskCommands(program);
   registerStructureCommands(program);
+  registerSmartListCommands(program);
   registerSkillCommands(program);
 
   return program;

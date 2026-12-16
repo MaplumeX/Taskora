@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, Settings, FolderPlus, Layers } from 'lucide-react';
+import { Plus, Settings, FolderPlus, Layers, Sparkles } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCreateListActions, useUiInteractionStore } from '@taskora/api';
+import { useCreateListActions, useFeatureEnabled, useUiInteractionStore } from '@taskora/api';
 
 export function SidebarBottomBar() {
   const { t } = useTranslation();
@@ -21,6 +21,8 @@ export function SidebarBottomBar() {
       navigateToArea: (id) => navigate(`/areas/${id}`),
     });
   const openSettings = useUiInteractionStore((s) => s.openSettings);
+  const openSmartListEditor = useUiInteractionStore((s) => s.openSmartListEditor);
+  const smartListsEnabled = useFeatureEnabled('smartLists');
 
   return (
     <div className="flex items-center justify-between gap-1 px-2 pb-3 pt-2">
@@ -57,6 +59,12 @@ export function SidebarBottomBar() {
             <Layers className="h-4 w-4" />
             {t('common:newArea')}
           </DropdownMenuItem>
+          {smartListsEnabled && (
+            <DropdownMenuItem onClick={() => openSmartListEditor({ mode: 'create' })}>
+              <Sparkles className="h-4 w-4" />
+              {t('common:newSmartList')}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

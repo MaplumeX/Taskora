@@ -12,7 +12,14 @@
  */
 
 export type SyncEntity =
-  'task' | 'subtask' | 'project' | 'project-heading' | 'area' | 'tag' | 'attachment';
+  | 'task'
+  | 'subtask'
+  | 'project'
+  | 'project-heading'
+  | 'area'
+  | 'tag'
+  | 'attachment'
+  | 'smart-list';
 
 export type SqlColumnType = 'TEXT' | 'INTEGER';
 
@@ -189,6 +196,23 @@ export const ENTITIES: Record<SyncEntity, EntityDef> = {
       f('blobHash'),
       f('position'),
       f('taskId'),
+      f('createdAt'),
+      f('updatedAt'),
+    ],
+  },
+  // Smart List（可选功能）：自定义规则列表；rules 内的 Tag/Project/Area 引用有意不进
+  // REFERENCE_FIELDS，避免静默删改 AND/NOT 规则语义。
+  // See ADR 2026-12-16-smart-lists.
+  'smart-list': {
+    name: 'smart-list',
+    table: 'smart_list',
+    fields: [
+      f('title'),
+      f('icon'),
+      f('color'),
+      f('rules', { json: true }),
+      f('showCount', { sql: 'INTEGER', bool: true }),
+      f('position'),
       f('createdAt'),
       f('updatedAt'),
     ],

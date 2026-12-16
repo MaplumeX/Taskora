@@ -45,6 +45,7 @@ const Someday = lazyWithRetry(pageLoaders.Someday);
 const LaterProjects = lazyWithRetry(pageLoaders.LaterProjects);
 const TagDetail = lazyWithRetry(pageLoaders.TagDetail);
 const Tags = lazyWithRetry(pageLoaders.Tags);
+const SmartListDetail = lazyWithRetry(pageLoaders.SmartListDetail);
 const Today = lazyWithRetry(pageLoaders.Today);
 const Trash = lazyWithRetry(pageLoaders.Trash);
 const Upcoming = lazyWithRetry(pageLoaders.Upcoming);
@@ -98,6 +99,7 @@ export const router = createBrowserRouter([
           { path: '/areas/:id', element: <AreaDetail /> },
           { path: '/tags', element: <Tags /> },
           { path: '/tags/:tagId', element: <TagDetail /> },
+          { path: '/smart-lists/:id', element: <SmartListDetail /> },
           { path: '/trash', element: <Trash /> },
           { path: '/search', element: <Search /> },
           { path: '/agent', element: <AgentPage /> },

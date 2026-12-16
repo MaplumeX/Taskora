@@ -10,6 +10,7 @@ import type { SubtasksService } from '../../subtasks/subtasks.service';
 import type { ProjectHeadingsService } from '../../project-headings/project-headings.service';
 import type { FeedService } from '../../feed/feed.service';
 import type { ReviewService } from '../../review/review.service';
+import type { SmartListsService } from '../../smart-lists/smart-lists.service';
 
 export interface ToolAnnotations {
   readOnlyHint: boolean;
@@ -54,6 +55,7 @@ export interface ToolCatalogDeps {
   projectHeadings: ProjectHeadingsService;
   feed: FeedService;
   review?: ReviewService;
+  smartLists?: SmartListsService;
 }
 
 export const LIST_LIMIT = 40;

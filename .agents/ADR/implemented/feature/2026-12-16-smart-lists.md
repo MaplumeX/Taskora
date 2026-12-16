@@ -1,0 +1,56 @@
+# ADR: Smart Lists (local-first custom rule-based task views)
+
+Status: implemented
+
+## Problem
+
+Taskora organizes work through fixed `Bucket` views (`Inbox`, `Today`, `Upcoming`, `Anytime`, `Someday`, `Logbook`, `Trash`), `Area` / `Project` containers, `Tag` detail views, and five read-only `Hidden List`s (`Tomorrow`, `Deadlines`, `Repeating`, `All Projects`, `Logged Projects`). Users who want recurring cross-cutting operational slices—such as "tasks due within 7 days tagged `#work` and not blocked", "overdue or scheduled-past tasks without a project", or "tasks with reminders outside Someday"—had no way to save, organize, and sync custom multi-condition views across Web, Desktop, Mobile, Assistant, MCP, and CLI.
+
+## Decision
+
+Taskora provides **Smart Lists（智能列表）** as a local-first, opt-in capability gated by the `smartLists` **Optional Feature** (`defaultEnabled: false`, registered in [the optional feature registry](../architecture/2026-12-14-optional-feature-registry.md)). Disabling `smartLists` hides all UI entry points, sidebar/home sections, `Quick Find` entries, and routes (redirecting `/smart-lists/:id` to `/today`) without mutating or deleting stored smart-list data.
+
+### Data model, rule engine, and sync
+
+- **Dedicated `smart-list` `SyncEntity` (`SYNC_PROTOCOL_VERSION = 8`)**: Adds `smart-list` (SQLite table `smart_list` in Local Replica migration `22 → 23`, Prisma model `SmartList` in additive migration `20261216120000_smart_lists`) with field-level LWW fields `title`, `icon`, `color`, `rules` (JSON AST), `showCount` (boolean, default `true`), `position` (fractional indexing, included in background rebalancing), `createdAt`, and `updatedAt`. Following [the local-first engine](../architecture/2026-09-20-local-first-engine.md) and the protocol-6 `attachment` precedent, `MIN_SYNC_PROTOCOL_VERSION` and `MIN_HUB_PROTOCOL_VERSION` stay at `7` so protocol-7 clients safely skip unknown `smart-list` events; Local Replica migration `22 → 23` records `SMART_LIST_RESYNC_META_KEY = 'smartListResync'` to trigger a one-time bootstrap upon connecting to a protocol `≥ 8` hub. Deletion uses physical `Delete Request` (never enters `Trash`, never affects any `Task`).
+- **Task-only active scope with nested boolean rule tree**: Smart Lists match non-trashed `ACTIVE` `Task`s only (excluding `Completed` / `Cancelled` and `Trash` so local-first evaluation never diverges from `Archived Logbook` pruning). Rules are stored as a recursive `AND` / `OR` / `NOT` JSON AST validated by `normalizeSmartListRules` (max depth 4, max 50 nodes) in `@taskora/shared` (`packages/shared/src/smart-list.ts`), covering 7 condition dimensions across 9 field discriminators (`tags`, `start`, `later`, `scheduledDate`, `dueDate`, `container`, `attribute`, `text`, `dependency`):
+  1. **Tags** (`Effective Tags` + tag subtree): `hasAny`, `hasAll`, `hasNone`, `isEmpty`
+  2. **Start & Later state**: `start` (`INBOX` / `ANYTIME` / `SOMEDAY`), `isLaterItem`, `isNotLaterItem`, `inLaterProject`, `notInLaterProject`
+  3. **Scheduled Date** (account timezone): `today`, `tomorrow`, `past` (`< today`), `nextDays` (`N`), `pastDays` (`N`), `before` / `after` / `on` (calendar date), `hasDate`, `noDate`
+  4. **Deadline** (account timezone): `today`, `overdue` (`< today`), `nextDays` (`N`), `before` / `after` / `on` (calendar date), `hasDate`, `noDate`
+  5. **Container**: `inArea` / `notInArea` (includes tasks inside projects of that Area), `inProject` / `notInProject`, `unfiled`, `filed`
+  6. **Task attributes & text**: `hasReminder` / `noReminder`, `hasRepeatRule` / `noRepeatRule`, `hasIncompleteSubtasks` / `noIncompleteSubtasks`, `hasAttachments` / `noAttachments`, `hasNotes` / `noNotes`, `text` (`contains` / `notContains` case-insensitively across title and notes)
+  7. **Dependency state** (UI & evaluation gated by `taskDependencies`): `blocked` (`Blocked Task`), `unblocked`, `blocking` (blocking ≥ 1 active non-trashed task)
+- **Single shared evaluator & safe dangling references**: `@taskora/shared` exports `createSmartListEvalIndex`, `evaluateSmartList`, `evaluateSmartLists` (single-pass batch precomputed index for sidebar counts), `remapSmartListRuleIds`, and 4 starter presets (`dueSoon`, `overdue`, `unfiled`, `withReminders`). Referenced `Tag` / `Project` / `Area` IDs are **not** auto-scrubbed on compaction, because silently removing a condition or ID could invert `AND` / `NOT` semantics; missing IDs evaluate as unmatched and surface a muted "Removed / 已失效" chip in the editor.
+- **REST API & `Data Package` support**: Backend `SmartListsModule` exposes `GET/POST /smart-lists`, `POST /smart-lists/reorder` (`{ orderedIds }`), `GET/PATCH/DELETE /smart-lists/:id` (with `@RequirePatScope('admin')` on delete), and `GET /smart-lists/:id/tasks`, writing through `SyncHubService.writeAsHub` and evaluating via `@taskora/shared`. `Data Package` export includes `smart-list`; `Import as Copy` writes `smart-list` after `tag` / `area` / `project`, appends `Position`, and remaps `tagIds` / `projectIds` / `areaIds` inside `rules` via `remapSmartListRuleIds` while preserving unmapped IDs.
+
+### Navigation, visual contract, and interaction
+
+- **Sidebar, Mobile Home, and Quick Find**: `SidebarSmartListSection` renders draggable smart-list rows between Utilities (`Review` / `Logbook` / `Trash`) and `SidebarProjectSection` on both Desktop Sidebar and Mobile Home, automatically unmounted/hidden when `smartLists` is disabled or zero lists exist. Creation is exposed in `SidebarBottomBar` (`+`) and Mobile Home's `MobileFab` menu. All Smart Lists are indexed under `Quick Find`'s `lists` group and routed at `/smart-lists/:id` across Web, Desktop, and Mobile shells.
+- **Visual language compliance**: Follows [the Things 3 visual language](../design/2026-09-27-things3-visual-language.md). Provides 14 linear Lucide icons and 8 named light/dark-calibrated icon colors (`blue`, `indigo`, `violet`, `pink`, `amber`, `emerald`, `teal`, `slate` — intentionally omitting Deadline red; all 16 light/dark pairs pass `≥ 3.4:1` on light sidebar `#F3F4F6` and `≥ 4.9:1` on dark sidebar `#27282D`). Only the 16px icon is tinted; counts render as muted `tabular-nums` (never red pills).
+- **Read-only query view + lazy floating modal/sheet editor**: `SmartListDetail` (`max-w-3xl`) renders icon, title, compact read-only rule summary bar, `TagFilterBar` (hidden when the list has zero tasks), and matched tasks in default `Position` order via `GroupedFeedListView` (respecting the account's global `bucketGrouping` preference without per-list sort/group controls), supporting full task editing, `Expanded Linger`, keyboard `Selection`, and touch `Multi-Select Mode`, without drag-reordering tasks or inline task creation. `SmartListEditorDialog` (lazy-loaded via `LazyShellFeatures`) uses `DialogContent mobileFullscreen` (`max-w-xl` centered desktop modal / full-height mobile sheet with `44px` touch targets), starter presets on create, recursive rule builder, live "Matches N tasks" preview, and atomic save.
+
+### Assistant, MCP, CLI, and Agent Skill
+
+- **Shared tool catalog & CLI**: Extends [the PAT and shared agent tool catalog](../architecture/2026-12-15-pat-and-shared-agent-tool-catalog.md) and [MCP, CLI, and Agent Skill](2026-12-15-mcp-cli-and-agent-skill.md) with `list_smart_lists`, `get_smart_list_tasks`, `create_smart_list`, `update_smart_list`, and `delete_smart_list` (admin scope, `approvalRequired: true`, `destructiveHint: true`, plus `smartListId` resolution in `resolveCallLabels`), using a non-recursive JSON Schema envelope validated at runtime via `normalizeSmartListRules`. `@maplume/taskora-cli` adds `taskora smart-list list|show|tasks|create|update|reorder|delete [--yes]`, and `skills/taskora` + `CONTEXT.md` document the domain glossary and CLI usage.
+
+## Alternatives considered
+
+- **Always-on core feature instead of `Optional Feature`**: Rejected — breaks Taskora's established opt-in discipline (`projectBoard`, `taskDependencies`) that keeps default Things 3 chrome uncluttered for users who do not need custom query lists.
+- **Flat single-level filter form or text query DSL instead of nested visual rule tree**: Rejected — flat forms cannot express common `(A AND B) OR C` combinations; text DSLs have poor mobile ergonomics, higher learning curve, and fragile name-based references when Tags/Projects/Areas are renamed.
+- **Matching both `Task` and `Project` items**: Rejected — Task and Project fields diverge significantly (Inbox, Reminder, Subtask, Attachment, Blocked Task apply only to Tasks), complicating rule forms and view semantics while `All Projects`, `Later Projects`, and `Review` already cover project-level inspection.
+- **Allowing `Completed` / `Cancelled` tasks in smart-list rules**: Rejected — `Local Replica` prunes settled tasks older than `archiveAfterDays` (365 days) into `Archived Logbook`, which would cause silent local vs. hub result drift.
+- **Storing smart lists inside `UserPreferences` JSON instead of a `SyncEntity`**: Rejected — `UserPreferences` writes require online REST and overwrite whole arrays, losing offline creation/editing, field-level LWW, fractional `Position` ordering, and native `Data Package` entity semantics.
+- **Overview page + Pin-to-Sidebar model**: Rejected — adds an extra navigation hop and pin state concept for the common 3–8 list workload, whereas a direct section that auto-hides when empty stays zero-clutter until used.
+- **Inline collapsible rule builder on the list page**: Rejected — crowds narrow/mobile viewports and either syncs half-finished rules or introduces dirty-draft chrome, violating the "float to edit, quiet paper to read" contract.
+- **Inline task creation via reverse-filling rule values**: Rejected — impossible to guarantee cleanly under `OR` / `NOT` / relative-date rules and causes confusing disappearance when an expanded task collapses.
+- **Deferring Assistant / MCP / CLI integration to a later phase**: Rejected — user explicitly chose full parity across Assistant, MCP, and CLI in v1.
+
+## Consequences
+
+- `SYNC_PROTOCOL_VERSION` advances from `7` to `8` (`SMART_LIST_PROTOCOL = 8`) while `MIN_SYNC_PROTOCOL_VERSION` and `MIN_HUB_PROTOCOL_VERSION` remain `7`; `Local Replica` schema advances from `22` to `23` (`addSmartLists` + `SMART_LIST_RESYNC_META_KEY`), and Prisma adds the standalone `SmartList` table (`20261216120000_smart_lists`).
+- `entity-codec.ts` omits non-nullable JSON columns when a `jsonNormalizer` rejects malformed input rather than attempting to write `null`, ensuring bad client payloads never crash Prisma create/update for `SmartList.rules`.
+- Single-pass precomputed indexing (`createSmartListEvalIndex` + `evaluateSmartLists`) powers `useSmartListCountsQuery` in Engine mode so sidebar counts update without N independent queries per task write.
+- All 4 shell engine setups (`web-engine.ts`, `desktop-engine.ts`, `secondary-engine.ts`, `mobile-engine.ts`) bind `createEngineSmartListBackend` through `undoHistory.attach`, granting offline CRUD and `⌘Z` Undo automatically.
+- `CONTEXT.md` documents **Smart List（智能列表）** distinctly from `Hidden List`.
+- Applying the Prisma migration to a live PostgreSQL database and performing interactive visual/device verification remain part of deployment / PR review.

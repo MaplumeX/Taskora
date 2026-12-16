@@ -16,10 +16,12 @@ import { isTaskBlocked, type TaskSearchHit } from '@taskora/shared';
 import {
   useActiveHeadingsQuery,
   useAreasQuery,
+  useFeatureEnabled,
   useIsLogged,
   useLaterTaskKind,
   useProjectsQuery,
   useRevealTask,
+  useSmartListsQuery,
   useTaskSearchQuery,
   useUiInteractionStore,
   useUpdateArea,
@@ -97,6 +99,8 @@ export function QuickFind({ open, onOpenChange }: Props) {
   const isLogged = useIsLogged();
   const { data: areas = [] } = useAreasQuery();
   const { data: headings = [] } = useActiveHeadingsQuery({ enabled: open });
+  const smartListsEnabled = useFeatureEnabled('smartLists');
+  const { data: smartLists = [] } = useSmartListsQuery({ enabled: open && smartListsEnabled });
   const { tags, inTags } = useSearchTagScope(chips);
 
   const token = completionDismissed ? null : tagTokenAt(query, caret);
@@ -118,11 +122,20 @@ export function QuickFind({ open, onOpenChange }: Props) {
 
   const lists = useMemo<QuickFindListTarget[]>(() => {
     const english = i18n.getFixedT('en');
-    return LIST_TARGETS.map((item) => ({
+    const builtIn: QuickFindListTarget[] = LIST_TARGETS.map((item) => ({
       to: item.to,
       names: [t(item.labelKey), english(item.labelKey)],
     }));
-  }, [t, i18n]);
+    if (!smartListsEnabled || smartLists.length === 0) return builtIn;
+    return [
+      ...builtIn,
+      ...smartLists.map((list) => ({
+        to: `/smart-lists/${list.id}`,
+        names: [list.title],
+        smartList: { icon: list.icon, color: list.color },
+      })),
+    ];
+  }, [t, i18n, smartListsEnabled, smartLists]);
 
   const taskKindOf = useLaterTaskKind();
   const updateProject = useUpdateProject();

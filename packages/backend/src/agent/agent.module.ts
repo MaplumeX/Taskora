@@ -9,6 +9,7 @@ import { SubtasksModule } from '../subtasks/subtasks.module';
 import { FeedModule } from '../feed/feed.module';
 import { ProjectHeadingsModule } from '../project-headings/project-headings.module';
 import { ReviewModule } from '../review/review.module';
+import { SmartListsModule } from '../smart-lists/smart-lists.module';
 
 import { AgentConfigController } from './byok/agent-config.controller';
 import { AgentConfigService } from './byok/agent-config.service';
@@ -35,6 +36,7 @@ import { AgentRuntimeService } from './runtime/agent-runtime.service';
     FeedModule,
     ProjectHeadingsModule,
     ReviewModule,
+    SmartListsModule,
   ],
   controllers: [AgentConversationsController, AgentConfigController],
   providers: [

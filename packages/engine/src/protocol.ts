@@ -35,8 +35,10 @@ import type { SyncEntity } from './entities';
  * 7：Task / Project 的 bucket 与 scheduledType 合并为 start（ADR 2026-10-11-things-start-model）。
  *    hub 最低协议同步升到 7：协议 6 的客户端还会写 bucket 与
  *    scheduledType，这些写会被永久拒在 Outbox 里。
+ * 8：新实体 smart-list（智能列表，ADR 2026-12-16-smart-lists）。最低协议不变：
+ *    旧客户端跳过 smart-list 变更，升级后迁移触发一次 bootstrap 取回。
  */
-export const SYNC_PROTOCOL_VERSION = 7;
+export const SYNC_PROTOCOL_VERSION = 8;
 
 /**
  * 本端认可的最低 hub 协议版本（ADR 2026-10-12-client-updates-follow-hub-version），与 hub 的最低协议对称：hub
@@ -49,6 +51,12 @@ export const SYNC_PROTOCOL_VERSION = 7;
  * scheduledType 本端也不再理解。
  */
 export const MIN_HUB_PROTOCOL_VERSION = 7;
+
+/**
+ * hub 认识 smart-list 的协议版本：副本迁移后第一次连上这样的 hub 时走
+ * 一次 bootstrap（见 LocalReplica.consumeResync）。
+ */
+export const SMART_LIST_PROTOCOL = 8;
 
 /**
  * hub 完成 bucket / scheduledType → start 迁移的协议版本：副本迁移后第一次

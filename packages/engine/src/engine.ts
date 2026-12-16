@@ -27,6 +27,7 @@ import {
   COMPACT_REGISTRY_RETENTION_DAYS,
   ATTACHMENT_PROTOCOL,
   NUMERIC_HLC_PROTOCOL,
+  SMART_LIST_PROTOCOL,
   START_MODEL_PROTOCOL,
   TAG_TREE_PROTOCOL,
   SYNC_PROTOCOL_VERSION,
@@ -40,6 +41,7 @@ import {
 } from './protocol';
 import {
   ATTACHMENT_RESYNC_META_KEY,
+  SMART_LIST_RESYNC_META_KEY,
   START_MODEL_RESYNC_META_KEY,
   TAG_TREE_RESYNC_META_KEY,
 } from './migrations';
@@ -366,6 +368,7 @@ export async function openEngine(options: EngineOptions): Promise<Engine> {
       'project-heading',
       'subtask',
       'attachment',
+      'smart-list',
     ] as SyncEntity[]) {
       if ((await replica.countInflatedPositions(entity, MAX_POSITION_LENGTH)) === 0) continue;
       const changes = rebalanceSegments(await replica.positionKeys(entity));
@@ -421,6 +424,12 @@ export async function openEngine(options: EngineOptions): Promise<Engine> {
       if (
         hubProtocol >= START_MODEL_PROTOCOL &&
         (await replica.consumeResync(START_MODEL_RESYNC_META_KEY))
+      ) {
+        await applyPull();
+      }
+      if (
+        hubProtocol >= SMART_LIST_PROTOCOL &&
+        (await replica.consumeResync(SMART_LIST_RESYNC_META_KEY))
       ) {
         await applyPull();
       }

@@ -19,6 +19,7 @@ import { OutOfAppModule } from './out-of-app/out-of-app.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { DataPackageModule } from './data-package/data-package.module';
 import { ReviewModule } from './review/review.module';
+import { SmartListsModule } from './smart-lists/smart-lists.module';
 import { McpModule } from './mcp/mcp.module';
 import { HealthController } from './health/health.controller';
 
@@ -44,6 +45,7 @@ import { HealthController } from './health/health.controller';
     CalendarModule,
     DataPackageModule,
     ReviewModule,
+    SmartListsModule,
     McpModule,
   ],
   controllers: [HealthController],

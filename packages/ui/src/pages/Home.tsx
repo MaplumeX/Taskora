@@ -5,6 +5,7 @@ import { Bot, Search, Settings, Tags as TagsIcon, Trash2, type LucideIcon } from
 
 import {
   useAreasQuery,
+  useFeatureEnabled,
   useReviewCount,
   useProjectsQuery,
   useUiInteractionStore,
@@ -13,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { QuickFind } from '@/components/search/QuickFind';
 import { SidebarProjectSection } from '@/components/layout/SidebarProjectSection';
+import { SidebarSmartListSection } from '@/components/smart-list/SidebarSmartListSection';
 import { MobileFab } from '@/components/layout/MobileFab';
 import { AppDndProvider } from '../lib/appDnd';
 import { mainNav, reviewNav, type NavItem } from '@/components/layout/navItems';
@@ -91,6 +93,7 @@ export default function Home() {
   const reviewCount = useReviewCount();
   const { data: allProjects = [] } = useProjectsQuery();
   const { data: areas = [] } = useAreasQuery();
+  const smartListsEnabled = useFeatureEnabled('smartLists');
   const [searchOpen, setSearchOpen] = useState(false);
 
   if (isDesktop) return <Navigate to="/today" replace />;
@@ -153,6 +156,8 @@ export default function Home() {
           )}
         </HomeGroup>
       ))}
+
+      {smartListsEnabled && <SidebarSmartListSection variant="home" />}
 
       {/* 区域 / 项目：与桌面侧边栏同一组件（含长按拖拽排序）。隐藏的桌面侧边栏
           同样挂着这些项目 / 区域，拖拽 id 相同，因此用独立的拖拽上下文隔开。 */}

@@ -23,6 +23,8 @@ import {
   createEngineAreaBackend,
   setTagBackend,
   createEngineTagBackend,
+  setSmartListBackend,
+  createEngineSmartListBackend,
   setProjectHeadingBackend,
   createEngineProjectHeadingBackend,
   setSyncStatus,
@@ -120,6 +122,7 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     setProjectBackend(createEngineProjectBackend({ engine: recorded }));
     setAreaBackend(createEngineAreaBackend({ engine: recorded }));
     setTagBackend(createEngineTagBackend({ engine: recorded }));
+    setSmartListBackend(createEngineSmartListBackend({ engine: recorded }));
     setProjectHeadingBackend(createEngineProjectHeadingBackend({ engine: recorded }));
     registerDevice(deviceId).catch(() => undefined); // 注册失败不阻塞本地使用
     // Engine 激活：SSE 只作「触发 engine pull」的提示通道（ADR 2026-09-20-local-first-engine），
@@ -203,6 +206,7 @@ export function resetEngineBackends(): void {
   setProjectBackend(undefined);
   setAreaBackend(undefined);
   setTagBackend(undefined);
+  setSmartListBackend(undefined);
   setProjectHeadingBackend(undefined);
 }
 

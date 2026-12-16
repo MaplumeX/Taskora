@@ -78,6 +78,7 @@ describe('SyncHubService（合并器集成）', () => {
       area: emptyDelegate(),
       tag: emptyDelegate(),
       attachment: emptyDelegate(),
+      smartList: emptyDelegate(),
       compactedEntity: {
         findUnique: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),

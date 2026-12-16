@@ -46,6 +46,7 @@
   "settings": "Settings",
   "newProject": "New Project",
   "newArea": "New Area",
+  "newSmartList": "New Smart List",
   "more": "More",
   "clear": "Clear",
   "clearField": "Clear {{field}}",

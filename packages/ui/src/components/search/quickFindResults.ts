@@ -2,6 +2,8 @@ import type {
   AreaResponseDto,
   ProjectHeadingResponseDto,
   ProjectResponseDto,
+  SmartListColor,
+  SmartListIcon,
   TagResponseDto,
   TaskSearchHit,
 } from '@taskora/shared';
@@ -23,6 +25,7 @@ import { needleOf, rankByName } from '../../lib/nameMatch';
 export interface QuickFindListTarget {
   to: string;
   names: string[];
+  smartList?: { icon: SmartListIcon; color: SmartListColor };
 }
 
 export type QuickFindItem =

@@ -125,9 +125,14 @@ describe('@maplume/taskora-cli HTTP client & safety rails', () => {
       'area',
       'heading',
       'tag',
+      'smart-list',
       'skill',
     ]) {
       expect(names).toContain(expected);
     }
+    const smartListCmd = program.commands.find((c) => c.name() === 'smart-list')!;
+    expect(smartListCmd.commands.map((c) => c.name())).toEqual(
+      expect.arrayContaining(['list', 'show', 'tasks', 'create', 'update', 'reorder', 'delete']),
+    );
   });
 });

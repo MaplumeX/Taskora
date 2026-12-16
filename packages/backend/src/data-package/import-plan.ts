@@ -10,12 +10,14 @@ import {
   topologicalTaskOrder,
   type SyncEntity,
 } from '@taskora/engine';
-import type {
-  DataImportSkipReason,
-  DataImportStats,
-  DataPackageCalendarSubscription,
-  DataPackageData,
-  DataPackageEntity,
+import {
+  normalizeSmartListRules,
+  remapSmartListRuleIds,
+  type DataImportSkipReason,
+  type DataImportStats,
+  type DataPackageCalendarSubscription,
+  type DataPackageData,
+  type DataPackageEntity,
 } from '@taskora/shared';
 
 /**
@@ -53,13 +55,14 @@ const WRITE_ORDER: SyncEntity[] = [
   'task',
   'subtask',
   'attachment',
+  'smart-list',
 ];
 
 /**
  * Position 每用户一个键空间、导入时追加到末尾的实体。Task 的 Position 同时
  * 是 feed 混排键，与项目的 Feed Position 一起排（见 appendedPositions）。
  */
-const APPENDED_ENTITIES = ['project', 'area', 'tag'] as const;
+const APPENDED_ENTITIES = ['project', 'area', 'tag', 'smart-list'] as const;
 
 export interface ImportTarget {
   /** 目标账号现有 Tag（含父级），用于按路径合并。 */
@@ -218,6 +221,16 @@ export function buildImportPlan(
       const fields = remapReferences(entity, row.fields, (refEntity, value) =>
         idsOf(refEntity).get(value),
       );
+      if (entity === 'smart-list' && 'rules' in fields) {
+        const normalized = normalizeSmartListRules(fields.rules);
+        if (normalized) {
+          fields.rules = remapSmartListRuleIds(normalized, {
+            tags: idsOf('tag'),
+            projects: idsOf('project'),
+            areas: idsOf('area'),
+          });
+        }
+      }
       const override = positions.get(`${entity}:${row.id}`);
       if (override) Object.assign(fields, override);
       writes.push({ entity, id: idsOf(entity).get(row.id)!, fields });

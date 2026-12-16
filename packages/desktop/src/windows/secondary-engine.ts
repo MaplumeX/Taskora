@@ -15,6 +15,7 @@ import {
   createEngineProjectBackend,
   createEngineProjectHeadingBackend,
   createEngineTagBackend,
+  createEngineSmartListBackend,
   createEngineTaskBackend,
   setAreaBackend,
   setEventStreamCacheSurgery,
@@ -22,6 +23,7 @@ import {
   setProjectHeadingBackend,
   setSyncStatus,
   setTagBackend,
+  setSmartListBackend,
   setTaskBackend,
   TabEngine,
   undoHistory,
@@ -66,6 +68,7 @@ function startSession(queryClient: QueryClient): void {
   setProjectBackend(createEngineProjectBackend({ engine: recorded }));
   setAreaBackend(createEngineAreaBackend({ engine: recorded }));
   setTagBackend(createEngineTagBackend({ engine: recorded }));
+  setSmartListBackend(createEngineSmartListBackend({ engine: recorded }));
   setProjectHeadingBackend(createEngineProjectHeadingBackend({ engine: recorded }));
   // SSE 只作远端变更提示（主窗口据此 pull），界面由响应式查询驱动。
   setEventStreamCacheSurgery(false);
