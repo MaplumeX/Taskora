@@ -14,8 +14,9 @@ import {
   toInputDateValue,
   type RepeatPreview,
 } from '@taskora/api';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { CalendarDaySheet } from '@/components/calendar/CalendarDaySheet';
@@ -24,16 +25,53 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { PageHeading } from '@/components/layout/PageHeading';
 
+function parseDateParam(value: string | null): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
+    return null;
+  }
+  return date;
+}
+
+function parseMonthParam(value: string | null): Date | null {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return null;
+  const [y, m] = value.split('-').map(Number);
+  if (m < 1 || m > 12) return null;
+  return new Date(y, m - 1, 1);
+}
+
 export default function Calendar() {
   // 跨午夜时重渲染，刷新「今天」格的高亮。
   useCalendarDay();
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: tasks = [], isLoading, isError } = useScheduledTasksQuery();
   const weekStartsOn = usePreferencesStore((s) => s.weekStartsOn);
 
   const [anchor, setAnchor] = useState(() => startOfToday());
   // 点日格打开当天的完整列表（窄屏底部面板 / 宽屏居中卡片）。
   const [openDay, setOpenDay] = useState<Date | null>(null);
+
+  // 支持从外部入口（如安卓日历小组件）以 /calendar?date=YYYY-MM-DD 或 ?month=YYYY-MM 直达并消费参数。
+  const dateParam = searchParams.get('date');
+  const monthParam = searchParams.get('month');
+  useEffect(() => {
+    const targetDay = parseDateParam(dateParam);
+    const targetMonth = targetDay
+      ? new Date(targetDay.getFullYear(), targetDay.getMonth(), 1)
+      : parseMonthParam(monthParam);
+    if (!targetDay && !targetMonth) return;
+
+    if (targetMonth) setAnchor(targetMonth);
+    setOpenDay(targetDay);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('date');
+    next.delete('month');
+    setSearchParams(next, { replace: true });
+  }, [dateParam, monthParam, searchParams, setSearchParams]);
 
   const tasksByDate = useMemo(() => groupByScheduledDate(tasks), [tasks]);
   // 日历订阅的日程（ADR 2026-10-10-calendar-subscriptions-fetched-by-hub）：按当前月网格的 6 周区间查询

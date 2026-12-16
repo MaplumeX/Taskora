@@ -14,5 +14,9 @@
   "dueTomorrow": "明天",
   "dueDaysLeft": "还剩 {n} 天",
   "dueOverdue": "逾期 {n} 天",
-  "addTask": "添加任务"
+  "addTask": "添加任务",
+  "calendar": "日历",
+  "calendarToday": "今天",
+  "calendarPrevious": "上个月",
+  "calendarNext": "下个月"
 }

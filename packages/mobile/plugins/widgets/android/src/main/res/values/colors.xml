@@ -24,4 +24,30 @@
     <color name="widget_inbox_dark">#FF47B1F5</color>
     <color name="widget_upcoming_dark">#FFEF627A</color>
     <color name="widget_deadline_dark">#FFF2675F</color>
+
+    <!-- 日历小组件配色（对齐 packages/ui/src/styles/tokens.css 与 calendarColors.ts） -->
+    <color name="widget_calendar_light">#FF5263E0</color>
+    <color name="widget_calendar_dark">#FF7E8FF0</color>
+    <color name="widget_cal_grid_line_light">#99E2E5EA</color>
+    <color name="widget_cal_grid_line_dark">#993A3C42</color>
+    <color name="widget_cal_out_text_light">#66656972</color>
+    <color name="widget_cal_out_text_dark">#66989CA5</color>
+
+    <color name="widget_cal_chip_task_bg_light">#1A0874EC</color>
+    <color name="widget_cal_chip_task_bg_dark">#2B177EF8</color>
+    <color name="widget_cal_chip_deadline_bg_light">#26E8180C</color>
+    <color name="widget_cal_chip_deadline_bg_dark">#33F2675F</color>
+    <color name="widget_cal_chip_settled_bg_light">#FFF3F4F6</color>
+    <color name="widget_cal_chip_settled_bg_dark">#FF303237</color>
+    <color name="widget_cal_chip_event_bg_light">#B3F3F4F6</color>
+    <color name="widget_cal_chip_event_bg_dark">#B3303237</color>
+
+    <color name="widget_cal_sub_blue">#FF3B82F6</color>
+    <color name="widget_cal_sub_green">#FF22C55E</color>
+    <color name="widget_cal_sub_orange">#FFF97316</color>
+    <color name="widget_cal_sub_purple">#FFA855F7</color>
+    <color name="widget_cal_sub_red">#FFEF4444</color>
+    <color name="widget_cal_sub_teal">#FF14B8A6</color>
+    <color name="widget_cal_sub_pink">#FFEC4899</color>
+    <color name="widget_cal_sub_yellow">#FFEAB308</color>
 </resources>

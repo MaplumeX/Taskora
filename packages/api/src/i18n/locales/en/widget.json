@@ -14,5 +14,9 @@
   "dueTomorrow": "Tomorrow",
   "dueDaysLeft": "{n}d left",
   "dueOverdue": "{n}d overdue",
-  "addTask": "Add task"
+  "addTask": "Add task",
+  "calendar": "Calendar",
+  "calendarToday": "Today",
+  "calendarPrevious": "Previous month",
+  "calendarNext": "Next month"
 }

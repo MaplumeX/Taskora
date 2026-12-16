@@ -59,6 +59,7 @@ internal object WidgetStore {
     private const val PREFS = "taskora-widgets"
     private const val KEY_SNAPSHOT = "snapshot"
     private const val KEY_CONFIG_PREFIX = "config_"
+    private const val KEY_CALENDAR_MONTH_PREFIX = "cal_month_"
     private const val KEY_PENDING_COMPLETIONS = "pendingCompletions"
     private const val KEY_RECENTLY_COMPLETED = "recentlyCompleted"
     private const val KEY_OPTIMISTIC_QUICK_ADDS = "optimisticQuickAdds"
@@ -125,15 +126,21 @@ internal object WidgetStore {
         }
     }
 
-    /** 登出时清空快照与临时队列（保留各小组件实例的列表配置，重新登录后自然恢复）。 */
+    /** 登出时清空快照、临时队列与日历翻月状态（保留列表小组件的来源配置，重新登录后自然恢复）。 */
     fun clearSnapshot(context: Context) {
         synchronized(lock) {
-            prefs(context).edit()
+            val p = prefs(context)
+            val editor = p.edit()
                 .remove(KEY_SNAPSHOT)
                 .remove(KEY_PENDING_COMPLETIONS)
                 .remove(KEY_RECENTLY_COMPLETED)
                 .remove(KEY_OPTIMISTIC_QUICK_ADDS)
-                .commit()
+            for (key in p.all.keys) {
+                if (key.startsWith(KEY_CALENDAR_MONTH_PREFIX)) {
+                    editor.remove(key)
+                }
+            }
+            editor.commit()
         }
     }
 
@@ -148,6 +155,26 @@ internal object WidgetStore {
 
     fun deleteConfig(context: Context, appWidgetId: Int) {
         prefs(context).edit().remove(KEY_CONFIG_PREFIX + appWidgetId).apply()
+    }
+
+    // ---------------- 日历小组件当前浏览月份 ----------------
+
+    /** 返回日历小组件手动翻到的月份（YYYY-MM）；null 表示自动跟随账号时区的当前月。 */
+    fun getCalendarMonth(context: Context, appWidgetId: Int): String? =
+        prefs(context).getString(KEY_CALENDAR_MONTH_PREFIX + appWidgetId, null)
+
+    fun saveCalendarMonth(context: Context, appWidgetId: Int, yearMonth: String?) {
+        val editor = prefs(context).edit()
+        if (yearMonth.isNullOrBlank()) {
+            editor.remove(KEY_CALENDAR_MONTH_PREFIX + appWidgetId)
+        } else {
+            editor.putString(KEY_CALENDAR_MONTH_PREFIX + appWidgetId, yearMonth)
+        }
+        editor.commit()
+    }
+
+    fun deleteCalendarMonth(context: Context, appWidgetId: Int) {
+        prefs(context).edit().remove(KEY_CALENDAR_MONTH_PREFIX + appWidgetId).apply()
     }
 
     // ---------------- 勾选完成队列 ----------------

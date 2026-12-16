@@ -8,7 +8,12 @@ import type {
   TaskResponseDto,
 } from '@taskora/shared';
 
-import { buildWidgetSnapshot, WIDGET_SNAPSHOT_VERSION, type WidgetSnapshotLabels } from './snapshot';
+import {
+  buildWidgetSnapshot,
+  calendarWidgetEventWindow,
+  WIDGET_SNAPSHOT_VERSION,
+  type WidgetSnapshotLabels,
+} from './snapshot';
 
 const LABELS: WidgetSnapshotLabels = {
   today: '今天',
@@ -27,6 +32,10 @@ const LABELS: WidgetSnapshotLabels = {
   dueDaysLeft: '还剩 {n} 天',
   dueOverdue: '逾期 {n} 天',
   addTask: '添加任务',
+  calendar: '日历',
+  calendarToday: '今天',
+  calendarPrevious: '上个月',
+  calendarNext: '下个月',
 };
 
 const NOW = new Date('2026-12-15T04:00:00.000Z'); // 2026-12-15 12:00 Asia/Shanghai
@@ -278,5 +287,110 @@ describe('buildWidgetSnapshot', () => {
     const byId = new Map(snapshot.projects.map((p) => [p.id, p]));
     expect(byId.get('proj-future')?.later).toBe(true);
     expect(byId.get('proj-today')?.later).toBe(false);
+  });
+
+  it('构建日历小组件数据：weekStartsOn、窗口内已了结计划任务、下次预告与按天展开的外部日程', () => {
+    const activeRepeat = makeTask({
+      id: 't-repeat',
+      title: '每周周会',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-15T00:00:00.000Z',
+      repeatRule: { unit: 'week', interval: 1, anchor: 'scheduled' },
+      position: 'a0',
+    });
+    const completedInWindow = makeTask({
+      id: 't-done-1',
+      title: '已完成评审',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-10T00:00:00.000Z',
+      status: TaskStatus.COMPLETED,
+      position: 'a1',
+    });
+    const cancelledInWindow = makeTask({
+      id: 't-cancel-1',
+      title: '取消的会议',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-12T00:00:00.000Z',
+      status: TaskStatus.CANCELLED,
+      position: 'a2',
+    });
+    const completedTooOld = makeTask({
+      id: 't-done-old',
+      title: '一年前已完成',
+      start: Start.ANYTIME,
+      scheduledDate: '2025-12-01T00:00:00.000Z',
+      status: TaskStatus.COMPLETED,
+      position: 'a3',
+    });
+    const trashedCompleted = makeTask({
+      id: 't-trash-done',
+      title: '废纸篓里的已完成',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-15T00:00:00.000Z',
+      status: TaskStatus.COMPLETED,
+      trashedAt: '2026-12-15T01:00:00.000Z',
+      position: 'a4',
+    });
+
+    const snapshot = buildWidgetSnapshot({
+      tasks: [activeRepeat],
+      scheduledTasks: [
+        activeRepeat,
+        completedInWindow,
+        cancelledInWindow,
+        completedTooOld,
+        trashedCompleted,
+      ],
+      calendarEvents: [
+        {
+          id: 'ev-all-day',
+          subscriptionId: 'sub-1',
+          color: 'green',
+          title: '团建',
+          start: '2026-12-16',
+          end: '2026-12-18',
+          allDay: true,
+          location: null,
+        },
+        {
+          id: 'ev-timed',
+          subscriptionId: 'sub-2',
+          color: 'blue',
+          title: '产品同步',
+          start: '2026-12-15T06:00:00.000Z',
+          end: '2026-12-15T07:00:00.000Z',
+          allDay: false,
+          location: null,
+        },
+      ],
+      projects: [],
+      areas: [],
+      tags: [],
+      timeZone: 'Asia/Shanghai',
+      legacyDateTimeZone: 'Asia/Shanghai',
+      theme: 'light',
+      language: 'zh',
+      weekStartsOn: 0,
+      labels: LABELS,
+      now: NOW,
+    });
+
+    expect(snapshot.weekStartsOn).toBe(0);
+    expect(snapshot.calendarSettledTasks).toEqual([
+      { id: 't-done-1', title: '已完成评审', scheduledDate: '2026-12-10', status: 'COMPLETED' },
+      { id: 't-cancel-1', title: '取消的会议', scheduledDate: '2026-12-12', status: 'CANCELLED' },
+    ]);
+    expect(snapshot.repeatPreviews).toEqual([
+      { sourceTaskId: 't-repeat', title: '每周周会', date: '2026-12-22' },
+    ]);
+    expect(snapshot.calendarEvents).toEqual([
+      { id: 'ev-timed', title: '产品同步', date: '2026-12-15', color: 'blue' },
+      { id: 'ev-all-day', title: '团建', date: '2026-12-16', color: 'green' },
+      { id: 'ev-all-day', title: '团建', date: '2026-12-17', color: 'green' },
+    ]);
+
+    const [from, to] = calendarWidgetEventWindow('2026-12-15');
+    expect(from).toBe('2026-09-24');
+    expect(to).toBe('2027-05-07');
   });
 });

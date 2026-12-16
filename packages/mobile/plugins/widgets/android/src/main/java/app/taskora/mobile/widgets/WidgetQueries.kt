@@ -44,6 +44,10 @@ internal data class WidgetLabels(
     val dueDaysLeft: String = "{n}d left",
     val dueOverdue: String = "{n}d overdue",
     val addTask: String = "Add task",
+    val calendar: String = "Calendar",
+    val calendarToday: String = "Today",
+    val calendarPrevious: String = "Previous month",
+    val calendarNext: String = "Next month",
 )
 
 internal data class WidgetProject(
@@ -87,15 +91,73 @@ internal data class WidgetTask(
     val blocked: Boolean,
 )
 
+internal data class WidgetSettledTask(
+    val id: String,
+    val title: String,
+    val scheduledDate: String,
+    val status: String,
+)
+
+internal data class WidgetCalendarEvent(
+    val id: String,
+    val title: String,
+    val date: String,
+    val color: String,
+)
+
+internal data class WidgetRepeatPreview(
+    val sourceTaskId: String,
+    val title: String,
+    val date: String,
+)
+
+internal enum class CalendarChipKind {
+    EVENT,
+    TASK_ACTIVE,
+    TASK_DEADLINE_URGENT,
+    TASK_COMPLETED,
+    TASK_CANCELLED,
+    PREVIEW,
+}
+
+internal data class WidgetCalendarChip(
+    val kind: CalendarChipKind,
+    val title: String,
+    val colorKey: String? = null,
+)
+
+internal data class WidgetCalendarDayCell(
+    val dateYmd: String,
+    val dayOfMonth: Int,
+    val isToday: Boolean,
+    val outOfMonth: Boolean,
+    val chips: List<WidgetCalendarChip>,
+)
+
+internal data class WidgetCalendarMonthModel(
+    val year: Int,
+    val month: Int,
+    val yearMonth: String,
+    val todayYmd: String,
+    val isCurrentMonth: Boolean,
+    val periodLabel: String,
+    val weekdayLabels: List<String>,
+    val cells: List<WidgetCalendarDayCell>,
+)
+
 internal data class WidgetSnapshot(
     val timeZone: String,
     val theme: String,
     val language: String,
+    val weekStartsOn: Int,
     val labels: WidgetLabels,
     val projects: List<WidgetProject>,
     val areas: List<WidgetArea>,
     val tags: List<WidgetTag>,
     val tasks: List<WidgetTask>,
+    val calendarSettledTasks: List<WidgetSettledTask>,
+    val calendarEvents: List<WidgetCalendarEvent>,
+    val repeatPreviews: List<WidgetRepeatPreview>,
 )
 
 /** 列表行渲染所需的纯展示数据（视觉结构对齐应用内 TaskItem）。 */
@@ -159,6 +221,10 @@ internal object WidgetQueries {
                     dueDaysLeft = labelsObj.optNonEmptyString("dueDaysLeft", "{n}d left"),
                     dueOverdue = labelsObj.optNonEmptyString("dueOverdue", "{n}d overdue"),
                     addTask = labelsObj.optNonEmptyString("addTask", "Add task"),
+                    calendar = labelsObj.optNonEmptyString("calendar", "Calendar"),
+                    calendarToday = labelsObj.optNonEmptyString("calendarToday", "Today"),
+                    calendarPrevious = labelsObj.optNonEmptyString("calendarPrevious", "Previous month"),
+                    calendarNext = labelsObj.optNonEmptyString("calendarNext", "Next month"),
                 )
             } else {
                 WidgetLabels()
@@ -249,15 +315,75 @@ internal object WidgetQueries {
                 }
             }
 
+            val calendarSettledTasks = mutableListOf<WidgetSettledTask>()
+            val settledArr = root.optJSONArray("calendarSettledTasks")
+            if (settledArr != null) {
+                for (i in 0 until settledArr.length()) {
+                    val s = settledArr.optJSONObject(i) ?: continue
+                    val id = s.optStringOrNull("id") ?: continue
+                    val scheduledDate = s.optStringOrNull("scheduledDate") ?: continue
+                    calendarSettledTasks.add(
+                        WidgetSettledTask(
+                            id = id,
+                            title = s.optStringOrNull("title") ?: "",
+                            scheduledDate = scheduledDate,
+                            status = s.optNonEmptyString("status", "COMPLETED"),
+                        ),
+                    )
+                }
+            }
+
+            val calendarEvents = mutableListOf<WidgetCalendarEvent>()
+            val eventsArr = root.optJSONArray("calendarEvents")
+            if (eventsArr != null) {
+                for (i in 0 until eventsArr.length()) {
+                    val e = eventsArr.optJSONObject(i) ?: continue
+                    val id = e.optStringOrNull("id") ?: continue
+                    val date = e.optStringOrNull("date") ?: continue
+                    calendarEvents.add(
+                        WidgetCalendarEvent(
+                            id = id,
+                            title = e.optStringOrNull("title") ?: "",
+                            date = date,
+                            color = e.optNonEmptyString("color", "blue"),
+                        ),
+                    )
+                }
+            }
+
+            val repeatPreviews = mutableListOf<WidgetRepeatPreview>()
+            val previewsArr = root.optJSONArray("repeatPreviews")
+            if (previewsArr != null) {
+                for (i in 0 until previewsArr.length()) {
+                    val p = previewsArr.optJSONObject(i) ?: continue
+                    val sourceTaskId = p.optStringOrNull("sourceTaskId") ?: continue
+                    val date = p.optStringOrNull("date") ?: continue
+                    repeatPreviews.add(
+                        WidgetRepeatPreview(
+                            sourceTaskId = sourceTaskId,
+                            title = p.optStringOrNull("title") ?: "",
+                            date = date,
+                        ),
+                    )
+                }
+            }
+
+            val rawWeekStart = root.optInt("weekStartsOn", 1)
+            val weekStartsOn = if (rawWeekStart == 0) 0 else 1
+
             WidgetSnapshot(
                 timeZone = root.optNonEmptyString("timeZone", TimeZone.getDefault().id),
                 theme = root.optNonEmptyString("theme", "system"),
                 language = root.optNonEmptyString("language", "zh"),
+                weekStartsOn = weekStartsOn,
                 labels = labels,
                 projects = projects,
                 areas = areas,
                 tags = tags,
                 tasks = tasks,
+                calendarSettledTasks = calendarSettledTasks,
+                calendarEvents = calendarEvents,
+                repeatPreviews = repeatPreviews,
             )
         } catch (_: Exception) {
             null
@@ -638,6 +764,218 @@ internal object WidgetQueries {
         }
     }
 
+    /** 构建 6×7 月历网格模型（与前端 Calendar / CalendarDayCell 口径一致）。 */
+    fun buildCalendarMonth(
+        context: Context,
+        snapshot: WidgetSnapshot,
+        viewedYearMonth: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): WidgetCalendarMonthModel {
+        val (todayYmd, _) = todayAndTomorrow(snapshot.timeZone, nowMs)
+        val todayParts = parseYearMonth(todayYmd.take(7)) ?: (2026 to 1)
+        val (year, month) = parseYearMonth(viewedYearMonth) ?: todayParts
+        val isCurrentMonth = (year == todayParts.first && month == todayParts.second)
+        val yearMonth = formatYearMonth(year, month)
+
+        // 构建 42 个日期格（6 周 × 7 天），对齐 buildMonthCells(anchor, weekStartsOn)
+        val cursor = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, 1, 0, 0, 0)
+        }
+        val firstDow0 = cursor.get(Calendar.DAY_OF_WEEK) - 1 // 0=周日..6=周六
+        val shift = (firstDow0 - snapshot.weekStartsOn + 7) % 7
+        cursor.add(Calendar.DAY_OF_MONTH, -shift)
+
+        val gridDates = ArrayList<Triple<String, Int, Boolean>>(42)
+        for (i in 0 until 42) {
+            val ymd = formatYmd(cursor)
+            val cellMonth = cursor.get(Calendar.MONTH) + 1
+            val dayOfMonth = cursor.get(Calendar.DAY_OF_MONTH)
+            gridDates.add(Triple(ymd, dayOfMonth, cellMonth != month))
+            cursor.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val gridFrom = gridDates.first().first
+        val gridTo = gridDates.last().first
+
+        // 按日期分桶：1. 外部日程 -> 2. 活跃任务（含乐观快速添加） -> 3. 已了结任务（含列表小组件刚勾选完成） -> 4. 重复下次预告
+        val eventsByDate = HashMap<String, MutableList<WidgetCalendarChip>>()
+        for (ev in snapshot.calendarEvents) {
+            if (ev.date < gridFrom || ev.date > gridTo) continue
+            eventsByDate.getOrPut(ev.date) { mutableListOf() }.add(
+                WidgetCalendarChip(
+                    kind = CalendarChipKind.EVENT,
+                    title = ev.title.ifBlank { "—" },
+                    colorKey = ev.color,
+                ),
+            )
+        }
+
+        val hiddenCompletedIds = WidgetStore.hiddenCompletedTaskIds(context)
+        val seenTaskIds = HashSet<String>()
+        val activeByDate = HashMap<String, MutableList<WidgetCalendarChip>>()
+        val settledByDate = HashMap<String, MutableList<WidgetCalendarChip>>()
+
+        for (task in snapshot.tasks) {
+            seenTaskIds.add(task.id)
+            val date = task.scheduledDate ?: continue
+            if (date < gridFrom || date > gridTo) continue
+            val label = task.title.ifBlank { "—" }
+            if (task.id in hiddenCompletedIds) {
+                // 在列表小组件刚勾选完成的任务，在日历网格里立即转为已了结淡化色块（与前端一致）
+                settledByDate.getOrPut(date) { mutableListOf() }.add(
+                    WidgetCalendarChip(kind = CalendarChipKind.TASK_COMPLETED, title = label),
+                )
+            } else {
+                val urgent = task.dueDate != null && task.dueDate <= todayYmd
+                activeByDate.getOrPut(date) { mutableListOf() }.add(
+                    WidgetCalendarChip(
+                        kind = if (urgent) CalendarChipKind.TASK_DEADLINE_URGENT else CalendarChipKind.TASK_ACTIVE,
+                        title = label,
+                    ),
+                )
+            }
+        }
+
+        // 合并 App 外快速添加的乐观任务
+        for (draft in WidgetStore.getOptimisticQuickAdds(context)) {
+            val id = draft.optStringOrNull("id") ?: continue
+            if (id in seenTaskIds) continue
+            val whenObj = draft.optJSONObject("when")
+            if (whenObj?.optStringOrNull("type") != "date") continue
+            val date = whenObj.optStringOrNull("date") ?: continue
+            if (date < gridFrom || date > gridTo) continue
+            val title = draft.optStringOrNull("title")?.trim().orEmpty()
+            if (title.isEmpty()) continue
+            seenTaskIds.add(id)
+            if (id in hiddenCompletedIds) {
+                settledByDate.getOrPut(date) { mutableListOf() }.add(
+                    WidgetCalendarChip(kind = CalendarChipKind.TASK_COMPLETED, title = title),
+                )
+            } else {
+                val dueDate = draft.optStringOrNull("dueDate")
+                val urgent = dueDate != null && dueDate <= todayYmd
+                activeByDate.getOrPut(date) { mutableListOf() }.add(
+                    WidgetCalendarChip(
+                        kind = if (urgent) CalendarChipKind.TASK_DEADLINE_URGENT else CalendarChipKind.TASK_ACTIVE,
+                        title = title,
+                    ),
+                )
+            }
+        }
+
+        for (task in snapshot.calendarSettledTasks) {
+            if (task.id in seenTaskIds) continue
+            if (task.scheduledDate < gridFrom || task.scheduledDate > gridTo) continue
+            val kind = if (task.status == "CANCELLED") {
+                CalendarChipKind.TASK_CANCELLED
+            } else {
+                CalendarChipKind.TASK_COMPLETED
+            }
+            settledByDate.getOrPut(task.scheduledDate) { mutableListOf() }.add(
+                WidgetCalendarChip(kind = kind, title = task.title.ifBlank { "—" }),
+            )
+        }
+
+        val previewsByDate = HashMap<String, MutableList<WidgetCalendarChip>>()
+        for (preview in snapshot.repeatPreviews) {
+            // 跨天未开 App 时，不晚于今天的下次预告自动隐藏（对齐 CONTEXT.md）
+            if (preview.date <= todayYmd) continue
+            if (preview.date < gridFrom || preview.date > gridTo) continue
+            previewsByDate.getOrPut(preview.date) { mutableListOf() }.add(
+                WidgetCalendarChip(
+                    kind = CalendarChipKind.PREVIEW,
+                    title = preview.title.ifBlank { "—" },
+                ),
+            )
+        }
+
+        val cells = gridDates.map { (ymd, dayOfMonth, outOfMonth) ->
+            val chips = ArrayList<WidgetCalendarChip>()
+            eventsByDate[ymd]?.let { chips.addAll(it) }
+            activeByDate[ymd]?.let { chips.addAll(it) }
+            settledByDate[ymd]?.let { chips.addAll(it) }
+            previewsByDate[ymd]?.let { chips.addAll(it) }
+            WidgetCalendarDayCell(
+                dateYmd = ymd,
+                dayOfMonth = dayOfMonth,
+                isToday = ymd == todayYmd,
+                outOfMonth = outOfMonth,
+                chips = chips,
+            )
+        }
+
+        return WidgetCalendarMonthModel(
+            year = year,
+            month = month,
+            yearMonth = yearMonth,
+            todayYmd = todayYmd,
+            isCurrentMonth = isCurrentMonth,
+            periodLabel = formatCalendarPeriodLabel(year, month, snapshot.language),
+            weekdayLabels = narrowWeekdayLabels(snapshot.weekStartsOn, snapshot.language),
+            cells = cells,
+        )
+    }
+
+    fun parseYearMonth(ym: String?): Pair<Int, Int>? {
+        if (ym.isNullOrBlank()) return null
+        val parts = ym.split("-")
+        if (parts.size != 2) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (y < 1970 || y > 2999 || m !in 1..12) return null
+        return y to m
+    }
+
+    fun formatYearMonth(year: Int, month: Int): String =
+        String.format(Locale.US, "%04d-%02d", year, month)
+
+    fun shiftYearMonth(year: Int, month: Int, deltaMonths: Int): Pair<Int, Int> {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, 1, 0, 0, 0)
+            add(Calendar.MONTH, deltaMonths)
+        }
+        return cal.get(Calendar.YEAR) to (cal.get(Calendar.MONTH) + 1)
+    }
+
+    fun formatCalendarPeriodLabel(year: Int, month: Int, language: String): String {
+        return if (language.startsWith("zh")) {
+            "${year}年${month}月"
+        } else {
+            val months = arrayOf(
+                "January", "February", "March", "April", "May", "June",
+                "July", "August", "September", "October", "November", "December",
+            )
+            val m = months.getOrNull(month - 1) ?: month.toString()
+            "$m $year"
+        }
+    }
+
+    fun narrowWeekdayLabels(weekStartsOn: Int, language: String): List<String> {
+        val base = if (language.startsWith("zh")) {
+            listOf("日", "一", "二", "三", "四", "五", "六")
+        } else {
+            listOf("S", "M", "T", "W", "T", "F", "S")
+        }
+        val start = if (weekStartsOn == 0) 0 else 1
+        return List(7) { idx -> base[(start + idx) % 7] }
+    }
+
+    /** 日历订阅颜色键（对齐 packages/ui/src/components/calendar/calendarColors.ts）。 */
+    fun calendarEventColorInt(context: Context, colorKey: String?): Int {
+        val resId = when (colorKey) {
+            "green" -> R.color.widget_cal_sub_green
+            "orange" -> R.color.widget_cal_sub_orange
+            "purple" -> R.color.widget_cal_sub_purple
+            "red" -> R.color.widget_cal_sub_red
+            "teal" -> R.color.widget_cal_sub_teal
+            "pink" -> R.color.widget_cal_sub_pink
+            "yellow" -> R.color.widget_cal_sub_yellow
+            else -> R.color.widget_cal_sub_blue
+        }
+        return ContextCompat.getColor(context, resId)
+    }
+
     fun parseHexColor(raw: String?): Int? {
         if (raw.isNullOrBlank()) return null
         return try {
@@ -647,7 +985,7 @@ internal object WidgetQueries {
         }
     }
 
-    private fun defaultLabels(context: Context): WidgetLabels {
+    fun defaultLabels(context: Context): WidgetLabels {
         val isZh = Locale.getDefault().language.startsWith("zh")
         return if (isZh) {
             WidgetLabels(
@@ -667,6 +1005,10 @@ internal object WidgetQueries {
                 dueDaysLeft = "还剩 {n} 天",
                 dueOverdue = "逾期 {n} 天",
                 addTask = "添加任务",
+                calendar = "日历",
+                calendarToday = "今天",
+                calendarPrevious = "上个月",
+                calendarNext = "下个月",
             )
         } else {
             WidgetLabels(configureTitle = context.getString(R.string.widget_config_title))

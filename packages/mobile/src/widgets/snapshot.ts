@@ -8,8 +8,9 @@
  * - 预先按 Effective Tags + Nested Tags 展开 `matchedTagIds`，让原生侧 O(1) 判定命中。
  */
 
-import { sortByEffectivePosition } from '@taskora/engine';
+import { buildRepeatPreviews, sortByEffectivePosition } from '@taskora/engine';
 import {
+  addCalendarDays,
   calendarDateKey,
   instantDateKey,
   isLaterProject,
@@ -17,14 +18,37 @@ import {
   ProjectStatus,
   TaskStatus,
   type AreaResponseDto,
+  type CalendarColor,
+  type CalendarEventDto,
   type ProjectResponseDto,
   type Start,
   type TagResponseDto,
   type TaskResponseDto,
 } from '@taskora/shared';
-import type { Language, ThemeMode } from '@taskora/api';
+import {
+  groupCalendarEventsByDay,
+  type Language,
+  type ThemeMode,
+  type WeekStartsOn,
+} from '@taskora/api';
 
 export const WIDGET_SNAPSHOT_VERSION = 1;
+
+/** 日历小组件纳入已了结任务的日期窗口（以今天为中心前后各 180 天，避免历史日志撑大快照）。 */
+const CALENDAR_SETTLED_WINDOW_DAYS = 180;
+
+/**
+ * 日历小组件拉取与展开外部日程（Calendar Event）的日期窗口：
+ * 覆盖前 2 个月至后 4 个月的完整 6 周月网格（含跨月首尾填充日）。
+ */
+export function calendarWidgetEventWindow(todayKey: string): [string, string] {
+  const [y, m] = todayKey.split('-').map(Number);
+  const startMonth = new Date(Date.UTC(y, m - 1 - 2, 1));
+  const endMonth = new Date(Date.UTC(y, m - 1 + 5, 0)); // +4 个月的最后一天
+  const fmt = (d: Date) =>
+    `${String(d.getUTCFullYear()).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  return [addCalendarDays(fmt(startMonth), -7), addCalendarDays(fmt(endMonth), 7)];
+}
 
 export interface WidgetSnapshotLabels {
   today: string;
@@ -43,6 +67,10 @@ export interface WidgetSnapshotLabels {
   dueDaysLeft: string;
   dueOverdue: string;
   addTask: string;
+  calendar: string;
+  calendarToday: string;
+  calendarPrevious: string;
+  calendarNext: string;
 }
 
 export interface WidgetSnapshotProject {
@@ -86,16 +114,43 @@ export interface WidgetSnapshotTask {
   blocked: boolean;
 }
 
+/** 日历小组件展示的已了结（Completed / Cancelled）计划日期任务。 */
+export interface WidgetSnapshotSettledTask {
+  id: string;
+  title: string;
+  scheduledDate: string;
+  status: 'COMPLETED' | 'CANCELLED';
+}
+
+/** 日历小组件展示的外部订阅日程（已按账号时区展开到每一天，排在任务之前）。 */
+export interface WidgetSnapshotCalendarEvent {
+  id: string;
+  title: string;
+  date: string;
+  color: CalendarColor;
+}
+
+/** 日历小组件展示的重复下次预告（Repeat Preview，排在任务之后）。 */
+export interface WidgetSnapshotRepeatPreview {
+  sourceTaskId: string;
+  title: string;
+  date: string;
+}
+
 export interface WidgetSnapshot {
   v: typeof WIDGET_SNAPSHOT_VERSION;
   timeZone: string;
   theme: ThemeMode;
   language: Language;
+  weekStartsOn: WeekStartsOn;
   labels: WidgetSnapshotLabels;
   projects: WidgetSnapshotProject[];
   areas: WidgetSnapshotArea[];
   tags: WidgetSnapshotTag[];
   tasks: WidgetSnapshotTask[];
+  calendarSettledTasks: WidgetSnapshotSettledTask[];
+  calendarEvents: WidgetSnapshotCalendarEvent[];
+  repeatPreviews: WidgetSnapshotRepeatPreview[];
 }
 
 export interface SubtaskProgress {
@@ -105,6 +160,10 @@ export interface SubtaskProgress {
 
 export interface WidgetSnapshotInput {
   tasks: readonly TaskResponseDto[];
+  /** 全部未进 Trash、带计划日期的任务（含已了结），供日历小组件渲染已了结色块与重复下次预告。 */
+  scheduledTasks?: readonly TaskResponseDto[];
+  /** 当前窗口内启用订阅的日程（Calendar Event），离线或无订阅时为空。 */
+  calendarEvents?: readonly CalendarEventDto[];
   projects: readonly ProjectResponseDto[];
   areas: readonly AreaResponseDto[];
   tags: readonly TagResponseDto[];
@@ -115,6 +174,7 @@ export interface WidgetSnapshotInput {
   legacyDateTimeZone: string;
   theme: ThemeMode;
   language: Language;
+  weekStartsOn?: WeekStartsOn;
   labels: WidgetSnapshotLabels;
   now?: Date;
 }
@@ -210,11 +270,64 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
     };
   });
 
+  // 日历小组件数据：已了结的计划日期任务（前后 180 天）、重复下次预告、外部订阅日程。
+  const scheduledSource = input.scheduledTasks ?? input.tasks;
+  const nonTrashedScheduled = sortByEffectivePosition(
+    scheduledSource.filter((task) => task.trashedAt == null && task.scheduledDate != null),
+  );
+  const settledFrom = addCalendarDays(todayKey, -CALENDAR_SETTLED_WINDOW_DAYS);
+  const settledTo = addCalendarDays(todayKey, CALENDAR_SETTLED_WINDOW_DAYS);
+  const calendarSettledTasks: WidgetSnapshotSettledTask[] = [];
+  for (const task of nonTrashedScheduled) {
+    if (task.status !== TaskStatus.COMPLETED && task.status !== TaskStatus.CANCELLED) continue;
+    const dateKey = calendarDateKey(task.scheduledDate!, input.legacyDateTimeZone);
+    if (dateKey < settledFrom || dateKey > settledTo) continue;
+    calendarSettledTasks.push({
+      id: task.id,
+      title: task.title,
+      scheduledDate: dateKey,
+      status: task.status,
+    });
+  }
+
+  const repeatPreviews: WidgetSnapshotRepeatPreview[] = buildRepeatPreviews(nonTrashedScheduled, {
+    timeZone: input.timeZone,
+    legacyDateTimeZone: input.legacyDateTimeZone,
+    now,
+  }).map((preview) => ({
+    sourceTaskId: preview.sourceTaskId,
+    title: preview.title,
+    date: preview.dateKey,
+  }));
+
+  const calendarEvents: WidgetSnapshotCalendarEvent[] = [];
+  if (input.calendarEvents && input.calendarEvents.length > 0) {
+    const [eventsFrom, eventsTo] = calendarWidgetEventWindow(todayKey);
+    const byDay = groupCalendarEventsByDay(
+      input.calendarEvents,
+      eventsFrom,
+      eventsTo,
+      input.timeZone,
+    );
+    const sortedDays = Array.from(byDay.keys()).sort();
+    for (const day of sortedDays) {
+      for (const entry of byDay.get(day) ?? []) {
+        calendarEvents.push({
+          id: entry.event.id,
+          title: entry.event.title,
+          date: day,
+          color: entry.event.color,
+        });
+      }
+    }
+  }
+
   return {
     v: WIDGET_SNAPSHOT_VERSION,
     timeZone: input.timeZone,
     theme: input.theme,
     language: input.language,
+    weekStartsOn: input.weekStartsOn ?? 1,
     labels: input.labels,
     projects: snapshotProjects,
     areas: sortedAreas.map((area) => ({ id: area.id, title: area.title })),
@@ -225,5 +338,8 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
       parentId: tag.parentId ?? null,
     })),
     tasks: snapshotTasks,
+    calendarSettledTasks,
+    calendarEvents,
+    repeatPreviews,
   };
 }

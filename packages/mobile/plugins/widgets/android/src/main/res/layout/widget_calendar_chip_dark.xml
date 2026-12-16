@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_calendar_chip_text"
+    android:layout_width="match_parent"
+    android:layout_height="13dp"
+    android:layout_marginTop="1dp"
+    android:background="@drawable/widget_calendar_chip_task_dark"
+    android:ellipsize="none"
+    android:gravity="center_vertical"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:paddingStart="2dp"
+    android:paddingEnd="2dp"
+    android:singleLine="true"
+    android:textColor="@color/widget_fg_dark"
+    android:textSize="9.5sp" />
