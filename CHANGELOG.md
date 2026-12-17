@@ -10,6 +10,44 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.2.0] - 2026-12-17
+
+本版新增可选的智能列表与外部 Agent 接入（个人访问令牌、MCP 服务器、CLI 与 Agent Skill），安卓新增桌面月历小组件，并补齐设计系统文档与两处修复。
+
+### Added
+
+- **shared/api/backend/engine/ui/mobile**: 智能列表 (#265) — 可选功能 `smartLists`（默认关闭）提供受同步的规则任务视图：
+  `SmartList` 为独立同步实体（协议 v8，不提高最低协议版本；Local Replica 22→23、Prisma
+  `20261216120000_smart_lists`），保存名称、精选图标与校色、排序、侧边栏计数开关与可视化嵌套布尔规则树
+  （`AND` / `OR` / `NOT`，最大深度 4、最多 50 节点，涵盖 Effective Tags、Start / 稍后状态、计划 / 截止日期、
+  归属、任务属性与文本、依赖阻塞 7 类维度）。仅匹配未了结、未进 Trash 的任务，引用失效实体运行时按未命中处理；
+  直接列于侧边栏与手机首页，接入 Quick Find、`.taskora` Data Package、Assistant、MCP 与 `taskora smart-list` CLI，
+  关闭功能时仅隐藏入口、不改写已存数据。
+
+- **api/backend/ui/mobile/cli**: 个人访问令牌、MCP 服务器、CLI 与 Agent Skill (#264) — 新增按权限范围
+  （read / write / admin）约束的个人访问令牌（敏感路由隔离，设置页「外部接入」可创建 / 列表 / 吊销并复制配置），
+  后端在 `/api/v1/mcp` 提供无状态 Streamable HTTP MCP 服务器，与内置 Assistant 共用一套工具目录；新增
+  `@maplume/taskora-cli`（`taskora` 命令，直连 REST、支持 `--json` 与多 profile）与标准 Agent Skill
+  （`taskora skill install` 一键安装），`v*` tag 经 `cli-release.yml` 自动发布到 npm。
+
+- **mobile**: Android 桌面月历小组件 (#267) — 新增免配置的 6×7 月历网格小组件，复用 `WidgetSnapshot` 与账号时区
+  午夜闹钟展示任务、外部日历日程、已了结任务与重复预告，样式对齐应用内 Calendar；按实例持久化翻月位置，
+  点击日期 / 头部经深链直达对应日期或月份面板。
+
+### Changed
+
+- **docs/ui**: 设计系统指南与暗色文字色 token (#266) — 新增 `DESIGN.md` 作为 token、组件与无障碍的单一事实来源；
+  拆分暗色模式主色 / 危险色的文字 token 与实色填充以通过 WCAG AA 对比度，替换 `Switch` 的 `transition-all`，
+  并将依赖图与进度环颜色对齐语义 token。
+
+### Fixed
+
+- **mobile**: 列表小组件空元数据与任务行样式 (#263) — 安全解析可空的小组件 JSON 字段，避免显示字面量
+  "null"；安卓小组件任务行改为对齐应用内 `TaskItem` 的视觉与状态（含图标、日期 chip 与锁定 / Someday 复选框）。
+
+- **ui**: 依赖图未定位节点导致画布漂移 (#262) — 在会话内锚定未定位任务，边 / 任务变化不再重跑 Dagre 布局；
+  拖拽、新建、连线与断连时冻结其余未定位节点为坐标，并批量提交图坐标更新。
+
 ## [1.1.0] - 2026-12-15
 
 本版新增可选的看板视图、任务依赖与依赖图，以及安卓桌面列表小组件（均可在「设置 → 功能」开启）；

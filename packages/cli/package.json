@@ -1,6 +1,6 @@
 {
   "name": "@maplume/taskora-cli",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Command-line interface and Agent Skill installer for Taskora",
   "license": "MIT",
   "repository": {
