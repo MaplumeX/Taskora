@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/MaplumeX/Taskora.git",
+    "url": "git+https://github.com/MaplumeX/Taskora.git",
     "directory": "packages/cli"
   },
   "homepage": "https://github.com/MaplumeX/Taskora#readme",
@@ -14,7 +14,7 @@
   },
   "type": "module",
   "bin": {
-    "taskora": "./dist/cli.mjs"
+    "taskora": "dist/cli.mjs"
   },
   "files": [
     "dist",
