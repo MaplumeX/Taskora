@@ -10,6 +10,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.2.1] - 2026-12-17
+
+本版修复 CLI npm 包元数据（`taskora` 可执行入口在 npm 11 下被移除的问题），并让 CLI 发布流水线
+支持手动触发与新版 npm。
+
+### Changed
+
+- **ci**: `cli-release.yml` 增加 `workflow_dispatch`（可指定待发布版本）并在发布前安装最新 npm，
+  以兼容 OIDC 可信发布与 dist-tag。
+
+### Fixed
+
+- **cli**: 规范 `@maplume/taskora-cli` 的 npm 元数据 — `bin.taskora` 由 `./dist/cli.mjs` 改为
+  `dist/cli.mjs`（npm 11 会移除带 `./` 前缀的非法脚本路径，导致发布包丢失 `taskora` 命令）；
+  `repository.url` 规范为 `git+https://github.com/MaplumeX/Taskora.git`。
+
 ## [1.2.0] - 2026-12-17
 
 本版新增可选的智能列表与外部 Agent 接入（个人访问令牌、MCP 服务器、CLI 与 Agent Skill），安卓新增桌面月历小组件，并补齐设计系统文档与两处修复。
