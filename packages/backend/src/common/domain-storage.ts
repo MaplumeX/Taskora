@@ -7,7 +7,7 @@
  * SyncHubService.writeAsHub，由 hub 的实体编解码器落成 Postgres 存储形态。
  */
 
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { canonicalRepeatRule } from '@taskora/engine';
 import type { RepeatRule } from '@taskora/shared';
 
@@ -59,7 +59,11 @@ export function calendarContextFor(prisma: PrismaService, userId: string) {
 }
 
 /** 一批项目的进度计数所需的任务字段（规则见 domain countProjectTasks）。 */
-export function countedTasksOf(prisma: PrismaService, userId: string, projectIds: string[]) {
+export function countedTasksOf(
+  prisma: Pick<PrismaClient, 'task'>,
+  userId: string,
+  projectIds: string[],
+) {
   return prisma.task.findMany({
     where: { userId, projectId: { in: projectIds }, trashedAt: null },
     select: { projectId: true, status: true, trashedAt: true },

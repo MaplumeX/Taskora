@@ -1,8 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
 
+import { countProjectTasks } from '@taskora/engine';
 import type { ChangeAction, ChangeEntity } from '@taskora/shared';
 
 import { ChangeEventHub } from './change-event-hub.service';
+import { countedTasksOf } from '../common/domain-storage';
 import { settledToCompletedAt, withRepeatRuleDto } from '../tasks/task-dto.mapper';
 import { withReviewDto } from '../common/review-dto';
 
@@ -430,9 +432,20 @@ export class ChangeEventCollector {
         settledAt: Date | null;
       });
     } else if (entity === 'project') {
-      // Project 的 repeatRule / reviewInterval 同为 TEXT JSON 列
+      // Project 的 repeatRule / reviewInterval 同为 TEXT JSON 列；
+      // taskTotalCount / taskCompletedCount 为派生计数，与 ProjectsService.withCounts 同口径补齐，
+      // 否则 SSE 事件写入客户端缓存后会清空项目进度环。
       const projectRow = row as { repeatRule: string | null; reviewInterval: string | null };
-      data = { ...withReviewDto(withRepeatRuleDto(projectRow)), tags };
+      const counts = countProjectTasks(
+        [id],
+        await countedTasksOf(this.base, userId, [id]),
+      ).get(id)!;
+      data = {
+        ...withReviewDto(withRepeatRuleDto(projectRow)),
+        tags,
+        taskTotalCount: counts.total,
+        taskCompletedCount: counts.completed,
+      };
     } else if (entity === 'area') {
       data = { ...withReviewDto(row as { reviewInterval: string | null }), tags };
     } else if (entity === 'subtask') {

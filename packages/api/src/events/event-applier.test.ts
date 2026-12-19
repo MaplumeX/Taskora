@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { HeadingStatus, ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import { HeadingStatus, ProjectStatus, ProjectViewMode, Start, TaskStatus } from '@taskora/shared';
 import type {
   AreaResponseDto,
   ChangeEvent,
@@ -598,5 +598,99 @@ describe('applyChangeEvents — 有效 Tag（ADR 2026-10-01-effective-tags）', 
       queryClient.getQueryState(taskKeys.list(params))?.isInvalidated;
     expect(invalidated({ tagId: 'work' })).toBe(true);
     expect(invalidated({ view: 'today' })).toBe(false);
+  });
+});
+
+describe('applyChangeEvents — 项目进度计数合并', () => {
+  let queryClient: QueryClient;
+  beforeEach(() => {
+    queryClient = new QueryClient();
+  });
+  afterEach(() => {
+    queryClient.clear();
+  });
+
+  const makeProject = (overrides: Partial<ProjectResponseDto> = {}): ProjectResponseDto => ({
+    id: 'p1',
+    title: 'P',
+    notes: null,
+    areaId: null,
+    status: ProjectStatus.ACTIVE,
+    start: Start.ANYTIME,
+    viewMode: ProjectViewMode.LIST,
+    taskTotalCount: 5,
+    taskCompletedCount: 3,
+    scheduledDate: null,
+    dueDate: null,
+    completedAt: null,
+    trashedAt: null,
+    tags: [],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  });
+
+  const withoutCounts = (project: ProjectResponseDto): Partial<ProjectResponseDto> =>
+    Object.fromEntries(
+      Object.entries(project).filter(
+        ([key]) => key !== 'taskTotalCount' && key !== 'taskCompletedCount',
+      ),
+    );
+
+  it('preserves cached taskTotalCount and taskCompletedCount when an updated project event omits them', () => {
+    const cached = makeProject();
+    queryClient.setQueryData(projectKeys.all, [cached]);
+    queryClient.setQueryData(projectKeys.detail('p1'), cached);
+
+    const partial = withoutCounts(makeProject({ viewMode: ProjectViewMode.BOARD }));
+    applyChangeEvents(queryClient, [event('project', 'p1', 'updated', partial)]);
+
+    expect(queryClient.getQueryData<ProjectResponseDto[]>(projectKeys.all)?.[0]).toMatchObject({
+      viewMode: ProjectViewMode.BOARD,
+      taskTotalCount: 5,
+      taskCompletedCount: 3,
+    });
+    expect(queryClient.getQueryData<ProjectResponseDto>(projectKeys.detail('p1'))).toMatchObject({
+      viewMode: ProjectViewMode.BOARD,
+      taskTotalCount: 5,
+      taskCompletedCount: 3,
+    });
+  });
+
+  it('defaults missing counts to 0 for a created project with no cached entry', () => {
+    queryClient.setQueryData(projectKeys.all, []);
+
+    const partial = withoutCounts(makeProject({ id: 'p-new' }));
+    applyChangeEvents(queryClient, [event('project', 'p-new', 'created', partial)]);
+
+    expect(queryClient.getQueryData<ProjectResponseDto[]>(projectKeys.all)?.[0]).toMatchObject({
+      id: 'p-new',
+      taskTotalCount: 0,
+      taskCompletedCount: 0,
+    });
+  });
+
+  it('updates both list and detail caches when incoming project event includes finite numeric counts', () => {
+    const cached = makeProject({ taskTotalCount: 5, taskCompletedCount: 3 });
+    queryClient.setQueryData(projectKeys.all, [cached]);
+    queryClient.setQueryData(projectKeys.detail('p1'), cached);
+
+    const incoming = makeProject({
+      viewMode: ProjectViewMode.GRAPH,
+      taskTotalCount: 8,
+      taskCompletedCount: 4,
+    });
+    applyChangeEvents(queryClient, [event('project', 'p1', 'updated', incoming)]);
+
+    expect(queryClient.getQueryData<ProjectResponseDto[]>(projectKeys.all)?.[0]).toMatchObject({
+      viewMode: ProjectViewMode.GRAPH,
+      taskTotalCount: 8,
+      taskCompletedCount: 4,
+    });
+    expect(queryClient.getQueryData<ProjectResponseDto>(projectKeys.detail('p1'))).toMatchObject({
+      viewMode: ProjectViewMode.GRAPH,
+      taskTotalCount: 8,
+      taskCompletedCount: 4,
+    });
   });
 });
