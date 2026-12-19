@@ -379,6 +379,32 @@ integrationDescribe('Change Events (service-level integration)', () => {
     expect(batch[0]).toMatchObject({ action: 'created', id: taskId });
   });
 
+  it('includes taskTotalCount and taskCompletedCount when emitting project updates', async () => {
+    const project = await projects.create(userId, { title: 'Progress project' });
+    await tasks.create(userId, { title: 'Active task', projectId: project.id });
+    const completed = await tasks.create(userId, { title: 'Completed task', projectId: project.id });
+    const cancelled = await tasks.create(userId, { title: 'Cancelled task', projectId: project.id });
+    const trashed = await tasks.create(userId, { title: 'Trashed task', projectId: project.id });
+    await tasks.complete(userId, completed.id);
+    await tasks.cancel(userId, cancelled.id);
+    await tasks.remove(userId, trashed.id);
+    await drain();
+
+    await projects.update(userId, project.id, { viewMode: 'BOARD' });
+
+    const batch = await drainWhere((e) => e.entity === 'project' && e.id === project.id);
+    expect(batch).toHaveLength(1);
+    expect(batch[0]).toMatchObject({
+      action: 'updated',
+      id: project.id,
+      data: {
+        viewMode: 'BOARD',
+        taskTotalCount: 3,
+        taskCompletedCount: 2,
+      },
+    });
+  });
+
   it('keeps seqs strictly increasing across a mixed workload', async () => {
     const t = await tasks.create(userId, { title: 'Seq probe' });
     await tasks.update(userId, t.id, { title: 'Seq probe 2' });

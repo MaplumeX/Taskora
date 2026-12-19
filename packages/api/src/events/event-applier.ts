@@ -77,8 +77,8 @@ export function applyChangeEvents(queryClient: QueryClient, batch: ChangeEvent[]
           removeFromLists(queryClient, 'projects', event.id);
           queryClient.removeQueries({ queryKey: ['project', event.id] });
         } else if (event.data) {
-          upsertInLists(queryClient, 'projects', event.data, () => true);
-          overwriteDetail(queryClient, ['project', event.id], event.data);
+          upsertProjectLists(queryClient, event.data);
+          mergeProjectDetail(queryClient, event.data);
         }
         invalidate.add('feed');
         invalidateTagTaskLists(queryClient);
@@ -258,6 +258,43 @@ function mergeTaskDetail(queryClient: QueryClient, task: TaskResponseDto): void 
   if (!existing) return; // never create detail-shaped caches from list DTOs
   // List payloads carry no subtasks — keep the cached ones.
   queryClient.setQueryData(key, { ...task, subtasks: existing.subtasks ?? [] });
+}
+
+function mergeProjectCounts(
+  existing: ProjectResponseDto | undefined,
+  incoming: ProjectResponseDto,
+): ProjectResponseDto {
+  const hasTotal =
+    typeof incoming.taskTotalCount === 'number' && Number.isFinite(incoming.taskTotalCount);
+  const hasCompleted =
+    typeof incoming.taskCompletedCount === 'number' &&
+    Number.isFinite(incoming.taskCompletedCount);
+  if (hasTotal && hasCompleted) return incoming;
+  return {
+    ...incoming,
+    taskTotalCount: hasTotal ? incoming.taskTotalCount : (existing?.taskTotalCount ?? 0),
+    taskCompletedCount: hasCompleted
+      ? incoming.taskCompletedCount
+      : (existing?.taskCompletedCount ?? 0),
+  };
+}
+
+function upsertProjectLists(queryClient: QueryClient, project: ProjectResponseDto): void {
+  const fallbackDetail = queryClient.getQueryData<ProjectResponseDto>(['project', project.id]);
+  for (const cache of listCaches(queryClient, 'projects')) {
+    const list = cache.data as ProjectResponseDto[];
+    const existing = list.find((item) => item.id === project.id) ?? fallbackDetail;
+    const merged = mergeProjectCounts(existing, project);
+    const without = list.filter((item) => item.id !== project.id);
+    queryClient.setQueryData(cache.key, [...without, merged].sort(byPosition));
+  }
+}
+
+function mergeProjectDetail(queryClient: QueryClient, project: ProjectResponseDto): void {
+  const key = ['project', project.id];
+  const existing = queryClient.getQueryData<ProjectResponseDto>(key);
+  if (!existing) return;
+  queryClient.setQueryData(key, mergeProjectCounts(existing, project));
 }
 
 function mergeSubtaskIntoTaskDetail(queryClient: QueryClient, subtask: SubtaskResponseDto): void {
