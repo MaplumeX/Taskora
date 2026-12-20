@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -15,6 +16,8 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
 import { ReviewIntervalEditor, useReviewIntervalLabel } from '@/components/review/ReviewFields';
+import { cn } from '@/lib/utils';
+import { useListboxNavigation } from '../../lib/useListboxNavigation';
 import ReminderReliabilitySection from './ReminderReliabilitySection';
 import { detectKeyPlatform, shortcutLabel } from '@/components/keyboard/keymap';
 import {
@@ -72,7 +75,7 @@ function TimeZonePicker({
   zones: string[];
   onSelect: (zone: string) => void;
 }) {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'search']);
   const current = usePreferencesStore((s) => s.timeZone);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase().replaceAll(' ', '_');
@@ -86,17 +89,35 @@ function TimeZonePicker({
 
   return (
     <SettingsPage>
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t('timeZoneSearch')}
-        aria-label={t('timeZoneSearch')}
-        className="h-12 w-full rounded-full bg-card px-5 text-base outline-none placeholder:text-muted-foreground"
-      />
+      <div className="relative flex items-center">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute left-4 h-4 w-4 text-muted-foreground"
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('settings:timeZoneSearch')}
+          aria-label={t('settings:timeZoneSearch')}
+          className="h-12 w-full rounded-full bg-card pl-10 pr-10 text-base outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query.length > 0 && (
+          <button
+            type="button"
+            aria-label={t('search:clearSearch')}
+            onClick={() => setQuery('')}
+            className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground active:bg-accent"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
       <SettingsGroup role={filtered.length > 0 ? 'radiogroup' : undefined}>
         {filtered.length === 0 ? (
-          <SettingsRow label={<span className="text-muted-foreground">{t('noMatches')}</span>} />
+          <SettingsRow
+            label={<span className="text-muted-foreground">{t('settings:noMatches')}</span>}
+          />
         ) : (
           filtered.map((zone) => (
             <button
@@ -115,6 +136,174 @@ function TimeZonePicker({
         )}
       </SettingsGroup>
     </SettingsPage>
+  );
+}
+
+/** 桌面端可搜索时区浮层主体：每次打开重新挂载以重置搜索词与滚动位置。 */
+function TimeZonePopoverBody({
+  zones,
+  current,
+  onSelect,
+}: {
+  zones: string[];
+  current: string;
+  onSelect: (zone: string) => void;
+}) {
+  const { t } = useTranslation(['settings', 'search']);
+  const [query, setQuery] = useState('');
+  const trimmed = query.trim();
+  const filtered = useMemo(() => {
+    const q = trimmed.toLowerCase().replaceAll(' ', '_');
+    return q ? zones.filter((z) => z.toLowerCase().includes(q)) : zones;
+  }, [trimmed, zones]);
+
+  const { listboxId, active, setActiveIndex, optionId, onKeyDown } = useListboxNavigation(
+    filtered,
+    onSelect,
+  );
+  const initialIndex = useMemo(
+    () => (trimmed ? 0 : Math.max(zones.indexOf(current), 0)),
+    [trimmed, zones, current],
+  );
+
+  useEffect(() => {
+    setActiveIndex(initialIndex);
+  }, [initialIndex, setActiveIndex]);
+
+  const currentRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    currentRef.current?.scrollIntoView?.({ block: 'center' });
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2 border-b border-border px-2 pb-1.5">
+        <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <input
+          type="text"
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={t('settings:timeZoneSearch')}
+          aria-label={t('settings:timeZoneSearch')}
+          aria-controls={listboxId}
+          aria-activedescendant={filtered.length > 0 ? optionId(active) : undefined}
+          className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        />
+        {query.length > 0 && (
+          <button
+            type="button"
+            aria-label={t('search:clearSearch')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setQuery('')}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label={t('settings:timeZone')}
+        // SettingsModal 外层模态 Dialog 的滚动锁会拦截 portal 内的滚轮 / 触摸滚动，截断冒泡让列表自己滚。
+        onWheel={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        className="flex max-h-64 flex-col gap-0.5 overflow-y-auto pt-1"
+      >
+        {filtered.length === 0 ? (
+          <p className="px-2 py-4 text-center text-meta text-muted-foreground">
+            {t('settings:noMatches')}
+          </p>
+        ) : (
+          filtered.map((zone, index) => {
+            const selected = zone === current;
+            const highlighted = index === active;
+            return (
+              <button
+                key={zone}
+                id={optionId(index)}
+                ref={selected ? currentRef : undefined}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onMouseMove={() => index !== active && setActiveIndex(index)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onSelect(zone)}
+                className={cn(
+                  'flex min-h-7 w-full shrink-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-sm transition-colors',
+                  highlighted
+                    ? 'bg-accent text-foreground'
+                    : selected
+                      ? 'bg-selection text-foreground'
+                      : 'text-foreground',
+                  selected && 'font-medium',
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">{formatZone(zone)}</span>
+                <Check
+                  aria-hidden
+                  className={cn(
+                    'ml-auto h-3.5 w-3.5 shrink-0 text-primary',
+                    selected ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 桌面端账号时区可搜索选择器（替代原生 `<select>`）。 */
+function DesktopTimeZonePicker({
+  id,
+  value,
+  zones,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  zones: string[];
+  disabled?: boolean;
+  onChange: (zone: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild disabled={disabled}>
+        <button
+          id={id}
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          disabled={disabled}
+          className="inline-flex h-9 w-full select-none items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-body text-foreground transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="truncate">{formatZone(value)}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] min-w-[16rem] p-1.5"
+      >
+        <TimeZonePopoverBody
+          zones={zones}
+          current={value}
+          onSelect={(zone) => {
+            setOpen(false);
+            if (zone !== value) onChange(zone);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -391,19 +580,13 @@ export default function SettingsGeneral() {
     <div className="flex max-w-lg flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Label htmlFor="account-time-zone">{t('settings:timeZone')}</Label>
-        <select
+        <DesktopTimeZonePicker
           id="account-time-zone"
           value={timeZone}
+          zones={zones}
           disabled={updatePreferences.isPending}
-          onChange={(event) => handleTimeZoneChange(event.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {zones.map((zone) => (
-            <option key={zone} value={zone}>
-              {formatZone(zone)}
-            </option>
-          ))}
-        </select>
+          onChange={handleTimeZoneChange}
+        />
         <p className="text-sm text-muted-foreground">{t('settings:timeZoneHint')}</p>
       </div>
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
+import { Hint } from '@taskora/ui/components/ui/hint';
 import { getCurrentRoute, openWindow } from './windows/open-window';
 
 /** 自绘外壳的平台形态：macOS 保留原生红绿灯，其余平台自绘窗口按钮。 */
@@ -93,35 +94,36 @@ function NewWindowButton({ platform }: { platform: ChromePlatform }) {
   const focused = useDocumentFocused();
 
   return (
-    <button
-      type="button"
-      data-testid="new-window-button"
-      aria-label={t('common:newWindow')}
-      title={t('common:newWindowHint')}
-      tabIndex={-1}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => openWindow(e.altKey ? getCurrentRoute() : '/today')}
-      style={platform === 'other' ? { right: WINDOW_CONTROLS_WIDTH } : undefined}
-      className={
-        'fixed top-0 z-[41] flex select-none items-center justify-center transition-colors duration-fast hover:text-foreground ' +
-        (platform === 'mac'
-          ? 'right-2 mt-[3px] h-[calc(var(--titlebar-h)-6px)] w-7 rounded-md hover:bg-foreground/10 '
-          : 'h-[var(--titlebar-h)] w-[40px] hover:bg-foreground/10 active:bg-foreground/15 ') +
-        (focused ? 'text-foreground/55' : 'text-foreground/30')
-      }
-    >
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 12 12"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1"
-        aria-hidden="true"
+    <Hint label={t('common:newWindowHint')} action="newWindow" side="bottom">
+      <button
+        type="button"
+        data-testid="new-window-button"
+        aria-label={t('common:newWindow')}
+        tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => openWindow(e.altKey ? getCurrentRoute() : '/today')}
+        style={platform === 'other' ? { right: WINDOW_CONTROLS_WIDTH } : undefined}
+        className={
+          'fixed top-0 z-[41] flex select-none items-center justify-center transition-colors duration-fast hover:text-foreground ' +
+          (platform === 'mac'
+            ? 'right-2 mt-[3px] h-[calc(var(--titlebar-h)-6px)] w-7 rounded-md hover:bg-foreground/10 '
+            : 'h-[var(--titlebar-h)] w-[40px] hover:bg-foreground/10 active:bg-foreground/15 ') +
+          (focused ? 'text-foreground/55' : 'text-foreground/30')
+        }
       >
-        <path d="M3.5 3.5V.5h8v7h-3M.5 3.5h8v8h-8z" />
-      </svg>
-    </button>
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1"
+          aria-hidden="true"
+        >
+          <path d="M3.5 3.5V.5h8v7h-3M.5 3.5h8v8h-8z" />
+        </svg>
+      </button>
+    </Hint>
   );
 }
 
@@ -170,33 +172,34 @@ function ControlButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      tabIndex={-1}
-      // 不抢焦点：焦点离开打开中的弹窗会触发 Radix 的 onFocusOutside。
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className={
-        'flex h-full w-[46px] items-center justify-center transition-colors duration-fast ' +
-        (danger
-          ? 'hover:bg-[#c42b1c] hover:text-white active:bg-[#c42b1c]/90'
-          : 'hover:bg-foreground/10 hover:text-foreground active:bg-foreground/15')
-      }
-    >
-      <svg
-        width="10"
-        height="10"
-        viewBox="0 0 10 10"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1"
-        aria-hidden="true"
+    <Hint label={label} side="bottom" contentClassName="z-[70]">
+      <button
+        type="button"
+        aria-label={label}
+        tabIndex={-1}
+        // 不抢焦点：焦点离开打开中的弹窗会触发 Radix 的 onFocusOutside。
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        className={
+          'flex h-full w-[46px] items-center justify-center transition-colors duration-fast ' +
+          (danger
+            ? 'hover:bg-[#c42b1c] hover:text-white active:bg-[#c42b1c]/90'
+            : 'hover:bg-foreground/10 hover:text-foreground active:bg-foreground/15')
+        }
       >
-        {children}
-      </svg>
-    </button>
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1"
+          aria-hidden="true"
+        >
+          {children}
+        </svg>
+      </button>
+    </Hint>
   );
 }
 

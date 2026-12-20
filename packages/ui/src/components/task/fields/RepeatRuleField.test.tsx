@@ -145,7 +145,13 @@ describe('RepeatRuleField — 独立重复规则编辑字段（recurring-tasks s
     expect(
       screen.queryByRole('group', { name: /Repeat weekdays|周模式星期几/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByTitle(/If done today, next|若今天完成，下次/)).toBeInTheDocument();
+    const preview = document.querySelector<HTMLElement>('[data-repeat-preview]')!;
+    expect(preview).toBeInTheDocument();
+    expect(preview).not.toHaveAttribute('title');
+    await user.hover(preview);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /If done today, next|若今天完成，下次/,
+    );
 
     await pickMode(/^(On schedule|按日程)/);
     expect(onPatch).toHaveBeenLastCalledWith({

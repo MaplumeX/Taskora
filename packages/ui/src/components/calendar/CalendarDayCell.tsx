@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { TaskResponseDto } from '@taskora/shared';
 
+import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import {
   i18n,
@@ -117,17 +118,20 @@ export function CalendarDayCell({
           }
           if (entry.kind === 'preview') {
             return (
-              <span
+              <Hint
                 key={`preview:${entry.preview.sourceTaskId}`}
-                data-calendar-preview-chip
-                title={t('task:repeatPreviewHint')}
-                className={cn(
-                  CHIP_CLASS,
-                  'border border-dashed border-border text-muted-foreground',
-                )}
+                label={t('task:repeatPreviewHint')}
               >
-                {entry.preview.title || t('common:empty')}
-              </span>
+                <span
+                  data-calendar-preview-chip
+                  className={cn(
+                    CHIP_CLASS,
+                    'border border-dashed border-border text-muted-foreground',
+                  )}
+                >
+                  {entry.preview.title || t('common:empty')}
+                </span>
+              </Hint>
             );
           }
           const task = entry.task;

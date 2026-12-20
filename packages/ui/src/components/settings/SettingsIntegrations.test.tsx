@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreatePatResponseDto, PatSummaryDto } from '@taskora/shared';
 
 import SettingsIntegrations from './SettingsIntegrations';
+import { MobileSettingsHarness } from '@/test/settingsNav';
 
 const mocks = vi.hoisted(() => ({
   tokens: [] as PatSummaryDto[],
@@ -64,6 +65,8 @@ describe('SettingsIntegrations', () => {
     const user = userEvent.setup();
     render(<SettingsIntegrations />);
 
+    expect(document.querySelector('select')).toBeNull();
+    expect(document.querySelector('input[type="radio"]')).toBeNull();
     expect(screen.getByText('No access tokens yet')).toBeInTheDocument();
     const submit = screen.getByRole('button', { name: 'Create token' });
     expect(submit).toBeDisabled();
@@ -123,5 +126,64 @@ describe('SettingsIntegrations', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Revoke token' }));
     expect(mocks.revoke).toHaveBeenCalledWith('pat-1', expect.anything());
+  });
+
+  it('creates a token with custom expiration selected via Select primitive', async () => {
+    const user = userEvent.setup();
+    const before = Date.now();
+    render(<SettingsIntegrations />);
+
+    await user.type(screen.getByLabelText('Token name'), 'CI Runner');
+    await user.click(screen.getByLabelText('Expiration'));
+    await user.click(screen.getByRole('menuitemradio', { name: '30 days' }));
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    const payload = mocks.create.mock.calls[0][0] as {
+      name: string;
+      scope: string;
+      expiresAt: string | null;
+    };
+    expect(payload.name).toBe('CI Runner');
+    expect(payload.scope).toBe('write');
+    expect(payload.expiresAt).not.toBeNull();
+    const diffDays = (new Date(payload.expiresAt!).getTime() - before) / (24 * 60 * 60 * 1000);
+    expect(diffDays).toBeGreaterThan(29.9);
+    expect(diffDays).toBeLessThan(30.1);
+  });
+
+  it('supports mobile navigation pages for scope and expiration without native controls', async () => {
+    const user = userEvent.setup();
+    const before = Date.now();
+    render(
+      <MobileSettingsHarness>
+        <SettingsIntegrations />
+      </MobileSettingsHarness>,
+    );
+
+    expect(document.querySelector('select')).toBeNull();
+    expect(document.querySelector('input[type="radio"]')).toBeNull();
+
+    await user.type(screen.getByLabelText('Token name'), 'Phone Agent');
+    await user.click(screen.getByRole('button', { name: /Permission scope/i }));
+    await user.click(screen.getByRole('radio', { name: /Read only/i }));
+
+    await user.click(screen.getByRole('button', { name: /Expiration/i }));
+    await user.click(screen.getByRole('radio', { name: '90 days' }));
+
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    const payload = mocks.create.mock.calls[0][0] as {
+      name: string;
+      scope: string;
+      expiresAt: string | null;
+    };
+    expect(payload.name).toBe('Phone Agent');
+    expect(payload.scope).toBe('read');
+    expect(payload.expiresAt).not.toBeNull();
+    const diffDays = (new Date(payload.expiresAt!).getTime() - before) / (24 * 60 * 60 * 1000);
+    expect(diffDays).toBeGreaterThan(89.9);
+    expect(diffDays).toBeLessThan(90.1);
   });
 });

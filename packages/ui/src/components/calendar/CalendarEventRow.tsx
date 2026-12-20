@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatShortDate, fromInputDateValue, type DayCalendarEvent } from '@taskora/api';
 
+import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { CALENDAR_COLOR_CLASS } from './calendarColors';
 
@@ -28,11 +29,10 @@ export function CalendarEventRow({ entry, now, showDate = false, colorBar = true
   const { t } = useTranslation();
   const { event } = entry;
   const ended = now !== undefined && entry.endsAt <= now;
-  return (
+  const row = (
     <div
       data-calendar-event-row={event.id}
       data-ended={ended || undefined}
-      title={event.location ?? undefined}
       className="flex h-6 min-w-0 select-none items-center gap-2.5 px-2 max-md:h-8"
     >
       {colorBar && (
@@ -67,6 +67,7 @@ export function CalendarEventRow({ entry, now, showDate = false, colorBar = true
       </span>
     </div>
   );
+  return event.location ? <Hint label={event.location}>{row}</Hint> : row;
 }
 
 /**

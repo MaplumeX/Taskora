@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { RepeatPreview } from '@taskora/api';
 
+import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { TaskDateBadge } from './TaskDateBadge';
 
@@ -24,22 +25,23 @@ export function RepeatPreviewRow({ preview, projectTitle, areaTitle, showDate = 
   const { t } = useTranslation();
   const tag = projectTitle ?? areaTitle;
   return (
-    <div
-      data-repeat-preview-row={preview.sourceTaskId}
-      title={t('task:repeatPreviewHint')}
-      className={cn(
-        'flex min-w-0 select-none items-center gap-2.5 rounded-md px-2 py-1 text-muted-foreground',
-        !tag && 'h-8 max-md:h-11',
-      )}
-    >
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-        <Repeat className="h-3.5 w-3.5" aria-hidden />
-      </span>
-      {showDate && <TaskDateBadge scheduledDate={preview.dateKey} className="shrink-0" />}
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-        <span className="truncate text-body">{preview.title || t('task:newTaskPlaceholder')}</span>
-        {tag && <span className="truncate text-meta">{tag}</span>}
+    <Hint label={t('task:repeatPreviewHint')}>
+      <div
+        data-repeat-preview-row={preview.sourceTaskId}
+        className={cn(
+          'flex min-w-0 select-none items-center gap-2.5 rounded-md px-2 py-1 text-muted-foreground',
+          !tag && 'h-8 max-md:h-11',
+        )}
+      >
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+          <Repeat className="h-3.5 w-3.5" aria-hidden />
+        </span>
+        {showDate && <TaskDateBadge scheduledDate={preview.dateKey} className="shrink-0" />}
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          <span className="truncate text-body">{preview.title || t('task:newTaskPlaceholder')}</span>
+          {tag && <span className="truncate text-meta">{tag}</span>}
+        </div>
       </div>
-    </div>
+    </Hint>
   );
 }

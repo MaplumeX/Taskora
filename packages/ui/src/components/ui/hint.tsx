@@ -25,10 +25,20 @@ interface HintProps {
   side?: 'top' | 'bottom' | 'left' | 'right';
   /** 平台，默认自动检测；测试可注入。 */
   platform?: KeyPlatform;
+  /** TooltipContent 的额外样式类（如提升 z-index）。 */
+  contentClassName?: string;
   children: React.ReactElement;
 }
 
-export function Hint({ label, action, shortcut, side = 'top', platform, children }: HintProps) {
+export function Hint({
+  label,
+  action,
+  shortcut,
+  side = 'top',
+  platform,
+  contentClassName,
+  children,
+}: HintProps) {
   const overrides = useKeybindingsStore((s) => s.overrides);
   const resolvedShortcut =
     shortcut ?? (action ? shortcutLabel(action, platform ?? detectKeyPlatform(), overrides) : null);
@@ -37,7 +47,7 @@ export function Hint({ label, action, shortcut, side = 'top', platform, children
     <TooltipProvider delayDuration={400} skipDelayDuration={300}>
       <Tooltip>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side={side} className={cn(!resolvedShortcut && 'px-2.5')}>
+        <TooltipContent side={side} className={cn(!resolvedShortcut && 'px-2.5', contentClassName)}>
           <span>{label}</span>
           {resolvedShortcut && (
             <kbd className="ml-2 rounded bg-background/20 px-1 py-0.5 font-sans text-[11px] leading-none">

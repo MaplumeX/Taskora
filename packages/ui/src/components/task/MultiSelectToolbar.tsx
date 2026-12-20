@@ -442,7 +442,6 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       ref={ref}
       type="button"
       aria-label={label}
-      title={label}
       className={cn(
         'flex h-11 w-11 items-center justify-center rounded-full text-primary transition-colors active:bg-accent disabled:text-muted-foreground disabled:opacity-60',
         className,

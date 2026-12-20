@@ -63,10 +63,14 @@ describe('SettingsGeneral — 时间视图分组开关', () => {
   });
 
   it('saves the account time zone and rolls back a rejected update', async () => {
+    const user = userEvent.setup();
     usePreferencesStore.getState().setTimeZone('UTC');
     renderPage();
+    expect(document.querySelector('select')).toBeNull();
     const selector = screen.getByRole('combobox', { name: /Account time zone/i });
-    await userEvent.selectOptions(selector, 'Asia/Shanghai');
+    await user.click(selector);
+    await user.type(screen.getByRole('textbox', { name: /Search time zones/i }), 'shanghai');
+    await user.click(screen.getByRole('option', { name: 'Asia/Shanghai' }));
     expect(usePreferencesStore.getState().timeZone).toBe('Asia/Shanghai');
     expect(mutationMocks.updatePreferences).toHaveBeenCalledWith(
       { timeZone: 'Asia/Shanghai' },
@@ -74,6 +78,21 @@ describe('SettingsGeneral — 时间视图分组开关', () => {
     );
     act(() => capturedOnError()?.());
     expect(usePreferencesStore.getState().timeZone).toBe('UTC');
+  });
+
+  it('selects a desktop time zone with keyboard search and Enter', async () => {
+    const user = userEvent.setup();
+    usePreferencesStore.getState().setTimeZone('UTC');
+    renderPage();
+    await user.click(screen.getByRole('combobox', { name: /Account time zone/i }));
+    const search = screen.getByRole('textbox', { name: /Search time zones/i });
+    await user.type(search, 'tokyo{Enter}');
+    expect(usePreferencesStore.getState().timeZone).toBe('Asia/Tokyo');
+    expect(mutationMocks.updatePreferences).toHaveBeenCalledWith(
+      { timeZone: 'Asia/Tokyo' },
+      expect.anything(),
+    );
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('renders the grouping toggle reflecting the current preference', () => {
@@ -283,11 +302,17 @@ describe('SettingsGeneral — 窄屏时区选项页', () => {
 
     await user.click(screen.getByRole('button', { name: /Asia\/Shanghai/ }));
     const search = screen.getByRole('searchbox');
+    expect(search.className).toContain('[&::-webkit-search-cancel-button]:hidden');
     await user.type(search, 'tokyo');
 
     expect(screen.getByRole('radio', { name: 'Asia/Tokyo' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Asia/Shanghai' })).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: /Clear search|清空搜索/i }));
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('radio', { name: 'Asia/Shanghai' })).toBeInTheDocument();
+
+    await user.type(search, 'tokyo');
     await user.click(screen.getByRole('radio', { name: 'Asia/Tokyo' }));
 
     expect(usePreferencesStore.getState().timeZone).toBe('Asia/Tokyo');

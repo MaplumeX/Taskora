@@ -17,6 +17,7 @@ import type {
 } from '@taskora/shared';
 
 import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
 import { ProjectFeedRow } from '@/components/feed/ProjectFeedRow';
 import { reviewNav } from '@/components/layout/navItems';
 import { cn } from '@/lib/utils';
@@ -148,15 +149,16 @@ function MarkReviewedButton({ item }: { item: ReviewQueueItem }) {
   };
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={t('markReviewed')}
-      title={t('markReviewed')}
-      className="h-6 w-6 shrink-0 text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover:opacity-100 max-md:hidden"
-      onClick={mark}
-    >
-      <CalendarCheck className="h-3.5 w-3.5" />
-    </Button>
+    <Hint label={t('markReviewed')}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('markReviewed')}
+        className="h-6 w-6 shrink-0 text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover:opacity-100 max-md:hidden"
+        onClick={mark}
+      >
+        <CalendarCheck className="h-3.5 w-3.5" />
+      </Button>
+    </Hint>
   );
 }
