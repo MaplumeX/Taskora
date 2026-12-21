@@ -12,7 +12,7 @@ import {
   planReorder,
   planReviewSchedule,
   planReviewUpdate,
-  positionAtEnd,
+  positionBetween,
   type Engine,
 } from '@taskora/engine';
 import type {
@@ -57,12 +57,11 @@ export function createEngineAreaBackend(options: EngineAreaBackendOptions): Area
     },
 
     async createArea(data: CreateAreaDto): Promise<AreaResponseDto> {
-      const existing = await engine.list('area');
-      // 追加末尾
+      // 追加末尾（索引极值查询）
       const id = await engine.create('area', {
         title: data.title,
         notes: data.notes ?? null,
-        position: positionAtEnd(positionedRows(existing)),
+        position: positionBetween(await engine.maxPosition('area'), null),
         tagIds: data.tagIds ?? [],
         ...planReviewSchedule(currentReviewContext(), 'area', data, zones()),
       });

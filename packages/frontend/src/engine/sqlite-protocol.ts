@@ -8,11 +8,17 @@
  * 不会被别的请求插队（Engine 自己串行化写事务）。
  */
 
+export interface SqlBatchItem {
+  sql: string;
+  params: unknown[];
+}
+
 export type SqlRequest =
   | { id: number; op: 'open'; userId: string }
   | { id: number; op: 'exec'; sql: string }
   | { id: number; op: 'all'; sql: string; params: unknown[] }
   | { id: number; op: 'run'; sql: string; params: unknown[] }
+  | { id: number; op: 'batch'; statements: SqlBatchItem[] }
   | { id: number; op: 'close' };
 
 export type SqlResponse =
@@ -59,6 +65,28 @@ export function createSqlRequestHandler(
             ok: true,
             value: { changes: requireDb().run(request.sql, request.params) },
           };
+        case 'batch': {
+          const current = requireDb();
+          if (request.statements.length === 0) {
+            return { id: request.id, ok: true, value: [] };
+          }
+          current.exec('BEGIN');
+          try {
+            const changes: number[] = [];
+            for (const stmt of request.statements) {
+              changes.push(current.run(stmt.sql, stmt.params));
+            }
+            current.exec('COMMIT');
+            return { id: request.id, ok: true, value: changes };
+          } catch (error) {
+            try {
+              current.exec('ROLLBACK');
+            } catch {
+              // 回滚失败保留原始异常
+            }
+            throw error;
+          }
+        }
         case 'close':
           db?.close();
           db = null;

@@ -7,7 +7,7 @@
 
 import { createRequire } from 'node:module';
 
-import type { SqlRow, SqlStorage } from '../storage';
+import type { SqlRow, SqlStatement, SqlStorage } from '../storage';
 
 // 不用 import.meta（CJS 构建产物不允许）：require 只用于内置模块，
 // 路径任意。打包器（Vite）不会静态解析 node:sqlite。
@@ -30,6 +30,28 @@ export async function createNodeSqliteStorage(path: string): Promise<SqlStorage>
       const statement = db.prepare(sql);
       const result = statement.run(...bind(params)) as unknown as { changes: number };
       return { changes: result.changes ?? 0 };
+    },
+    async runBatch(statements: readonly SqlStatement[]): Promise<number[]> {
+      if (statements.length === 0) return [];
+      db.exec('BEGIN');
+      try {
+        const changes: number[] = [];
+        for (const item of statements) {
+          const result = db.prepare(item.sql).run(...bind(item.params ?? [])) as unknown as {
+            changes: number;
+          };
+          changes.push(result.changes ?? 0);
+        }
+        db.exec('COMMIT');
+        return changes;
+      } catch (error) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // 回滚失败保留原始异常
+        }
+        throw error;
+      }
     },
     async close() {
       db.close();

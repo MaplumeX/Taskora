@@ -6,7 +6,12 @@
  * （已删除 Tag 的悬挂 id 被过滤）。
  */
 
-import { resolveProjectViewMode, type Positioned, type ReplicaRow } from '@taskora/engine';
+import {
+  resolveProjectViewMode,
+  type ListOptions,
+  type Positioned,
+  type ReplicaRow,
+} from '@taskora/engine';
 import {
   DEFAULT_SMART_LIST_COLOR,
   DEFAULT_SMART_LIST_ICON,
@@ -141,16 +146,37 @@ export function buildDependencyIndex(rows: readonly ReplicaRow[]): DependencyInd
   return { byId, blocks };
 }
 
+// Sparse dependency hydration scans only tasks with non-empty blockedByIds and their
+// referenced predecessors instead of full-scanning the entire task table.
+// See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
 export async function dependencyIndexFor(engine: {
-  list(entity: 'task'): Promise<ReplicaRow[]>;
+  list(entity: 'task', options?: ListOptions): Promise<ReplicaRow[]>;
 }): Promise<DependencyIndex> {
-  return buildDependencyIndex(await engine.list('task'));
+  const dependents = await engine.list('task', {
+    where: { blockedByIds: { nonEmptyJsonArray: true } },
+  });
+  if (dependents.length === 0) {
+    return { byId: new Map(), blocks: new Map() };
+  }
+  const dependentIds = new Set(dependents.map((row) => row.id));
+  const missingPredIds: string[] = [];
+  for (const row of dependents) {
+    for (const predId of blockedByIdsOf(row)) {
+      if (!dependentIds.has(predId)) missingPredIds.push(predId);
+    }
+  }
+  const predecessors =
+    missingPredIds.length > 0
+      ? await engine.list('task', { where: { id: { in: [...new Set(missingPredIds)] } } })
+      : [];
+  return buildDependencyIndex([...dependents, ...predecessors]);
 }
 
 export function taskRowToDto(
   row: ReplicaRow,
   tags: Map<string, TagResponseDto>,
   deps?: DependencyIndex,
+  counts?: { subtaskCount?: number; attachmentCount?: number },
 ): TaskResponseDto {
   const f = row.fields;
   const tagIds = Array.isArray(f.tagIds) ? (f.tagIds as string[]) : [];
@@ -175,6 +201,8 @@ export function taskRowToDto(
     headingId: (f.headingId as string | null) ?? null,
     areaId: (f.areaId as string | null) ?? null,
     tags: tagIds.map((id) => tags.get(id)).filter((t): t is TagResponseDto => t !== undefined),
+    ...(counts?.subtaskCount !== undefined ? { subtaskCount: counts.subtaskCount } : {}),
+    ...(counts?.attachmentCount !== undefined ? { attachmentCount: counts.attachmentCount } : {}),
     blockedByIds,
     blockedBy: deps
       ? blockedByIds

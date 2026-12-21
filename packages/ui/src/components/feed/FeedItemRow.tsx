@@ -60,10 +60,7 @@ export const FeedItemRow = React.memo(function FeedItemRow({
     );
   }
 
-  // TaskFeedItem is a subset of TaskResponseDto (missing `subtasks`).
-  // TaskItem internally fetches live data via useTaskQuery(task.id) which
-  // includes subtasks. When the live data is still loading, TaskItem falls
-  // back to the `task` prop — so we provide `subtasks: []` as a default.
+  // 折叠态依赖列表项携带的 subtaskCount / attachmentCount 渲染徽标，展开态再按需订阅详情。
   const task = {
     ...item,
     subtasks: [],

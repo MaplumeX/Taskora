@@ -21,7 +21,7 @@ import { ENTITIES, entityTableDdl, schemaDdl } from './entities';
 import { DEFAULT_TAG_COLOR } from './domain/tags';
 import type { FieldWrite } from './merger';
 import { synthPosition } from './position';
-import { inTransaction, type SqlStorage } from './storage';
+import { inTransaction, writeConnAll, type SqlStorage } from './storage';
 
 export type ReplicaMigration = (storage: SqlStorage) => Promise<void>;
 
@@ -462,7 +462,7 @@ export class ReplicaSchemaTooNewError extends Error {
 }
 
 export async function readSchemaVersion(storage: SqlStorage): Promise<number> {
-  const rows = await storage.all<{ user_version: number }>('PRAGMA user_version');
+  const rows = await writeConnAll<{ user_version: number }>(storage, 'PRAGMA user_version');
   return Number(rows[0]?.user_version ?? 0);
 }
 
@@ -472,10 +472,20 @@ async function writeSchemaVersion(storage: SqlStorage, version: number): Promise
 }
 
 async function hasEngineTables(storage: SqlStorage): Promise<boolean> {
-  const rows = await storage.all(
+  const rows = await writeConnAll(
+    storage,
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_engine_meta'",
   );
   return rows.length > 0;
+}
+
+/** 绑定写连接的视图：迁移事务内的读必须走写连接，避免 WAL 只读连接看不到未提交 DDL/DML。 */
+function writeBoundStorage(storage: SqlStorage): SqlStorage {
+  if (!storage.writeAll) return storage;
+  return {
+    ...storage,
+    all: (sql, params) => writeConnAll(storage, sql, params),
+  };
 }
 
 /**
@@ -486,20 +496,21 @@ export async function migrateReplica(
   storage: SqlStorage,
   migrations: readonly ReplicaMigration[] = REPLICA_MIGRATIONS,
 ): Promise<number | null> {
+  const txStorage = writeBoundStorage(storage);
   const target = migrations.length;
-  const current = await readSchemaVersion(storage);
+  const current = await readSchemaVersion(txStorage);
   if (current > target) throw new ReplicaSchemaTooNewError(current, target);
-  if (current === 0 && !(await hasEngineTables(storage))) {
-    await inTransaction(storage, async () => {
-      await createMissingTables(storage);
-      await writeSchemaVersion(storage, target);
+  if (current === 0 && !(await hasEngineTables(txStorage))) {
+    await inTransaction(txStorage, async () => {
+      await createMissingTables(txStorage);
+      await writeSchemaVersion(txStorage, target);
     });
     return null;
   }
   for (let version = current; version < target; version += 1) {
-    await inTransaction(storage, async () => {
-      await migrations[version](storage);
-      await writeSchemaVersion(storage, version + 1);
+    await inTransaction(txStorage, async () => {
+      await migrations[version](txStorage);
+      await writeSchemaVersion(txStorage, version + 1);
     });
   }
   return current;

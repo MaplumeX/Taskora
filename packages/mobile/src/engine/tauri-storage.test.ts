@@ -117,6 +117,39 @@ describe('createTauriSqlStorage — SqlStorage 契约（issue 02）', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('声明并发读能力并转发 writeAll 与 runBatch 到 Rust 命令', async () => {
+    const { createTauriSqlStorage } = await import('./tauri-storage');
+    const storage = createTauriSqlStorage();
+    expect(storage.supportsConcurrentReads).toBe(true);
+
+    invoke.mockResolvedValueOnce([{ id: 't1' }]);
+    await expect(storage.writeAll?.('SELECT id FROM task WHERE id = ?', ['t1'])).resolves.toEqual([
+      { id: 't1' },
+    ]);
+    const writeAllCall = invoke.mock.calls.at(-1);
+    expect(writeAllCall?.[0]).toBe('sql_write_all');
+    expect(writeAllCall?.[1]).toEqual({
+      sql: 'SELECT id FROM task WHERE id = ?',
+      params: ['t1'],
+    });
+
+    invoke.mockResolvedValueOnce([1, 2]);
+    await expect(
+      storage.runBatch?.([
+        { sql: 'INSERT INTO t VALUES (?)', params: ['a'] },
+        { sql: 'DELETE FROM t' },
+      ]),
+    ).resolves.toEqual([1, 2]);
+    const batchCall = invoke.mock.calls.at(-1);
+    expect(batchCall?.[0]).toBe('sql_batch');
+    expect(batchCall?.[1]).toEqual({
+      statements: [
+        { sql: 'INSERT INTO t VALUES (?)', params: ['a'] },
+        { sql: 'DELETE FROM t', params: [] },
+      ],
+    });
+  });
+
   it('后端错误向上传播（Engine 侧回滚 / UI 侧提示）', async () => {
     const { createTauriSqlStorage } = await import('./tauri-storage');
     invoke.mockRejectedValueOnce(new Error('no such table'));

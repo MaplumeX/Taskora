@@ -513,19 +513,29 @@ function ProjectGraphCanvasInner({
         commitBatchGraphPositions(freezePatches, { silentError: true });
       }
 
+      const id = crypto.randomUUID();
+      setSelectedNodeId(id);
+      useSelectionStore.getState().setSelection([id]);
+      setExpandedId(id);
       createTask.mutate(
         {
+          id,
           title: '',
           projectId,
           graphPosition: placed,
         },
         {
           onSuccess: (created) => {
-            setSelectedNodeId(created.id);
-            useSelectionStore.getState().setSelection([created.id]);
-            setExpandedId(created.id);
+            if (created.id !== id) {
+              setSelectedNodeId(created.id);
+              useSelectionStore.getState().setSelection([created.id]);
+              setExpandedId(created.id);
+            }
           },
-          onError: () => toast.error(t('common:createFailed')),
+          onError: () => {
+            setSelectedNodeId((prev) => (prev === id ? null : prev));
+            toast.error(t('common:createFailed'));
+          },
         },
       );
     },

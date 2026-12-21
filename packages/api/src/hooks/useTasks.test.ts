@@ -431,6 +431,63 @@ describe('useCreateTask (optimistic)', () => {
       expect(listData).toEqual([baseTask, realTask]);
     });
   });
+
+  it('optimistically inserts into matching feed view at afterTaskId, strips afterTaskId from DTO, and rolls back expansion on error', async () => {
+    const t1: FeedItem = { ...baseTask, id: 't1', type: 'task', title: 'First', tags: [] };
+    const t2: FeedItem = { ...baseTask, id: 't2', type: 'task', title: 'Second', tags: [] };
+    const created: TaskResponseDto = { ...baseTask, id: 'pre-uuid', title: '' };
+    let resolveCreate: (t: TaskResponseDto) => void = () => {};
+    vi.mocked(createTask).mockImplementationOnce(
+      () =>
+        new Promise<TaskResponseDto>((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    const { wrapper, queryClient } = createWrapper();
+    queryClient.setQueryData<FeedItem[]>(['feed', 'inbox'], [t1, t2]);
+    queryClient.setQueryData<FeedItem[]>(['feed', 'trash'], []);
+
+    const { result } = renderHook(() => useCreateTask(), { wrapper });
+    result.current.mutate({ id: 'pre-uuid', title: '', afterTaskId: 't1' });
+
+    await waitFor(() => {
+      const inbox = queryClient.getQueryData<FeedItem[]>(['feed', 'inbox']);
+      expect(inbox?.map((item) => item.id)).toEqual(['t1', 'pre-uuid', 't2']);
+    });
+    // 非匹配视图不被污染
+    expect(queryClient.getQueryData<FeedItem[]>(['feed', 'trash'])).toEqual([]);
+    // afterTaskId 不放进 REST CreateTaskDto，作为独立 options 传入
+    expect(createTask).toHaveBeenCalledWith(
+      { id: 'pre-uuid', title: '' },
+      { afterTaskId: 't1' },
+    );
+
+    resolveCreate(created);
+    await waitFor(() => {
+      const inbox = queryClient.getQueryData<FeedItem[]>(['feed', 'inbox']);
+      expect(inbox?.map((item) => item.id)).toEqual(['t1', 'pre-uuid', 't2']);
+    });
+
+    // 失败时回滚 feed 并清除指向失败 id 的展开态与选中态
+    const { useUiInteractionStore } = await import('@/stores/uiInteraction.store');
+    const { useSelectionStore } = await import('@/stores/selection.store');
+    useUiInteractionStore.getState().setExpandedId('fail-uuid');
+    useSelectionStore.getState().setSelection(['fail-uuid']);
+    vi.mocked(createTask).mockRejectedValueOnce(new Error('disk'));
+
+    await expect(
+      result.current.mutateAsync({ id: 'fail-uuid', title: '' }),
+    ).rejects.toThrow('disk');
+
+    expect(useUiInteractionStore.getState().expandedId).toBeNull();
+    expect(useSelectionStore.getState().selectedIds).toEqual([]);
+    expect(queryClient.getQueryData<FeedItem[]>(['feed', 'inbox'])?.map((i) => i.id)).toEqual([
+      't1',
+      'pre-uuid',
+      't2',
+    ]);
+  });
 });
 
 describe('useDeleteTask (optimistic)', () => {

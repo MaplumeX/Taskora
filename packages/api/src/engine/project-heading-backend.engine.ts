@@ -22,8 +22,8 @@ import {
   planHeadingProjectsDelete,
   planHeadingToProject,
   planReorder,
-  positionAfter,
   positionAtEnd,
+  positionBetween,
   repositionMinimal,
   sortHeadings,
 } from '@taskora/engine';
@@ -218,14 +218,10 @@ export function createEngineProjectHeadingBackend(
         currentReviewContext(),
       );
 
-      // 新项目排末尾（Position 追加）
-      const projects = await engine.list('project');
+      // 新项目排末尾（Position 索引极值追加）
       const projectId = await engine.create('project', {
         ...plan.project,
-        position: positionAfter(
-          projects,
-          projects.length > 0 ? projects[projects.length - 1].id : null,
-        ),
+        position: positionBetween(await engine.maxPosition('project'), null),
       });
 
       const tasks = await tasksUnderHeading(id);

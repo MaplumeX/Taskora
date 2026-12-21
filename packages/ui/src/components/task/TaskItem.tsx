@@ -95,8 +95,16 @@ export const TaskItem = React.memo(function TaskItem({
   const board = variant === 'board';
   useCalendarDay();
   const { t } = useTranslation();
-  const { data: liveTask } = useTaskQuery(task.id);
-  const current = liveTask ?? task;
+  const expanded = selectionState === 'expanded';
+  // 详情区的挂载与开合分离：展开时先以 0fr 挂载、下一帧过渡到 1fr；收起时先过渡
+  // 到 0fr，结束后再卸载。展开与收起共用 EXPAND_MS 与同一缓动曲线。
+  const [detailsMounted, setDetailsMounted] = React.useState(expanded);
+  const [detailsOpen, setDetailsOpen] = React.useState(expanded);
+  // Collapsed rows read fields and child counts from the list DTO to avoid N+1 detail queries.
+  // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+  const detailActive = expanded || detailsMounted;
+  const { data: liveTask } = useTaskQuery(task.id, { enabled: detailActive });
+  const current = detailActive ? (liveTask ?? task) : task;
   const depsEnabled = useFeatureEnabled('taskDependencies');
   const blocked = depsEnabled && isTaskBlocked(current);
   const completed = current.status === 'COMPLETED';
@@ -117,11 +125,6 @@ export const TaskItem = React.memo(function TaskItem({
             otherCount: activeBlockers.length - 1,
           })
         : undefined;
-  const expanded = selectionState === 'expanded';
-  // 详情区的挂载与开合分离：展开时先以 0fr 挂载、下一帧过渡到 1fr；收起时先过渡
-  // 到 0fr，结束后再卸载。展开与收起共用 EXPAND_MS 与同一缓动曲线。
-  const [detailsMounted, setDetailsMounted] = React.useState(expanded);
-  const [detailsOpen, setDetailsOpen] = React.useState(expanded);
   React.useEffect(() => {
     if (expanded) {
       setDetailsMounted(true);
@@ -277,8 +280,8 @@ export const TaskItem = React.memo(function TaskItem({
         Boolean(current.repeatRule))) ||
       Boolean(current.dueDate) ||
       Boolean(current.notes?.trim()) ||
-      (current.subtasks?.length ?? 0) > 0 ||
-      (current.attachments?.length ?? 0) > 0 ||
+      (current.subtaskCount ?? current.subtasks?.length ?? 0) > 0 ||
+      (current.attachmentCount ?? current.attachments?.length ?? 0) > 0 ||
       Boolean(current.reminderTime) ||
       (current.tags?.length ?? 0) > 0);
 
@@ -509,10 +512,15 @@ export const TaskItem = React.memo(function TaskItem({
                           <TaskRepeatBadge repeatRule={current.repeatRule} className="shrink-0" />
                         )}
                         <TaskDueDateBadge dueDate={current.dueDate} className="shrink-0" />
-                        <TaskSubtasksBadge subtasks={current.subtasks} className="shrink-0" />
+                        <TaskSubtasksBadge
+                          subtasks={current.subtasks}
+                          count={current.subtaskCount}
+                          className="shrink-0"
+                        />
                         <TaskNotesBadge notes={current.notes} className="shrink-0" />
                         <TaskAttachmentsBadge
                           attachments={current.attachments}
+                          count={current.attachmentCount}
                           className="shrink-0"
                         />
                         <TaskReminderBadge
@@ -628,9 +636,14 @@ export const TaskItem = React.memo(function TaskItem({
                         {!expanded && (
                           <>
                             <TaskNotesBadge notes={current.notes} className="shrink-0" />
-                            <TaskSubtasksBadge subtasks={current.subtasks} className="shrink-0" />
+                            <TaskSubtasksBadge
+                              subtasks={current.subtasks}
+                              count={current.subtaskCount}
+                              className="shrink-0"
+                            />
                             <TaskAttachmentsBadge
                               attachments={current.attachments}
+                              count={current.attachmentCount}
                               className="shrink-0"
                             />
                           </>

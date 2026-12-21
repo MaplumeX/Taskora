@@ -587,16 +587,22 @@ export function ProjectBoardLayout({
 
   const handleAddTaskInColumn = React.useCallback(
     (colId: ContainerId) => {
+      const id = crypto.randomUUID();
+      useSelectionStore.getState().setSelection([id]);
+      useUiInteractionStore.getState().setExpandedId(id);
       createTask.mutate(
         {
+          id,
           title: '',
           projectId,
           ...(colId !== UNGROUPED ? { headingId: colId } : {}),
         },
         {
           onSuccess: (created) => {
-            useSelectionStore.getState().setSelection([created.id]);
-            useUiInteractionStore.getState().setExpandedId(created.id);
+            if (created.id !== id) {
+              useSelectionStore.getState().setSelection([created.id]);
+              useUiInteractionStore.getState().setExpandedId(created.id);
+            }
           },
           onError: () => toast.error(t('common:saveFailed')),
         },

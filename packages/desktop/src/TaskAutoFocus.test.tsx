@@ -102,7 +102,7 @@ function makeEngineLikeBackend(client: QueryClient): TaskBackend {
     getFeed: async () => [],
     createTask: async (data) => {
       const created = {
-        id: `t-${dbTasks.length + 1}`,
+        id: data.id ?? `t-${dbTasks.length + 1}`,
         title: data.title,
         projectId: data.projectId ?? null,
       };

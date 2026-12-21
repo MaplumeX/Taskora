@@ -300,7 +300,7 @@ describe('ProjectBoardLayout & ProjectDetail feature gating', () => {
     const addBtn = within(designCol).getByRole('button', { name: /Add task|添加任务/i });
     await userEvent.click(addBtn);
     expect(mockCreateTask).toHaveBeenCalledWith(
-      { title: '', projectId: 'p1', headingId: 'h1' },
+      expect.objectContaining({ id: expect.any(String), title: '', projectId: 'p1', headingId: 'h1' }),
       expect.anything(),
     );
   });

@@ -26,6 +26,12 @@ import type { TaskQuery, TaskSearchOptions } from './tasks.api.rest';
 
 export type { TaskQuery, TaskSearchOptions };
 
+/** 客户端侧创建选项（不序列化进 REST 请求体，保持与旧 Hub forbidNonWhitelisted 兼容）。 */
+export interface CreateTaskOptions {
+  /** Engine 模式下直接定位到该任务之后一步落库（Space 选中项下方新建）。 */
+  afterTaskId?: string;
+}
+
 export interface TaskBackend {
   getTasks(params?: TaskQuery): Promise<TaskResponseDto[]>;
   getTask(id: string): Promise<TaskResponseDto>;
@@ -35,7 +41,7 @@ export interface TaskBackend {
    */
   searchTasks(q: string, options?: TaskSearchOptions): Promise<TaskSearchHit[]>;
   getFeed(view: FeedView): Promise<import('@taskora/shared').FeedItem[]>;
-  createTask(data: CreateTaskDto): Promise<TaskResponseDto>;
+  createTask(data: CreateTaskDto, options?: CreateTaskOptions): Promise<TaskResponseDto>;
   updateTask(id: string, data: UpdateTaskDto): Promise<TaskResponseDto>;
   /** 批量更新多个任务的依赖图画布坐标：Engine 模式下单事务单次通知，避免中途回弹闪烁。 */
   updateTaskGraphPositions(

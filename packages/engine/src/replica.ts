@@ -34,7 +34,21 @@ import { compareHlc, HybridClock, isLegacyFractionalHlc } from './hlc';
 import { migrateReplica } from './migrations';
 import { mergeEntityState, type EntityMergeState, type FieldWrite } from './merger';
 import type { DeleteRequest, HubChange, OutboxEvent, SnapshotEntry } from './protocol';
-import { inTransaction, type SqlStorage } from './storage';
+import {
+  executeBatch,
+  inTransaction,
+  writeConnAll,
+  type SqlRow,
+  type SqlStatement,
+  type SqlStorage,
+} from './storage';
+
+/** 后台同步 / 快照写入的单片大小：在片间让出写队列，本地用户写可立即插队。 */
+const SYNC_CHUNK_SIZE = 200;
+/** SQL IN 子句分片上限，避免触发 SQLite 参数个数限制。 */
+const SQL_IN_CHUNK = 500;
+
+type WritePriority = 'high' | 'normal';
 
 /** bootstrap 暂存表（与实体表同列）。 */
 function stageTable(entity: SyncEntity): string {
@@ -76,7 +90,12 @@ export interface ReplicaRow {
  * 精确的视图语义仍由调用方在 JS 里判定。
  */
 export type ListWhereValue =
-  string | number | null | { notNull: true } | { in: Array<string | number> };
+  | string
+  | number
+  | null
+  | { notNull: true }
+  | { nonEmptyJsonArray: true }
+  | { in: Array<string | number> };
 export type ListWhere = Record<string, ListWhereValue>;
 
 export interface ListOptions {
@@ -180,12 +199,14 @@ export class LocalReplica {
    * 只有 id，不是墓碑。
    */
   private readonly compacted = new Set<string>();
-  /** 写串行化：异步存储下防止并发写的 BEGIN/COMMIT 交错。 */
-  private writeChain: Promise<unknown> = Promise.resolve();
+  // Two-level write queue lets interactive local edits preempt background sync chunks.
+  // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+  private readonly highWriteQueue: Array<() => void> = [];
+  private readonly normalWriteQueue: Array<() => void> = [];
+  private writeRunning = false;
   /**
-   * 进行中的写事务。存储是单连接（Tauri IPC 共享同一个 rusqlite 连接），
-   * 事务外的读会读到事务中间态——bootstrap 整表替换期间 UI 读到空表。
-   * 公共读等待它结束；事务体内部只用 getRaw，不经过这道闸。
+   * 进行中的写事务。单连接存储（如 Web OPFS）下事务外的读会读到事务中间态，
+   * 公共读须等它结束；具备独立 WAL 只读连接（`supportsConcurrentReads`）时跳过。
    */
   private activeTx: Promise<void> | null = null;
   /**
@@ -236,15 +257,15 @@ export class LocalReplica {
    * 需要重推。
    */
   async repairFractionalClocks(): Promise<boolean> {
-    return this.serialized(() => this.repairFractionalClocksInternal());
+    return this.serialized(() => this.repairFractionalClocksInternal(), 'normal');
   }
 
   private async repairFractionalClocksInternal(): Promise<boolean> {
-    if (await this.metaGet(CLOCK_REPAIR_META_KEY)) return false;
+    if (await this.metaGetWrite(CLOCK_REPAIR_META_KEY)) return false;
     return this.tx(async () => {
       let repaired = 0;
       for (const entity of REPAIR_ORDER) {
-        const rows = await this.storage.all<Record<string, unknown>>(
+        const rows = await this.writeAll<Record<string, unknown>>(
           `SELECT * FROM ${entityDef(entity).table} WHERE clocks LIKE '%.%'`,
         );
         for (const row of rows) {
@@ -273,13 +294,13 @@ export class LocalReplica {
    */
   async consumeResync(key: string): Promise<boolean> {
     return this.serialized(async () => {
-      if (!(await this.metaGet(key))) return false;
+      if (!(await this.metaGetWrite(key))) return false;
       return this.tx(async () => {
         await this.storage.run('DELETE FROM _engine_meta WHERE key = ?', [key]);
         await this.metaSet('syncCursor', '0');
         return true;
       });
-    });
+    }, 'normal');
   }
 
   get deviceId(): string {
@@ -304,11 +325,12 @@ export class LocalReplica {
   }
 
   async getCursor(): Promise<number> {
+    await this.readGate();
     return Number((await this.metaGet('syncCursor')) ?? '0');
   }
 
   async setCursor(seq: number): Promise<void> {
-    await this.metaSet('syncCursor', String(seq));
+    await this.serialized(() => this.metaSet('syncCursor', String(seq)), 'normal');
   }
 
   /** 订阅数据变更；返回退订函数。 */
@@ -319,18 +341,38 @@ export class LocalReplica {
     };
   }
 
-  /** 串行执行一个写事务体（后续写排队等待）。 */
-  private serialized<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.writeChain.then(fn, fn);
-    // 链上吞掉错误，避免后续写被前一个失败卡死
-    this.writeChain = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
+  /** 串行执行一个写任务：high（本地交互写）永远优先于 normal（后台同步/维护）。 */
+  private serialized<T>(fn: () => Promise<T>, priority: WritePriority = 'high'): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const start = () => {
+        this.writeRunning = true;
+        Promise.resolve()
+          .then(fn)
+          .then(resolve, reject)
+          .finally(() => {
+            this.writeRunning = false;
+            this.drainWriteQueue();
+          });
+      };
+      if (!this.writeRunning && this.highWriteQueue.length === 0 && this.normalWriteQueue.length === 0) {
+        start();
+        return;
+      }
+      (priority === 'high' ? this.highWriteQueue : this.normalWriteQueue).push(start);
+    });
   }
 
-  /** 写事务：inTransaction + 标记进行中（公共读据此等待）。 */
+  private drainWriteQueue(): void {
+    const next = this.highWriteQueue.shift() ?? this.normalWriteQueue.shift();
+    if (next) next();
+  }
+
+  /** 写连接读：事务体内与写前状态检查必须走写连接，防止 WAL 只读连接漏看未提交写。 */
+  private writeAll<T extends SqlRow = SqlRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return writeConnAll<T>(this.storage, sql, params);
+  }
+
+  /** 写事务：inTransaction + 标记进行中（单连接存储的公共读据此等待）。 */
   private async tx<T>(fn: () => Promise<T>): Promise<T> {
     let release!: () => void;
     this.activeTx = new Promise<void>((resolve) => {
@@ -351,7 +393,29 @@ export class LocalReplica {
     }
   }
 
+  /** 单次往返原子批量写（附带 HLC 持久化）；单连接存储自动标记 activeTx。 */
+  private async runBatchTx(statements: readonly SqlStatement[]): Promise<number[]> {
+    const list = [...statements];
+    if (this.clockDirty) {
+      list.push(this.metaSetStmt('hlc', JSON.stringify(this.clock.getState())));
+    }
+    if (list.length === 0) return [];
+    let release!: () => void;
+    this.activeTx = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      const changes = await executeBatch(this.storage, list);
+      this.clockDirty = false;
+      return changes;
+    } finally {
+      this.activeTx = null;
+      release();
+    }
+  }
+
   private async readGate(): Promise<void> {
+    if (this.storage.supportsConcurrentReads) return;
     while (this.activeTx) await this.activeTx;
   }
 
@@ -374,14 +438,36 @@ export class LocalReplica {
     return this.getRaw(entity, id);
   }
 
-  /** 不经读闸的 get（仅供写事务体内部使用）。 */
+  /** 不经读闸的 get（仅供写事务体内部使用，固定走写连接）。 */
   private async getRaw(entity: SyncEntity, id: string): Promise<EntityMergeState | null> {
     const def = entityDef(entity);
-    const rows = await this.storage.all<Record<string, unknown>>(
+    const rows = await this.writeAll<Record<string, unknown>>(
       `SELECT * FROM ${def.table} WHERE id = ?`,
       [id],
     );
     return rows[0] ? this.rowToState(entity, rows[0]) : null;
+  }
+
+  /** 批量按 id 取当前合并态（写连接读，用于 updateMany / applyRemoteBatch 预取）。 */
+  private async getManyRaw(
+    entity: SyncEntity,
+    ids: readonly string[],
+  ): Promise<Map<string, EntityMergeState>> {
+    const map = new Map<string, EntityMergeState>();
+    if (ids.length === 0) return map;
+    const def = entityDef(entity);
+    const unique = [...new Set(ids)];
+    for (let offset = 0; offset < unique.length; offset += SQL_IN_CHUNK) {
+      const slice = unique.slice(offset, offset + SQL_IN_CHUNK);
+      const rows = await this.writeAll<Record<string, unknown>>(
+        `SELECT * FROM ${def.table} WHERE id IN (${slice.map(() => '?').join(', ')})`,
+        slice,
+      );
+      for (const row of rows) {
+        map.set(row.id as string, this.rowToState(entity, row));
+      }
+    }
+    return map;
   }
 
   /** 全量实体行（UI 查询面），按 Position 排序。 */
@@ -394,6 +480,13 @@ export class LocalReplica {
     const params: unknown[] = [];
     for (const [name, value] of Object.entries(options.where ?? {})) {
       const field = name === 'id' ? null : def.fields.find((candidate) => candidate.name === name);
+      if (value !== null && typeof value === 'object' && 'nonEmptyJsonArray' in value) {
+        if (!field || !field.json) {
+          throw new Error(`list: ${entity} 的 ${name} 不是 JSON 字段`);
+        }
+        conditions.push(`${name} IS NOT NULL AND ${name} != '[]' AND ${name} != 'null'`);
+        continue;
+      }
       if (name !== 'id' && (!field || field.json)) {
         throw new Error(`list: ${entity} 不支持按 ${name} 过滤`);
       }
@@ -472,6 +565,79 @@ export class LocalReplica {
     );
   }
 
+  /**
+   * 实体末尾位次（索引极值查询，O(log N)）：新建追加到末尾时替代整表 `list`。
+   * See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+   */
+  async maxPosition(entity: SyncEntity, field = 'position'): Promise<string | null> {
+    await this.readGate();
+    const column = positionColumn(entity, field);
+    const rows = await this.storage.all<{ position: string | null }>(
+      `SELECT ${column} AS position FROM ${entityDef(entity).table} WHERE ${column} IS NOT NULL ORDER BY ${column} DESC LIMIT 1`,
+    );
+    return typeof rows[0]?.position === 'string' ? rows[0].position : null;
+  }
+
+  /**
+   * 取指定行与其在位次序上的下一个严格更大位次（`Space` 选中项下方一步插入用）。
+   * 目标行不存在时返回 null。
+   */
+  async positionNeighbors(
+    entity: SyncEntity,
+    afterId: string,
+    field = 'position',
+  ): Promise<{ after: string | null; next: string | null } | null> {
+    await this.readGate();
+    const table = entityDef(entity).table;
+    const column = positionColumn(entity, field);
+    const currentRows = await this.storage.all<{ position: string | null }>(
+      `SELECT ${column} AS position FROM ${table} WHERE id = ? LIMIT 1`,
+      [afterId],
+    );
+    if (currentRows.length === 0) return null;
+    const after = typeof currentRows[0].position === 'string' ? currentRows[0].position : null;
+    const nextRows =
+      after === null
+        ? await this.storage.all<{ position: string | null }>(
+            `SELECT ${column} AS position FROM ${table} WHERE ${column} IS NOT NULL ORDER BY ${column} ASC LIMIT 1`,
+          )
+        : await this.storage.all<{ position: string | null }>(
+            `SELECT ${column} AS position FROM ${table} WHERE ${column} > ? ORDER BY ${column} ASC LIMIT 1`,
+            [after],
+          );
+    const next = typeof nextRows[0]?.position === 'string' ? nextRows[0].position : null;
+    return { after, next };
+  }
+
+  /**
+   * 按指定非 JSON 字段分组计数（列表批量填充 subtaskCount / attachmentCount 用）。
+   */
+  async countByField(
+    entity: SyncEntity,
+    field: string,
+    values: readonly string[],
+  ): Promise<Record<string, number>> {
+    await this.readGate();
+    const def = entityDef(entity);
+    if (!def.fields.some((candidate) => candidate.name === field && !candidate.json)) {
+      throw new Error(`countByField: ${entity} 不支持按 ${field} 分组计数`);
+    }
+    const counts: Record<string, number> = {};
+    if (values.length === 0) return counts;
+    const unique = [...new Set(values)];
+    for (let offset = 0; offset < unique.length; offset += SQL_IN_CHUNK) {
+      const slice = unique.slice(offset, offset + SQL_IN_CHUNK);
+      const rows = await this.storage.all<{ k: string; c: number }>(
+        `SELECT ${field} AS k, COUNT(*) AS c FROM ${def.table} WHERE ${field} IN (${slice.map(() => '?').join(', ')}) GROUP BY ${field}`,
+        slice,
+      );
+      for (const row of rows) {
+        if (typeof row.k === 'string') counts[row.k] = Number(row.c);
+      }
+    }
+    return counts;
+  }
+
   // ---------- 本地写（含 Delete Request，ADR 2026-09-20-device-initiated-delete-requests） ----------
 
   /**
@@ -509,10 +675,14 @@ export class LocalReplica {
       writes[field.name] = { value: fields[field.name], hlc };
       clocks[field.name] = hlc;
     }
-    await this.tx(async () => {
-      await this.writeRow(entity, id, fields, clocks, { insert: true });
-      await this.appendOutbox(entity, id, writes);
-    });
+    const statements: SqlStatement[] = [
+      this.writeRowStmt(entity, id, fields, clocks, { insert: true }),
+      {
+        sql: "INSERT INTO _outbox (kind, entity, entity_id, fields) VALUES ('write', ?, ?, ?)",
+        params: [entity, id, JSON.stringify(writes)],
+      },
+    ];
+    await this.runBatchTx(statements);
     this.notifyChanged({ origin: 'local', entities: [entity], ids: { [entity]: [id] } });
     return id;
   }
@@ -526,8 +696,8 @@ export class LocalReplica {
   }
 
   /**
-   * 批量更新：一个事务、一次变更通知。重排等多行写入不再逐行触发 UI
-   * 失效与重查（逐行时 UI 会渲染出只改了一半的中间顺序）。
+   * 批量更新：一次预取 + 单次批量事务 IPC + 一次变更通知。重排等多行写入
+   * 不再逐行往返 IPC 或触发多次 UI 重查。
    */
   async updateMany(
     entity: SyncEntity,
@@ -535,43 +705,97 @@ export class LocalReplica {
   ): Promise<void> {
     if (patches.length === 0) return;
     return this.serialized(async () => {
-      await this.tx(async () => {
-        for (const { id, patch } of patches) {
-          await this.applyLocalUpdate(entity, id, patch);
+      const def = entityDef(entity);
+      const stateMap = await this.getManyRaw(
+        entity,
+        patches.map((item) => item.id),
+      );
+      const tailRows = await this.writeAll<{
+        id: number;
+        kind: string;
+        entity: string;
+        entity_id: string;
+        fields: string;
+      }>('SELECT id, kind, entity, entity_id, fields FROM _outbox ORDER BY id DESC LIMIT 1');
+      let tail = tailRows[0]
+        ? {
+            rowId: tailRows[0].id as number | null,
+            kind: tailRows[0].kind,
+            entity: tailRows[0].entity,
+            entityId: tailRows[0].entity_id,
+            fields:
+              tailRows[0].kind === 'write'
+                ? (JSON.parse(tailRows[0].fields) as Record<string, FieldWrite>)
+                : ({} as Record<string, FieldWrite>),
+            stmtIndex: -1,
+          }
+        : null;
+
+      const statements: SqlStatement[] = [];
+      for (const { id, patch } of patches) {
+        const current = stateMap.get(id);
+        if (!current) {
+          throw new Error(`update: ${entity} ${id} 不存在`);
         }
-      });
+        const effective = { ...patch };
+        if (effective.updatedAt === undefined) {
+          effective.updatedAt = new Date().toISOString();
+        }
+        const writes: Record<string, FieldWrite> = {};
+        const clocks: Record<string, string> = { ...current.clocks };
+        const fields: WireRow = { ...current.fields };
+        const hlc = this.stamp();
+        for (const field of def.fields) {
+          const value = effective[field.name];
+          if (value === undefined) continue;
+          fields[field.name] = normalizeWriteValue(field, value);
+          clocks[field.name] = hlc;
+          writes[field.name] = { value: fields[field.name], hlc };
+        }
+        stateMap.set(id, { fields, clocks });
+        statements.push(this.writeRowStmt(entity, id, fields, clocks, { insert: false }));
+        if (Object.keys(writes).length === 0) continue;
+        if (tail && tail.kind === 'write' && tail.entity === entity && tail.entityId === id) {
+          tail.fields = { ...tail.fields, ...writes };
+          if (tail.rowId !== null) {
+            const stmt: SqlStatement = {
+              sql: 'UPDATE _outbox SET fields = ?, revision = revision + 1 WHERE id = ?',
+              params: [JSON.stringify(tail.fields), tail.rowId],
+            };
+            if (tail.stmtIndex >= 0) statements[tail.stmtIndex] = stmt;
+            else {
+              tail.stmtIndex = statements.length;
+              statements.push(stmt);
+            }
+          } else {
+            statements[tail.stmtIndex] = {
+              sql: "INSERT INTO _outbox (kind, entity, entity_id, fields) VALUES ('write', ?, ?, ?)",
+              params: [entity, id, JSON.stringify(tail.fields)],
+            };
+          }
+        } else {
+          const stmtIndex = statements.length;
+          statements.push({
+            sql: "INSERT INTO _outbox (kind, entity, entity_id, fields) VALUES ('write', ?, ?, ?)",
+            params: [entity, id, JSON.stringify(writes)],
+          });
+          tail = {
+            rowId: null,
+            kind: 'write',
+            entity,
+            entityId: id,
+            fields: { ...writes },
+            stmtIndex,
+          };
+        }
+      }
+      await this.runBatchTx(statements);
       this.notifyChanged({
         origin: 'local',
         entities: [entity],
         ids: { [entity]: patches.map(({ id }) => id) },
       });
     });
-  }
-
-  /** 单行本地更新（调用方负责事务与通知）。 */
-  private async applyLocalUpdate(entity: SyncEntity, id: string, patch: WireRow): Promise<void> {
-    const def = entityDef(entity);
-    const current = await this.getRaw(entity, id);
-    if (!current) {
-      throw new Error(`update: ${entity} ${id} 不存在`);
-    }
-    const effective = { ...patch };
-    if (effective.updatedAt === undefined) {
-      effective.updatedAt = new Date().toISOString();
-    }
-    const writes: Record<string, FieldWrite> = {};
-    const clocks: Record<string, string> = { ...current.clocks };
-    const fields: WireRow = { ...current.fields };
-    const hlc = this.stamp();
-    for (const field of def.fields) {
-      const value = effective[field.name];
-      if (value === undefined) continue;
-      fields[field.name] = normalizeWriteValue(field, value);
-      clocks[field.name] = hlc;
-      writes[field.name] = { value: fields[field.name], hlc };
-    }
-    await this.writeRow(entity, id, fields, clocks, { insert: false });
-    await this.appendOutbox(entity, id, writes);
   }
 
   /**
@@ -628,7 +852,7 @@ export class LocalReplica {
     for (const cascade of DELETE_CASCADES[entity] ?? []) {
       const childDef = entityDef(cascade.entity);
       const placeholders = ids.map(() => '?').join(', ');
-      const childRows = await this.storage.all<{ id: string }>(
+      const childRows = await this.writeAll<{ id: string }>(
         `SELECT id FROM ${childDef.table} WHERE ${cascade.foreignKey} IN (${placeholders})`,
         ids,
       );
@@ -656,7 +880,7 @@ export class LocalReplica {
       for (const refEntity of ['task', 'project', 'area'] as SyncEntity[]) {
         const refDef = entityDef(refEntity);
         for (const id of ids) {
-          const rows = await this.storage.all<{ id: string; tagIds: string | null }>(
+          const rows = await this.writeAll<{ id: string; tagIds: string | null }>(
             `SELECT id, tagIds FROM ${refDef.table} WHERE tagIds LIKE ?`,
             [`%"${id}"%`],
           );
@@ -683,7 +907,7 @@ export class LocalReplica {
     // See ADR 2026-12-14-task-dependencies.
     if (entity === 'task') {
       for (const id of ids) {
-        const rows = await this.storage.all<{ id: string; blockedByIds: string | null }>(
+        const rows = await this.writeAll<{ id: string; blockedByIds: string | null }>(
           'SELECT id, blockedByIds FROM task WHERE blockedByIds LIKE ?',
           [`%"${id}"%`],
         );
@@ -734,7 +958,7 @@ export class LocalReplica {
     id: string,
     remote: EntityMergeState,
   ): Promise<boolean> {
-    return this.serialized(() => this.applyRemoteEntityInternal(entity, id, remote));
+    return this.serialized(() => this.applyRemoteEntityInternal(entity, id, remote), 'normal');
   }
 
   private async applyRemoteEntityInternal(
@@ -779,7 +1003,7 @@ export class LocalReplica {
       if (affected.size === 0) return false;
       this.notifyChanged(removalChange('remote', entity, ids, affected));
       return true;
-    });
+    }, 'normal');
   }
 
   /**
@@ -820,61 +1044,171 @@ export class LocalReplica {
     cursor: number,
     options: { archiveCutoff?: string } = {},
   ): Promise<void> {
-    return this.serialized(async () => {
-      const affected = new ChangedRows();
-      await this.tx(async () => {
-        const revived = new Set<string>();
-        const childParents = new Set<string>();
-        for (const change of changes) {
-          // 更新版本 hub 下发的、本端没有表的实体类型：跳过（协议规则见
-          // ADR 2026-09-20-local-first-engine「协议版本」——必须理解的新实体由 hub 提高最低版本）。
-          if (!isSyncEntity(change.entity)) continue;
-          if (change.kind === 'entity') {
-            const applied = await this.mergeRemote(change.entity, change.id, {
-              fields: change.fields,
-              clocks: change.clocks,
-            });
-            if (applied) affected.rows(change.entity, [change.id]);
-            if (applied === 'inserted' && options.archiveCutoff) {
-              const { createdAt, taskId } = change.fields;
-              if (
-                change.entity === 'task' &&
-                typeof createdAt === 'string' &&
-                createdAt < options.archiveCutoff
-              ) {
-                revived.add(change.id);
-              }
-              if (isTaskChildEntity(change.entity) && typeof taskId === 'string') {
-                childParents.add(taskId);
-              }
-            }
+    const affected = new ChangedRows();
+    const chunks: HubChange[][] = [];
+    for (let offset = 0; offset < changes.length; offset += SYNC_CHUNK_SIZE) {
+      chunks.push(changes.slice(offset, offset + SYNC_CHUNK_SIZE));
+    }
+    if (chunks.length === 0) chunks.push([]);
+
+    try {
+      for (let index = 0; index < chunks.length; index += 1) {
+        const chunk = chunks[index];
+        const isLast = index === chunks.length - 1;
+        await this.serialized(async () => {
+          const hasCompact = chunk.some((change) => change.kind === 'compact' && isSyncEntity(change.entity));
+          if (hasCompact) {
+            await this.applyRemoteChunkTx(chunk, isLast ? cursor : null, options, affected);
           } else {
-            const touched = new Set<SyncEntity>();
-            await this.compactRows(change.entity, change.ids, touched);
-            for (const entity of touched) {
-              if (entity === change.entity) affected.rows(entity, change.ids);
-              else affected.whole(entity);
-            }
+            await this.applyRemoteEntityChunkBatch(chunk, isLast ? cursor : null, options, affected);
           }
-        }
-        if (childParents.size > 0) {
-          const parents = [...childParents];
-          const present = await this.storage.all<{ id: string }>(
-            `SELECT id FROM task WHERE id IN (${parents.map(() => '?').join(', ')})`,
-            parents,
-          );
-          const presentIds = new Set(present.map((row) => row.id));
-          for (const id of parents) if (!presentIds.has(id)) revived.add(id);
-        }
-        if (revived.size > 0) {
-          const pending = new Set(await this.pendingBackfillRaw());
-          for (const id of revived) pending.add(id);
-          await this.metaSet(BACKFILL_META_KEY, JSON.stringify([...pending]));
-        }
-        await this.metaSet('syncCursor', String(cursor));
-      });
+        }, 'normal');
+      }
+    } finally {
       if (affected.entities.size > 0) {
         this.notifyChanged(affected.toChange('remote'));
+      }
+    }
+  }
+
+  /** 纯实体变更分片：批量预取 + JS 侧 LWW 合并 + 单次 runBatch 原子落库。 */
+  private async applyRemoteEntityChunkBatch(
+    chunk: HubChange[],
+    finalCursor: number | null,
+    options: { archiveCutoff?: string },
+    affected: ChangedRows,
+  ): Promise<void> {
+    const idsByEntity = new Map<SyncEntity, string[]>();
+    for (const change of chunk) {
+      if (change.kind !== 'entity' || !isSyncEntity(change.entity)) continue;
+      if (this.compacted.has(`${change.entity}:${change.id}`)) continue;
+      const list = idsByEntity.get(change.entity) ?? [];
+      list.push(change.id);
+      idsByEntity.set(change.entity, list);
+    }
+
+    const statesByEntity = new Map<SyncEntity, Map<string, EntityMergeState>>();
+    for (const [entity, ids] of idsByEntity) {
+      statesByEntity.set(entity, await this.getManyRaw(entity, ids));
+    }
+
+    const statements: SqlStatement[] = [];
+    const revived = new Set<string>();
+    const childParents = new Set<string>();
+    const insertedTaskIds = new Set<string>();
+
+    for (const change of chunk) {
+      if (change.kind !== 'entity' || !isSyncEntity(change.entity)) continue;
+      this.absorbRemoteClocks(change.clocks);
+      if (this.compacted.has(`${change.entity}:${change.id}`)) continue;
+      const stateMap = statesByEntity.get(change.entity)!;
+      const current = stateMap.get(change.id) ?? null;
+      const outcome = mergeEntityState(current, { fields: change.fields, clocks: change.clocks });
+      if (outcome.appliedFields.length === 0) continue;
+      const inserted = current === null;
+      stateMap.set(change.id, { fields: outcome.fields, clocks: outcome.clocks });
+      statements.push(
+        this.writeRowStmt(change.entity, change.id, outcome.fields, outcome.clocks, {
+          insert: inserted,
+        }),
+      );
+      affected.rows(change.entity, [change.id]);
+      if (inserted) {
+        if (change.entity === 'task') insertedTaskIds.add(change.id);
+        if (options.archiveCutoff) {
+          const { createdAt, taskId } = change.fields;
+          if (
+            change.entity === 'task' &&
+            typeof createdAt === 'string' &&
+            createdAt < options.archiveCutoff
+          ) {
+            revived.add(change.id);
+          }
+          if (isTaskChildEntity(change.entity) && typeof taskId === 'string') {
+            childParents.add(taskId);
+          }
+        }
+      }
+    }
+
+    if (childParents.size > 0) {
+      const parents = [...childParents].filter((id) => !insertedTaskIds.has(id));
+      if (parents.length > 0) {
+        const present = await this.writeAll<{ id: string }>(
+          `SELECT id FROM task WHERE id IN (${parents.map(() => '?').join(', ')})`,
+          parents,
+        );
+        const presentIds = new Set(present.map((row) => row.id));
+        for (const id of parents) if (!presentIds.has(id)) revived.add(id);
+      }
+    }
+    if (revived.size > 0) {
+      const pending = new Set(await this.pendingBackfillRaw());
+      for (const id of revived) pending.add(id);
+      statements.push(this.metaSetStmt(BACKFILL_META_KEY, JSON.stringify([...pending])));
+    }
+    if (finalCursor !== null) {
+      statements.push(this.metaSetStmt('syncCursor', String(finalCursor)));
+    }
+    await this.runBatchTx(statements);
+  }
+
+  /** 含 Compact Event 的分片：走标准事务以完整执行级联与引用清理。 */
+  private async applyRemoteChunkTx(
+    chunk: HubChange[],
+    finalCursor: number | null,
+    options: { archiveCutoff?: string },
+    affected: ChangedRows,
+  ): Promise<void> {
+    await this.tx(async () => {
+      const revived = new Set<string>();
+      const childParents = new Set<string>();
+      for (const change of chunk) {
+        if (!isSyncEntity(change.entity)) continue;
+        if (change.kind === 'entity') {
+          const applied = await this.mergeRemote(change.entity, change.id, {
+            fields: change.fields,
+            clocks: change.clocks,
+          });
+          if (applied) affected.rows(change.entity, [change.id]);
+          if (applied === 'inserted' && options.archiveCutoff) {
+            const { createdAt, taskId } = change.fields;
+            if (
+              change.entity === 'task' &&
+              typeof createdAt === 'string' &&
+              createdAt < options.archiveCutoff
+            ) {
+              revived.add(change.id);
+            }
+            if (isTaskChildEntity(change.entity) && typeof taskId === 'string') {
+              childParents.add(taskId);
+            }
+          }
+        } else {
+          const touched = new Set<SyncEntity>();
+          await this.compactRows(change.entity, change.ids, touched);
+          for (const entity of touched) {
+            if (entity === change.entity) affected.rows(entity, change.ids);
+            else affected.whole(entity);
+          }
+        }
+      }
+      if (childParents.size > 0) {
+        const parents = [...childParents];
+        const present = await this.writeAll<{ id: string }>(
+          `SELECT id FROM task WHERE id IN (${parents.map(() => '?').join(', ')})`,
+          parents,
+        );
+        const presentIds = new Set(present.map((row) => row.id));
+        for (const id of parents) if (!presentIds.has(id)) revived.add(id);
+      }
+      if (revived.size > 0) {
+        const pending = new Set(await this.pendingBackfillRaw());
+        for (const id of revived) pending.add(id);
+        await this.metaSet(BACKFILL_META_KEY, JSON.stringify([...pending]));
+      }
+      if (finalCursor !== null) {
+        await this.metaSet('syncCursor', String(finalCursor));
       }
     });
   }
@@ -882,11 +1216,13 @@ export class LocalReplica {
   /** 待补齐 Subtask 的任务 id（见 applyRemoteBatch）。 */
   async pendingBackfill(): Promise<string[]> {
     await this.readGate();
-    return this.pendingBackfillRaw();
+    return this.pendingBackfillRaw(false);
   }
 
-  private async pendingBackfillRaw(): Promise<string[]> {
-    const raw = await this.metaGet(BACKFILL_META_KEY);
+  private async pendingBackfillRaw(useWrite = true): Promise<string[]> {
+    const raw = useWrite
+      ? await this.metaGetWrite(BACKFILL_META_KEY)
+      : await this.metaGet(BACKFILL_META_KEY);
     if (!raw) return [];
     try {
       const parsed = JSON.parse(raw) as unknown;
@@ -919,19 +1255,11 @@ export class LocalReplica {
         }
       });
       if (affected.entities.size > 0) this.notifyChanged(affected.toChange('remote'));
-    });
+    }, 'normal');
   }
 
   // ---------- 快照重建（bootstrap，issue 08 分页） ----------
 
-  /**
-   * 开始一次快照重建，建好暂存表。
-   *
-   * 新设备（从未同步、副本里没有任何行）：各页直接合并进副本，第一页
-   * 到达即可渲染——没有旧数据，谈不上「半份」。已有数据的副本：各页先写
-   * 暂存表，全部到齐后由 finishBootstrap 在一个事务里整体替换，重建期间
-   * 读者只看到旧副本或新副本。
-   */
   async beginBootstrap(): Promise<void> {
     return this.serialized(async () => {
       const live = await this.isPristine();
@@ -949,65 +1277,92 @@ export class LocalReplica {
         );
       });
       this.bootstrapLive = live;
-    });
+    }, 'normal');
   }
 
-  /** 写入快照的一页（及 hub 的 Compact 登记）。 */
+  /** 写入快照的一页（及 hub 的 Compact 登记）：按块批量落库，片间允许本地写插队。 */
   async stageSnapshot(snapshot: SnapshotEntry[], compacted: DeleteRequest[] = []): Promise<void> {
-    return this.serialized(async () => {
-      const affected = new ChangedRows();
-      await this.tx(async () => {
-        for (const request of compacted) {
-          // 本端不认识的实体类型（更新版本 hub）跳过，理由同 applyRemoteBatch。
-          if (!isSyncEntity(request.entity)) continue;
-          for (const id of request.ids) {
-            await this.storage.run(
-              'INSERT OR IGNORE INTO _stage_compacted (entity, entity_id) VALUES (?, ?)',
-              [request.entity, id],
-            );
+    const affected = new ChangedRows();
+    const compactedPairs: Array<{ entity: SyncEntity; id: string }> = [];
+    for (const request of compacted) {
+      if (!isSyncEntity(request.entity)) continue;
+      for (const id of request.ids) compactedPairs.push({ entity: request.entity, id });
+    }
+    for (let offset = 0; offset < compactedPairs.length; offset += SYNC_CHUNK_SIZE) {
+      const slice = compactedPairs.slice(offset, offset + SYNC_CHUNK_SIZE);
+      await this.serialized(async () => {
+        await this.runBatchTx(
+          slice.map((item) => ({
+            sql: 'INSERT OR IGNORE INTO _stage_compacted (entity, entity_id) VALUES (?, ?)',
+            params: [item.entity, item.id],
+          })),
+        );
+      }, 'normal');
+    }
+
+    for (let offset = 0; offset < snapshot.length; offset += SYNC_CHUNK_SIZE) {
+      const slice = snapshot.slice(offset, offset + SYNC_CHUNK_SIZE);
+      await this.serialized(async () => {
+        if (this.bootstrapLive) {
+          const idsByEntity = new Map<SyncEntity, string[]>();
+          for (const entry of slice) {
+            if (!isSyncEntity(entry.entity)) continue;
+            if (this.compacted.has(`${entry.entity}:${entry.id}`)) continue;
+            const list = idsByEntity.get(entry.entity) ?? [];
+            list.push(entry.id);
+            idsByEntity.set(entry.entity, list);
           }
-        }
-        for (const entry of snapshot) {
-          if (!isSyncEntity(entry.entity)) continue;
-          if (this.bootstrapLive) {
-            // 与本地写并发：按 LWW 合并，不覆盖用户刚做的编辑
-            if (await this.mergeRemote(entry.entity, entry.id, entry)) {
-              affected.rows(entry.entity, [entry.id]);
-            }
-          } else {
-            await this.writeRow(entry.entity, entry.id, entry.fields, entry.clocks, {
-              insert: true,
-              table: stageTable(entry.entity),
-            });
+          const statesByEntity = new Map<SyncEntity, Map<string, EntityMergeState>>();
+          for (const [entity, ids] of idsByEntity) {
+            statesByEntity.set(entity, await this.getManyRaw(entity, ids));
+          }
+          const statements: SqlStatement[] = [];
+          for (const entry of slice) {
+            if (!isSyncEntity(entry.entity)) continue;
+            this.absorbRemoteClocks(entry.clocks);
+            if (this.compacted.has(`${entry.entity}:${entry.id}`)) continue;
+            const stateMap = statesByEntity.get(entry.entity)!;
+            const current = stateMap.get(entry.id) ?? null;
+            const outcome = mergeEntityState(current, entry);
+            if (outcome.appliedFields.length === 0) continue;
+            stateMap.set(entry.id, { fields: outcome.fields, clocks: outcome.clocks });
+            statements.push(
+              this.writeRowStmt(entry.entity, entry.id, outcome.fields, outcome.clocks, {
+                insert: current === null,
+              }),
+            );
+            affected.rows(entry.entity, [entry.id]);
+          }
+          await this.runBatchTx(statements);
+        } else {
+          const statements: SqlStatement[] = [];
+          for (const entry of slice) {
+            if (!isSyncEntity(entry.entity)) continue;
+            statements.push(
+              this.writeRowStmt(entry.entity, entry.id, entry.fields, entry.clocks, {
+                insert: true,
+                table: stageTable(entry.entity),
+              }),
+            );
             this.absorbRemoteClocks(entry.clocks);
           }
+          await this.runBatchTx(statements);
         }
-      });
-      if (affected.entities.size > 0) this.notifyChanged(affected.toChange('remote'));
-    });
+      }, 'normal');
+    }
+
+    if (affected.entities.size > 0) this.notifyChanged(affected.toChange('remote'));
   }
 
-  /**
-   * 快照到齐：在一个事务里换上新副本、登记 hub 的 Compact 登记、回放
-   * Outbox、推进 Sync Cursor（中途崩溃时游标不动，下次重新 bootstrap）。
-   *
-   * Outbox 保留——未同步的本地写之后照常 flush 推给 hub，时间戳新者胜，
-   * 最终收敛。重建后立即把 Outbox 中的写重新落回本地，未同步编辑不会
-   * 从 UI 上消失。
-   */
   async finishBootstrap(cursor: number): Promise<void> {
     return this.serialized(async () => {
       const now = this.now();
       await this.tx(async () => {
         if (!this.bootstrapLive) {
-          // 登记以 hub 的持久登记为准整体替换（未同步的本地删除在 Outbox
-          // 回放时重新登记）。
           await this.storage.exec('DELETE FROM _compacted');
         }
         for (const entity of SYNC_ENTITIES) {
           const def = entityDef(entity);
-          // 快照里仍有的行以快照为准：Compact 登记可能先于一个最终回滚的
-          // 删除；真正并发删除的 Compact Event 会在 cursor fence 后重放。
           const source = this.bootstrapLive ? def.table : stageTable(entity);
           await this.storage.run(
             `INSERT OR IGNORE INTO _compacted (entity, entity_id, registered_at)
@@ -1023,14 +1378,13 @@ export class LocalReplica {
           );
         }
         await this.reloadCompacted();
-        // 新设备的各页已与本地写逐行合并，Outbox 不必回放
         if (!this.bootstrapLive) await this.replayOutbox();
         await this.metaSet('syncCursor', String(cursor));
         await this.dropStageTables();
       });
       this.bootstrapLive = false;
       this.notifyChanged({ origin: 'bootstrap' });
-    });
+    }, 'normal');
   }
 
   /**
@@ -1077,9 +1431,9 @@ export class LocalReplica {
 
   /** 从未同步、没有任何实体行的副本（新设备）。 */
   private async isPristine(): Promise<boolean> {
-    if ((await this.getCursor()) !== 0) return false;
+    if (Number((await this.metaGetWrite('syncCursor')) ?? '0') !== 0) return false;
     for (const entity of SYNC_ENTITIES) {
-      const rows = await this.storage.all(
+      const rows = await this.writeAll(
         `SELECT 1 AS present FROM ${entityDef(entity).table} LIMIT 1`,
       );
       if (rows.length > 0) return false;
@@ -1089,52 +1443,48 @@ export class LocalReplica {
 
   // ---------- 数据增长（issue 08） ----------
 
-  /**
-   * 裁掉归档任务（规则见 archive.ts 的 isArchivedTask，这里是同一规则的
-   * SQL）及其子实体（Subtask / Attachment）：只删本地行，不登记 compact、
-   * 不进 Outbox——hub 上它们照常存在，Logbook 按页从 hub 读取。任务或其
-   * 子实体仍有待推送的写时留下（回放与推送需要本地行）。返回裁掉的任务数。
-   */
   async pruneArchive(cutoff: string): Promise<number> {
     const settled = SETTLED_TASK_STATUSES.map(() => '?').join(', ');
     const affected = new ChangedRows();
     let total = 0;
     for (;;) {
-      const pruned = await this.serialized(() =>
-        this.tx(async () => {
-          const tasks = await this.storage.all<{ id: string }>(
-            `SELECT id FROM task
-             WHERE status IN (${settled}) AND settledAt < ? AND trashedAt IS NULL
-               AND (projectId IS NULL OR projectId IN (SELECT id FROM project WHERE status = ?))
-               AND id NOT IN (SELECT entity_id FROM _outbox WHERE entity = 'task')
-               ${TASK_CHILD_ENTITIES.map(
-                 (child) => `AND id NOT IN (
-                 SELECT taskId FROM ${entityDef(child).table} WHERE taskId IS NOT NULL
-                   AND id IN (SELECT entity_id FROM _outbox WHERE entity = '${child}')
-               )`,
-               ).join('\n')}
-             LIMIT ?`,
-            [...SETTLED_TASK_STATUSES, cutoff, ProjectStatus.COMPLETED, PRUNE_CHUNK],
-          );
-          const taskIds = tasks.map((row) => row.id);
-          const children: Array<{ entity: SyncEntity; ids: string[] }> = [];
-          if (taskIds.length === 0) return { taskIds, children };
-          const placeholders = taskIds.map(() => '?').join(', ');
-          for (const child of TASK_CHILD_ENTITIES) {
-            const table = entityDef(child).table;
-            const rows = await this.storage.all<{ id: string }>(
-              `SELECT id FROM ${table} WHERE taskId IN (${placeholders})`,
-              taskIds,
+      const pruned = await this.serialized(
+        () =>
+          this.tx(async () => {
+            const tasks = await this.writeAll<{ id: string }>(
+              `SELECT id FROM task
+               WHERE status IN (${settled}) AND settledAt < ? AND trashedAt IS NULL
+                 AND (projectId IS NULL OR projectId IN (SELECT id FROM project WHERE status = ?))
+                 AND id NOT IN (SELECT entity_id FROM _outbox WHERE entity = 'task')
+                 ${TASK_CHILD_ENTITIES.map(
+                   (child) => `AND id NOT IN (
+                   SELECT taskId FROM ${entityDef(child).table} WHERE taskId IS NOT NULL
+                     AND id IN (SELECT entity_id FROM _outbox WHERE entity = '${child}')
+                 )`,
+                 ).join('\n')}
+               LIMIT ?`,
+              [...SETTLED_TASK_STATUSES, cutoff, ProjectStatus.COMPLETED, PRUNE_CHUNK],
             );
-            await this.storage.run(
-              `DELETE FROM ${table} WHERE taskId IN (${placeholders})`,
-              taskIds,
-            );
-            children.push({ entity: child, ids: rows.map((row) => row.id) });
-          }
-          await this.storage.run(`DELETE FROM task WHERE id IN (${placeholders})`, taskIds);
-          return { taskIds, children };
-        }),
+            const taskIds = tasks.map((row) => row.id);
+            const children: Array<{ entity: SyncEntity; ids: string[] }> = [];
+            if (taskIds.length === 0) return { taskIds, children };
+            const placeholders = taskIds.map(() => '?').join(', ');
+            for (const child of TASK_CHILD_ENTITIES) {
+              const table = entityDef(child).table;
+              const rows = await this.writeAll<{ id: string }>(
+                `SELECT id FROM ${table} WHERE taskId IN (${placeholders})`,
+                taskIds,
+              );
+              await this.storage.run(
+                `DELETE FROM ${table} WHERE taskId IN (${placeholders})`,
+                taskIds,
+              );
+              children.push({ entity: child, ids: rows.map((row) => row.id) });
+            }
+            await this.storage.run(`DELETE FROM task WHERE id IN (${placeholders})`, taskIds);
+            return { taskIds, children };
+          }),
+        'normal',
       );
       if (pruned.taskIds.length > 0) affected.rows('task', pruned.taskIds);
       for (const child of pruned.children) {
@@ -1147,10 +1497,6 @@ export class LocalReplica {
     return total;
   }
 
-  /**
-   * 删除本机登记早于 beforeMs 的 Compact 登记（保留期见
-   * COMPACT_REGISTRY_RETENTION_DAYS）。登记不影响任何可见数据，不发通知。
-   */
   async expireCompacted(beforeMs: number): Promise<number> {
     return this.serialized(async () => {
       const { changes } = await this.tx(() =>
@@ -1158,21 +1504,17 @@ export class LocalReplica {
       );
       if (changes > 0) await this.reloadCompacted();
       return changes;
-    });
+    }, 'normal');
   }
 
   // ---------- Outbox ----------
 
-  /**
-   * 取待推送的条目（按入队顺序）：普通字段写与 Delete Request。
-   * excludeRowIds：跳过的条目（flush 本轮被 hub 拒绝、留在 Outbox 里的）。
-   */
   async takeOutbox(limit = 500, excludeRowIds: readonly number[] = []): Promise<OutboxEntry[]> {
     const exclude =
       excludeRowIds.length > 0
         ? `WHERE id NOT IN (${excludeRowIds.map(() => '?').join(', ')}) `
         : '';
-    const rows = await this.storage.all<{
+    const rows = await this.writeAll<{
       id: number;
       revision: number;
       kind: string;
@@ -1207,25 +1549,21 @@ export class LocalReplica {
   }
 
   async outboxCount(): Promise<number> {
+    await this.readGate();
     const rows = await this.storage.all<{ count: number }>('SELECT COUNT(*) AS count FROM _outbox');
     return rows[0]?.count ?? 0;
   }
 
-  /**
-   * flush 成功后仅删除发送时的确切 revision。请求飞行期间若本地编辑把
-   * 同一行推进了 revision，旧响应不得清掉新内容；flush 循环会再发送它。
-   */
   async deleteOutbox(entries: Array<Pick<OutboxEntry, 'rowId' | 'revision'>>): Promise<void> {
-    return this.serialized(() =>
-      this.tx(async () => {
-        for (const entry of entries) {
-          await this.storage.run('DELETE FROM _outbox WHERE id = ? AND revision = ?', [
-            entry.rowId,
-            entry.revision,
-          ]);
-        }
-      }),
-    );
+    if (entries.length === 0) return;
+    return this.serialized(async () => {
+      await this.runBatchTx(
+        entries.map((entry) => ({
+          sql: 'DELETE FROM _outbox WHERE id = ? AND revision = ?',
+          params: [entry.rowId, entry.revision],
+        })),
+      );
+    }, 'normal');
   }
 
   // ---------- 内部 ----------
@@ -1241,9 +1579,9 @@ export class LocalReplica {
     this.compacted.add(key);
   }
 
-  /** 按 `_compacted` 表重建内存登记。 */
+  /** 按 `_compacted` 表重建内存登记（写连接读，确保在 finishBootstrap 事务内可见）。 */
   private async reloadCompacted(): Promise<void> {
-    const rows = await this.storage.all<{ entity: string; entity_id: string }>(
+    const rows = await this.writeAll<{ entity: string; entity_id: string }>(
       'SELECT entity, entity_id FROM _compacted',
     );
     this.compacted.clear();
@@ -1254,10 +1592,6 @@ export class LocalReplica {
     return this.options.now?.() ?? Date.now();
   }
 
-  /**
-   * 吸收远端时钟：拉取过远端变更的设备再发号时必然晚于已见过的最大
-   * 远端时间戳（HLC 因果性），避免同墙钟设备被旧基线压掉。
-   */
   private absorbRemoteClocks(clocks: Record<string, string>): void {
     let max: string | null = null;
     for (const stamp of Object.values(clocks)) {
@@ -1282,11 +1616,24 @@ export class LocalReplica {
     return rows[0]?.value ?? null;
   }
 
-  private async metaSet(key: string, value: string): Promise<void> {
-    await this.storage.run(
-      'INSERT INTO _engine_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      [key, value],
+  private async metaGetWrite(key: string): Promise<string | null> {
+    const rows = await this.writeAll<{ value: string }>(
+      'SELECT value FROM _engine_meta WHERE key = ?',
+      [key],
     );
+    return rows[0]?.value ?? null;
+  }
+
+  private metaSetStmt(key: string, value: string): SqlStatement {
+    return {
+      sql: 'INSERT INTO _engine_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      params: [key, value],
+    };
+  }
+
+  private async metaSet(key: string, value: string): Promise<void> {
+    const stmt = this.metaSetStmt(key, value);
+    await this.storage.run(stmt.sql, stmt.params);
   }
 
   private rowToState(entity: SyncEntity, row: Record<string, unknown>): EntityMergeState {
@@ -1309,13 +1656,13 @@ export class LocalReplica {
     return fields;
   }
 
-  private async writeRow(
+  private writeRowStmt(
     entity: SyncEntity,
     id: string,
     fields: WireRow,
     clocks: Record<string, string>,
     opts: { insert: boolean; table?: string },
-  ): Promise<void> {
+  ): SqlStatement {
     const def = entityDef(entity);
     const table = opts.table ?? def.table;
     const columns: unknown[] = [];
@@ -1327,37 +1674,38 @@ export class LocalReplica {
     const allColumns = ['id', ...def.fields.map((field) => field.name), 'clocks'];
     const allValues: unknown[] = [id, ...columns, JSON.stringify(clocks)];
     if (opts.insert) {
-      await this.storage.run(
-        `INSERT OR REPLACE INTO ${table} (${allColumns.join(', ')}) VALUES (${allColumns
+      return {
+        sql: `INSERT OR REPLACE INTO ${table} (${allColumns.join(', ')}) VALUES (${allColumns
           .map(() => '?')
           .join(', ')})`,
-        allValues,
-      );
-    } else {
-      const assignments = allColumns.slice(1).map((column) => `${column} = ?`);
-      await this.storage.run(`UPDATE ${table} SET ${assignments.join(', ')} WHERE id = ?`, [
-        ...allValues.slice(1),
-        id,
-      ]);
+        params: allValues,
+      };
     }
+    const assignments = allColumns.slice(1).map((column) => `${column} = ?`);
+    return {
+      sql: `UPDATE ${table} SET ${assignments.join(', ')} WHERE id = ?`,
+      params: [...allValues.slice(1), id],
+    };
   }
 
-  /**
-   * 追加 Outbox。仅当队尾正是同实体同 id 的字段写时就地合并（连续编辑
-   * 同一行，如打字），否则追加新行。
-   *
-   * 不能合并进更早的行：那会把新写（可能引用此后才创建的实体）挪到被
-   * 引用实体的创建之前。flush 按 500 条分批，若被引用实体落在后一批，
-   * 前一批在 hub 侧永远 FK 失败，后一批永远发不出去——同步永久卡死。
-   * 只合并队尾保证 Outbox 始终是因果序，任意前缀分批都可独立提交。
-   */
+  private async writeRow(
+    entity: SyncEntity,
+    id: string,
+    fields: WireRow,
+    clocks: Record<string, string>,
+    opts: { insert: boolean; table?: string },
+  ): Promise<void> {
+    const stmt = this.writeRowStmt(entity, id, fields, clocks, opts);
+    await this.storage.run(stmt.sql, stmt.params);
+  }
+
   private async appendOutbox(
     entity: SyncEntity,
     id: string,
     writes: Record<string, FieldWrite>,
   ): Promise<void> {
     if (Object.keys(writes).length === 0) return;
-    const rows = await this.storage.all<{
+    const rows = await this.writeAll<{
       id: number;
       kind: string;
       entity: string;
@@ -1386,13 +1734,8 @@ export class LocalReplica {
     );
   }
 
-  /**
-   * 排入 Delete Request（ADR 2026-09-20-device-initiated-delete-requests）。重复删除同 id 幂等：已有 pending
-   * delete 则不再追加；已有的 pending 字段写保留（flush 时 hub 先合并
-   * 字段写、再应用删除，顺序不乱）。
-   */
   private async appendDeleteOutbox(entity: SyncEntity, id: string): Promise<void> {
-    const rows = await this.storage.all<{ id: number }>(
+    const rows = await this.writeAll<{ id: number }>(
       "SELECT id FROM _outbox WHERE entity = ? AND entity_id = ? AND kind = 'delete'",
       [entity, id],
     );

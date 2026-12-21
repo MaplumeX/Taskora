@@ -79,6 +79,20 @@ export interface Engine {
    * 里预过滤（相等 / IS NULL / IS NOT NULL / IN），options.limit 取前 N 行。
    */
   list(entity: SyncEntity, options?: ListOptions): Promise<ReplicaRow[]>;
+  /** 实体末尾位次（索引查询）。 */
+  maxPosition(entity: SyncEntity, field?: string): Promise<string | null>;
+  /** 指定行及其后继严格更大位次（不存在返回 null）。 */
+  positionNeighbors(
+    entity: SyncEntity,
+    afterId: string,
+    field?: string,
+  ): Promise<{ after: string | null; next: string | null } | null>;
+  /** 按字段分组计数（列表批量聚合 subtask / attachment 数量）。 */
+  countByField(
+    entity: SyncEntity,
+    field: string,
+    values: readonly string[],
+  ): Promise<Record<string, number>>;
   /** 创建实体，返回 id。 */
   create(entity: SyncEntity, values: WireRow): Promise<string>;
   /** 更新实体字段（软删除即更新 trashedAt 等字段）。 */
@@ -387,6 +401,9 @@ export async function openEngine(options: EngineOptions): Promise<Engine> {
       return { id, fields: state.fields };
     },
     list: (entity, options) => replica.list(entity, options),
+    maxPosition: (entity, field) => replica.maxPosition(entity, field),
+    positionNeighbors: (entity, afterId, field) => replica.positionNeighbors(entity, afterId, field),
+    countByField: (entity, field, values) => replica.countByField(entity, field, values),
     create: (entity, values) => replica.create(entity, values),
     update: (entity, id, patch) => replica.update(entity, id, patch),
     updateMany: (entity, patches) => replica.updateMany(entity, patches),

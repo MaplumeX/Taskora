@@ -9,6 +9,11 @@ Status: implemented
 > [the device-initiated delete requests decision](2026-09-20-device-initiated-delete-requests.md) (Delete Requests,
 > needed for offline convert-to-project and empty-trash). Hub-side GC and
 > the no-tombstone stance stand unchanged.
+>
+> **Note (2026-12-21)**: Local Replica WAL dual-connection concurrency,
+> batched SQL transactions, priority write queuing, indexed/sparse list
+> hydration, and instant optimistic task creation are refined in
+> [the Local Replica concurrency and instant task creation decision](2026-12-21-local-replica-concurrency-and-instant-task-creation.md).
 
 Taskora's clients are thin: every read and write goes through the NestJS API,
 so the app is useless offline and every interaction pays a network round trip.

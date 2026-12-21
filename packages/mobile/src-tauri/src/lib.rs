@@ -122,7 +122,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sqlite::sql_exec,
             sqlite::sql_all,
+            sqlite::sql_write_all,
             sqlite::sql_run,
+            sqlite::sql_batch,
             sqlite::sql_use_db,
             session::session_read,
             session::session_write,

@@ -150,4 +150,30 @@ describe('web-engine 装配', () => {
     useAuthStore.setState({ token: 't', user: { id: 'u1' } } as never);
     expect(getWebEngine()).toBeNull();
   });
+
+  it('focus 同步冷却：5 秒内刚同步成功且无待推 Outbox 跳过，超冷却后立即同步', async () => {
+    let now = 200_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { runtime: rt, hub } = runtime();
+    const pullSpy = vi.spyOn(hub, 'pull');
+    try {
+      initWebEngine(new QueryClient(), rt);
+      useAuthStore.setState({ token: 't', user: { id: 'u1' } } as never);
+      await vi.waitFor(() => expect(useSyncStatusStore.getState().status).toBe('synced'));
+      const afterBootPulls = pullSpy.mock.calls.length;
+
+      // 2 秒内切回：跳过
+      now += 2_000;
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(pullSpy.mock.calls.length).toBe(afterBootPulls);
+
+      // 超过 5 秒：触发新一轮同步
+      now += 6_000;
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(pullSpy.mock.calls.length).toBeGreaterThan(afterBootPulls));
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

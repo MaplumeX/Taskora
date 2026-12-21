@@ -8,7 +8,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 
-import type { SqlRow, SqlStorage } from '@taskora/engine';
+import type { SqlRow, SqlStatement, SqlStorage } from '@taskora/engine';
 
 /** 是否运行在 Tauri 环境中（非 Tauri 场景如 vitest 不装配 Engine）。 */
 export function isTauriRuntime(): boolean {
@@ -27,15 +27,25 @@ export async function useUserReplicaDb(userId: string): Promise<void> {
 
 export function createTauriSqlStorage(): SqlStorage {
   return {
+    supportsConcurrentReads: true,
     async exec(sql: string): Promise<void> {
       await invoke('sql_exec', { sql });
     },
     async all<T extends SqlRow = SqlRow>(sql: string, params: unknown[] = []): Promise<T[]> {
       return invoke<T[]>('sql_all', { sql, params });
     },
+    async writeAll<T extends SqlRow = SqlRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+      return invoke<T[]>('sql_write_all', { sql, params });
+    },
     async run(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
       const changes = await invoke<number>('sql_run', { sql, params });
       return { changes };
+    },
+    async runBatch(statements: readonly SqlStatement[]): Promise<number[]> {
+      if (statements.length === 0) return [];
+      return invoke<number[]>('sql_batch', {
+        statements: statements.map((item) => ({ sql: item.sql, params: item.params ?? [] })),
+      });
     },
     async close(): Promise<void> {
       // 连接随 app 生命周期管理（Rust 侧），无需显式关闭

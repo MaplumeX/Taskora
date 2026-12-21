@@ -53,10 +53,15 @@ describe('TabEngine（多标签页）', () => {
     follower.onChange((change) => followerChanges.push(change));
     leaderTab.onChange((change) => leaderChanges.push(change));
 
-    const id = await follower.create('task', { title: '从另一个标签页写' });
+    const id = await follower.create('task', { title: '从另一个标签页写', position: 'a0' });
+    const id2 = await follower.create('task', { title: '第二条', position: 'a1' });
+    await follower.create('subtask', { taskId: id, title: '子任务', position: 'a0' });
     expect((await engine.get('task', id))?.fields.title).toBe('从另一个标签页写');
     expect((await follower.get('task', id))?.fields.title).toBe('从另一个标签页写');
-    expect((await leaderTab.list('task')).map((row) => row.id)).toEqual([id]);
+    expect((await leaderTab.list('task')).map((row) => row.id)).toEqual([id, id2]);
+    expect(await follower.maxPosition('task')).toBe('a1');
+    expect(await follower.positionNeighbors('task', id)).toEqual({ after: 'a0', next: 'a1' });
+    expect(await follower.countByField('subtask', 'taskId', [id, id2])).toEqual({ [id]: 1 });
     expect(await follower.pendingCount()).toBe(await engine.pendingCount());
 
     await expect.poll(() => followerChanges.length).toBeGreaterThan(0);

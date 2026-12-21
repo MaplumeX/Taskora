@@ -74,11 +74,27 @@ function startSession(queryClient: QueryClient): void {
   setEventStreamCacheSurgery(false);
   attachLiveQueries(tab);
 
-  // 聚焦时让主窗口同步一轮（与主窗口的聚焦同步同一调度）。
-  const onFocus = () => void tab.sync().catch(() => undefined);
+  // 聚焦时让主窗口同步一轮（带 5 秒冷却，与主窗口同一节流策略）。
+  // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+  let lastSyncedAt = Number.NEGATIVE_INFINITY;
+  const onFocus = () => {
+    if (Date.now() - lastSyncedAt < 5_000) {
+      void tab
+        .pendingCount()
+        .then((pending) => {
+          if (pending > 0) void tab.sync().catch(() => undefined);
+        })
+        .catch(() => undefined);
+      return;
+    }
+    void tab.sync().catch(() => undefined);
+  };
   window.addEventListener('focus', onFocus);
   const unsubscribers = [
-    tab.onStatus((status, pendingCount) => setSyncStatus(status, pendingCount)),
+    tab.onStatus((status, pendingCount) => {
+      if (status === 'synced') lastSyncedAt = Date.now();
+      setSyncStatus(status, pendingCount);
+    }),
     tab.onUnavailable((reason) => fallBackToRest(queryClient, reason)),
     () => window.removeEventListener('focus', onFocus),
   ];

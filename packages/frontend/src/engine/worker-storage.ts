@@ -5,7 +5,7 @@
  * 顺序即执行顺序。worker 报错时以同名 Error 抛出。
  */
 
-import type { SqlRow, SqlStorage } from '@taskora/engine';
+import type { SqlRow, SqlStatement, SqlStorage } from '@taskora/engine';
 
 import type { SqlRequest, SqlResponse } from './sqlite-protocol';
 
@@ -59,6 +59,13 @@ export function createWorkerSqlStorage(port: SqlPort, onClose?: () => void): Wor
     },
     run(sql, params = []) {
       return request<{ changes: number }>({ op: 'run', sql, params });
+    },
+    runBatch(statements: readonly SqlStatement[]) {
+      if (statements.length === 0) return Promise.resolve([]);
+      return request<number[]>({
+        op: 'batch',
+        statements: statements.map((item) => ({ sql: item.sql, params: item.params ?? [] })),
+      });
     },
     async close() {
       await request({ op: 'close' });

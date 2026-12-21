@@ -55,13 +55,16 @@ import { serveEngine, stopServing } from '../windows/engine-host';
 
 const DEVICE_ID_KEY = 'taskora.deviceId';
 const SYNC_INTERVAL_MS = 30_000;
+const FOCUS_SYNC_COOLDOWN_MS = 5_000;
 
 let engine: Engine | null = null;
 let unsubscribeRemoteChange: (() => void) | null = null;
 let syncTimer: ReturnType<typeof setInterval> | null = null;
+let focusListener: (() => void) | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeAuth: (() => void) | null = null;
 let syncInFlight: Promise<boolean> | null = null;
+let lastSyncedAt = Number.NEGATIVE_INFINITY;
 /** 在飞期间又有触发（SSE 提示、本地写）：结束后立即补跑一轮，而不是等下个周期。 */
 let syncRequested = false;
 /**
@@ -161,7 +164,8 @@ async function startEngine(queryClient: QueryClient): Promise<void> {
     }
     if (syncTimer === null) {
       syncTimer = setInterval(() => void syncNow(), SYNC_INTERVAL_MS);
-      window.addEventListener('focus', () => void syncNow());
+      focusListener = () => void syncOnFocus();
+      window.addEventListener('focus', focusListener);
     }
     // Reminders：副本变更 + 周期 tick 驱动，到点 fireNow（runtime 模式）。
     reminderCoordinator = createReminderCoordinator({
@@ -218,6 +222,7 @@ function stopEngine(): void {
   setEventStreamCacheSurgery(true);
   setSyncStatus('idle');
   upgradeRequired = false;
+  lastSyncedAt = Number.NEGATIVE_INFINITY;
   stopSyncTriggers();
   unsubscribeRemoteChange?.();
   unsubscribeRemoteChange = null;
@@ -251,10 +256,27 @@ function stopSyncTriggers(): void {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  if (focusListener !== null) {
+    window.removeEventListener('focus', focusListener);
+    focusListener = null;
+  }
   if (debounceTimer !== null) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+}
+
+/**
+ * 窗口切回同步：冷却期内且无待推 Outbox 时跳过空转拉取（SSE 与周期同步不受影响）。
+ * See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+ */
+async function syncOnFocus(): Promise<void> {
+  if (!engine || upgradeRequired) return;
+  if (Date.now() - lastSyncedAt < FOCUS_SYNC_COOLDOWN_MS) {
+    const pending = await engine.pendingCount().catch(() => 0);
+    if (pending === 0) return;
+  }
+  await syncNow();
 }
 
 /** flush + pull；并发调用合并为一个在飞任务。成败驱动同步指示器（V2）。 */
@@ -269,6 +291,7 @@ function syncNow(): Promise<boolean> {
     .sync()
     .then(() => {
       // 已同步：Outbox 清空、增量拉平
+      lastSyncedAt = Date.now();
       setSyncStatus('synced');
       return true;
     })
