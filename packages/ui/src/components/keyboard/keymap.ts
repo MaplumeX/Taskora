@@ -928,6 +928,7 @@ export type HintableAction =
   | 'newHeading'
   | 'tags'
   | 'toggleAssistantPanel'
+  | 'newWindow'
   | 'reviewMarkNext'
   | 'reviewPostpone'
   | 'reviewSkip'

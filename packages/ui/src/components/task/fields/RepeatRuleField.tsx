@@ -16,6 +16,7 @@ import type { RepeatRule, RepeatUnit } from '@taskora/shared';
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
+import { Hint } from '@/components/ui/hint';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
@@ -248,23 +249,27 @@ export function RepeatRuleField({ current, onPatch }: FieldProps) {
             data-repeat-footer
           >
             <Repeat className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {current.scheduledDate && (
-              // 完成后模式按「今天完成」预览；底栏窄，完整说明放 title
-              <p
-                className="flex min-w-0 items-center gap-1.5"
-                title={completion ? t('task:repeatNextIfToday') : undefined}
-                data-repeat-preview
-              >
-                {previewLabel ? (
-                  <>
-                    <span className="shrink-0">{t('task:repeatNext')}</span>
-                    <span className="shrink-0 font-medium text-foreground">{previewLabel}</span>
-                  </>
+            {current.scheduledDate &&
+              (() => {
+                // 完成后模式按「今天完成」预览；底栏窄，完整说明走 Hint
+                const preview = (
+                  <p className="flex min-w-0 items-center gap-1.5" data-repeat-preview>
+                    {previewLabel ? (
+                      <>
+                        <span className="shrink-0">{t('task:repeatNext')}</span>
+                        <span className="shrink-0 font-medium text-foreground">{previewLabel}</span>
+                      </>
+                    ) : (
+                      <span className="truncate">{t('task:repeatEnded')}</span>
+                    )}
+                  </p>
+                );
+                return completion ? (
+                  <Hint label={t('task:repeatNextIfToday')}>{preview}</Hint>
                 ) : (
-                  <span className="truncate">{t('task:repeatEnded')}</span>
-                )}
-              </p>
-            )}
+                  preview
+                );
+              })()}
             <UntilPicker value={rule.until ?? null} onChange={changeUntil} />
           </div>
         </>

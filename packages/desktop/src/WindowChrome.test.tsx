@@ -124,6 +124,17 @@ describe('WindowChrome', () => {
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(controls).toHaveAttribute('data-focused', 'true');
   });
+
+  it('uses Hint tooltips instead of native title attributes on chrome buttons', async () => {
+    render(<WindowChrome platform="other" />);
+    const newWindowBtn = screen.getByTestId('new-window-button');
+    expect(newWindowBtn).not.toHaveAttribute('title');
+    for (const button of within(screen.getByTestId('window-controls')).getAllByRole('button')) {
+      expect(button).not.toHaveAttribute('title');
+    }
+    fireEvent.pointerMove(newWindowBtn, { pointerType: 'mouse' });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/New window|新窗口/);
+  });
 });
 
 describe('installWindowChrome', () => {
