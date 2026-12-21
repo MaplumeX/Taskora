@@ -10,6 +10,26 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.2.2] - 2026-12-21
+
+本版显著加快任务创建（引擎并发写入与即时乐观展开），修复项目进度计数在变更事件中丢失的问题，
+并把设置等处的原生控件与 `title` 提示统一为项目内组件。
+
+### Changed
+
+- **engine/api/backend/desktop/mobile/frontend/ui**: 任务创建加速 (#270) — Local Replica 采用 WAL 双连接、
+  批量 SQL 事务与按优先级排队的写入，查询改用索引位次、稀疏依赖水合与轻量计数；新建任务用预生成 UUID
+  立即展开并乐观更新缓存，按任务 ID 设创建屏障，完成前可继续输入。
+
+- **ui/desktop**: 替换原生控件与 `title` 提示 (#269) — 设置页的原生 `select` / `radio` 改为 `Select` 原语与
+  移动端选项页，桌面时区选择改为可搜索组合框（支持键盘导航），窗口、日历、菜单与回顾等处的
+  `title` 提示迁移为 `Hint` 组件。
+
+### Fixed
+
+- **api/backend**: 变更事件保留项目进度计数 (#268) — 项目 SSE 事件携带派生的 `taskTotalCount` /
+  `taskCompletedCount`，客户端列表与详情缓存在合并事件时保留已有计数，避免进度被覆盖为旧值。
+
 ## [1.2.1] - 2026-12-17
 
 本版修复 CLI npm 包元数据（`taskora` 可执行入口在 npm 11 下被移除的问题），并让 CLI 发布流水线
