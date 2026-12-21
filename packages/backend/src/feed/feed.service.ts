@@ -47,6 +47,7 @@ const ARCHIVE_PAGE_SIZE = 50;
 
 type TaskWithTags = Awaited<ReturnType<PrismaService['task']['findMany']>>[number] & {
   tags: Array<{ tag: Parameters<typeof mapTag>[0] }>;
+  _count?: { subtasks: number; attachments: number };
 } & RawTaskDependencies;
 
 function toTaskFeedItem(t: TaskWithTags): TaskFeedItem {
@@ -73,6 +74,9 @@ function toTaskFeedItem(t: TaskWithTags): TaskFeedItem {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     tags: t.tags.map((tt) => mapTag(tt.tag)),
+    ...(t._count
+      ? { subtaskCount: t._count.subtasks, attachmentCount: t._count.attachments }
+      : {}),
     ...mapTaskDependencies(t),
   };
 }
@@ -210,7 +214,11 @@ export class FeedService {
     const [tasks, projects] = await Promise.all([
       this.prisma.task.findMany({
         where: { userId, ...buildTaskViewWhere(view as TaskView, keepsSettled) },
-        include: { tags: { include: { tag: true } }, ...TASK_DEPENDENCY_INCLUDE },
+        include: {
+          tags: { include: { tag: true } },
+          _count: { select: { subtasks: true, attachments: true } },
+          ...TASK_DEPENDENCY_INCLUDE,
+        },
       }),
       feedIncludesProjects(view)
         ? this.prisma.project.findMany({
@@ -306,7 +314,10 @@ export class FeedService {
             : []),
         ],
       },
-      include: { tags: { include: { tag: true } } },
+      include: {
+        tags: { include: { tag: true } },
+        _count: { select: { subtasks: true, attachments: true } },
+      },
       // 与 Logbook 的本地排序一致（sortFeedItems：了结时间倒序，平局按 id 升序）
       orderBy: [{ settledAt: 'desc' }, { id: 'asc' }],
       take: limit + 1,

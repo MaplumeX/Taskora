@@ -97,8 +97,12 @@ export interface TaskResponseDto {
   areaId: string | null;
   tags?: TagResponseDto[];
   subtasks?: SubtaskResponseDto[];
+  /** 列表轻量计数（折叠态徽标无需拉取子任务明细，兼容旧 Hub 缺省）。 */
+  subtaskCount?: number;
   /** 附件（ADR 2026-10-07-task-attachments-and-blob-store），按位次排序；只在任务详情里下发。 */
   attachments?: AttachmentResponseDto[];
+  /** 列表轻量计数（折叠态徽标无需拉取附件明细，兼容旧 Hub 缺省）。 */
+  attachmentCount?: number;
   blockedByIds?: string[];
   blockedBy?: TaskDependencyRef[];
   blocks?: TaskDependencyRef[];

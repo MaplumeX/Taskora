@@ -34,6 +34,9 @@ import type { SyncStatus } from '@/stores/sync-status.store';
 export const REMOTE_METHODS = [
   'get',
   'list',
+  'maxPosition',
+  'positionNeighbors',
+  'countByField',
   'create',
   'update',
   'updateMany',
@@ -104,6 +107,18 @@ export class TabEngine implements Engine {
   }
   list(entity: SyncEntity, options?: ListOptions) {
     return this.call('list', [entity, options]) as Promise<ReplicaRow[]>;
+  }
+  maxPosition(entity: SyncEntity, field?: string) {
+    return this.call('maxPosition', field ? [entity, field] : [entity]) as Promise<string | null>;
+  }
+  positionNeighbors(entity: SyncEntity, afterId: string, field?: string) {
+    return this.call(
+      'positionNeighbors',
+      field ? [entity, afterId, field] : [entity, afterId],
+    ) as Promise<{ after: string | null; next: string | null } | null>;
+  }
+  countByField(entity: SyncEntity, field: string, values: readonly string[]) {
+    return this.call('countByField', [entity, field, values]) as Promise<Record<string, number>>;
   }
   create(entity: SyncEntity, values: WireRow) {
     // id 在调用方定：换 leader 时重发不会建出第二行

@@ -84,4 +84,38 @@ describe('desktop-engine 冷启动首屏', () => {
 
     expect(fakeEngine.sync).toHaveBeenCalled();
   });
+
+  it('focus 同步冷却：5 秒内刚同步成功且无待推 Outbox 跳过，有待推变更或超冷却后立即同步', async () => {
+    vi.resetModules();
+    let now = 100_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    fakeEngine.sync.mockReset().mockResolvedValue(undefined);
+    fakeEngine.pendingCount.mockReset().mockResolvedValue(0);
+
+    try {
+      const { initDesktopEngine } = await import('./desktop-engine');
+      const { useSyncStatusStore } = await import('@taskora/api');
+      initDesktopEngine(new QueryClient());
+      await vi.waitFor(() => expect(useSyncStatusStore.getState().status).toBe('synced'));
+      expect(fakeEngine.sync).toHaveBeenCalledTimes(1);
+
+      // 2 秒后切回且 Outbox 为空：跳过空转同步
+      now += 2_000;
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fakeEngine.sync).toHaveBeenCalledTimes(1);
+
+      // 冷却内但有未推 Outbox：立即同步
+      fakeEngine.pendingCount.mockResolvedValueOnce(2);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(fakeEngine.sync).toHaveBeenCalledTimes(2));
+
+      // 超过 5 秒冷却后：无待推 Outbox 也拉取
+      now += 6_000;
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(fakeEngine.sync).toHaveBeenCalledTimes(3));
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

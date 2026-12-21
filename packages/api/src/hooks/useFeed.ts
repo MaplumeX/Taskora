@@ -16,7 +16,7 @@ export function useFeedQuery(view: FeedView, options?: { enabled?: boolean }) {
   return useReplicaQuery({
     queryKey: feedKeys.list(view),
     queryFn: () => getFeed(view),
-    dependsOn: ['task', 'project', 'tag'],
+    dependsOn: ['task', 'project', 'tag', 'subtask', 'attachment'],
     enabled: options?.enabled,
   });
 }

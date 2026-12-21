@@ -58,6 +58,8 @@ export interface TaskFeedItem extends FeedItemBase {
   projectId: string | null;
   headingId: string | null;
   areaId: string | null;
+  subtaskCount?: number;
+  attachmentCount?: number;
   blockedByIds?: string[];
   blockedBy?: TaskDependencyRef[];
   blocks?: TaskDependencyRef[];

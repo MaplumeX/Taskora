@@ -69,14 +69,19 @@ export function useContentBottomActions(route: BottomActionsRouteContext) {
   const showAddHeading = (isProjectDetail && projectExists) || (isAreaDetail && areaExists);
 
   const handleAddTask = useCallback(() => {
-    const payload: CreateTaskDto = { title: '', ...ctx };
+    const id = crypto.randomUUID();
+    const payload: CreateTaskDto = { id, title: '', ...ctx };
+    // Pre-generate UUID and expand immediately on the same frame instead of waiting for onSuccess.
+    // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+    setExpandedId(id);
+    useSelectionStore.getState().setSelection([id]);
+    if (isHome) route.navigateToInbox?.();
     createTask.mutate(payload, {
       onSuccess: (created) => {
-        setExpandedId(created.id);
-        // 新建后自动展开，同时把 Selection 移到新行（与展开路径一致），
-        // 否则后续 ⌫/⌘K 等动作仍作用于旧行，且旧行残留选中/焦点观感。
-        useSelectionStore.getState().setSelection([created.id]);
-        if (isHome) route.navigateToInbox?.();
+        if (created.id !== id) {
+          setExpandedId(created.id);
+          useSelectionStore.getState().setSelection([created.id]);
+        }
       },
       onError: () => toast.error(t('common:createFailed')),
     });

@@ -6,7 +6,9 @@ import {
   hidesTasksInLoggedProjects,
   planSequentialChain,
   resolveTaskStart,
+  taskMatchesView,
   taskUpdatePutsBack,
+  type ViewContext,
 } from '@taskora/engine';
 import {
   hidesTasksInLaterProjects,
@@ -19,8 +21,11 @@ import type {
   CreateTaskDto,
   FeedItem,
   FeedOrderItem,
+  FeedView,
   ProjectResponseDto,
   SubtaskResponseDto,
+  TagResponseDto,
+  TaskFeedItem,
   TaskGraphPosition,
   TaskResponseDto,
   UpdateSubtaskDto,
@@ -68,6 +73,10 @@ import { useDebouncedValue } from './useDebouncedValue';
 import { useLiveQueryMode, useReplicaQuery } from './useEngineQuery';
 import { useFeatureEnabled } from './useFeatureEnabled';
 import { markNewInTodaySeen } from './useNewInToday';
+import { currentLegacyDateTimeZone, currentTimeZone } from '@/utils/date';
+import { currentLogging } from '@/utils/logging';
+import { useSelectionStore } from '@/stores/selection.store';
+import { useUiInteractionStore } from '@/stores/uiInteraction.store';
 
 export const taskKeys = {
   all: ['tasks'] as const,
@@ -85,10 +94,10 @@ export function tasksQueryDefinition(params?: TaskQuery) {
     queryKey: taskKeys.list(params),
     queryFn: () => getTasks(params),
     dependsOn: params?.tagId
-      ? (['task', 'tag', 'project', 'area'] as const)
+      ? (['task', 'tag', 'project', 'area', 'subtask', 'attachment'] as const)
       : needsProject
-        ? (['task', 'tag', 'project'] as const)
-        : (['task', 'tag'] as const),
+        ? (['task', 'tag', 'project', 'subtask', 'attachment'] as const)
+        : (['task', 'tag', 'subtask', 'attachment'] as const),
   };
 }
 
@@ -130,7 +139,7 @@ export function useTaskSearchQuery(
   return { ...result, searchedQuery };
 }
 
-export function useTaskQuery(id: string) {
+export function useTaskQuery(id: string, options?: { enabled?: boolean }) {
   const depsEnabled = useFeatureEnabled('taskDependencies');
   return useReplicaQuery({
     queryKey: taskKeys.detail(id),
@@ -141,7 +150,7 @@ export function useTaskQuery(id: string) {
     dependsOn: depsEnabled
       ? ['task', 'subtask', 'attachment', 'tag']
       : [{ entity: 'task', ids: [id] }, 'subtask', 'attachment', 'tag'],
-    enabled: !!id,
+    enabled: !!id && (options?.enabled ?? true),
   });
 }
 
@@ -367,23 +376,87 @@ export function reorderFeedInSlots<T extends ListItem>(list: T[], items: FeedOrd
   return next;
 }
 
+/** 客户端侧创建参数：afterTaskId 仅作本地乐观插入与 Engine 一步定位，不进 REST 请求体。 */
+export type CreateTaskVariables = CreateTaskDto & {
+  afterTaskId?: string;
+};
+
+function insertTaskInList<T extends { id: string }>(
+  list: T[] | undefined,
+  item: T,
+  afterTaskId?: string,
+): T[] | undefined {
+  if (!list) return list;
+  const deduped = list.filter((row) => row.id !== item.id);
+  if (afterTaskId) {
+    const idx = deduped.findIndex((row) => row.id === afterTaskId);
+    if (idx >= 0) {
+      return [...deduped.slice(0, idx + 1), item, ...deduped.slice(idx + 1)];
+    }
+  }
+  return [...deduped, item];
+}
+
+function replaceTaskInList<T extends { id: string }>(
+  list: T[] | undefined,
+  tempId: string | undefined,
+  real: T,
+  afterTaskId?: string,
+): T[] | undefined {
+  if (!list) return list;
+  const realIdx = list.findIndex((row) => row.id === real.id);
+  const tempIdx = tempId ? list.findIndex((row) => row.id === tempId) : -1;
+  if (realIdx >= 0) {
+    return list
+      .filter((row) => row.id !== tempId || row.id === real.id)
+      .map((row) => (row.id === real.id ? real : row));
+  }
+  if (tempIdx >= 0) {
+    return list.map((row, idx) => (idx === tempIdx ? real : row));
+  }
+  return insertTaskInList(list, real, afterTaskId);
+}
+
+function currentViewContext(): ViewContext {
+  return {
+    timeZone: currentTimeZone(),
+    legacyDateTimeZone: currentLegacyDateTimeZone(),
+    now: new Date(),
+    logging: currentLogging(),
+  };
+}
+
+function isFeedListKey(key: readonly unknown[]): key is ['feed', FeedView] {
+  return key.length === 2 && key[0] === 'feed' && typeof key[1] === 'string';
+}
+
 export function useCreateTask() {
   const queryClient = useQueryCache();
   return useMutation({
-    mutationFn: (data: CreateTaskDto) => createTask(data),
-    onMutate: async (data) => {
+    mutationFn: (variables: CreateTaskVariables) => {
+      const { afterTaskId, ...data } = variables;
+      return createTask(data, afterTaskId ? { afterTaskId } : undefined);
+    },
+    onMutate: async (variables) => {
+      const { afterTaskId, ...data } = variables;
       await cancelTaskLists(queryClient);
       const snapshot = snapshotTaskLists(queryClient);
       const now = new Date().toISOString();
-      const tempId = crypto.randomUUID();
+      const tempId = data.id ?? crypto.randomUUID();
+      const cachedTags = queryClient.getQueryData<TagResponseDto[]>(['tags']) ?? [];
+      const tags = (data.tagIds ?? [])
+        .map((id) => cachedTags.find((tag) => tag.id === id))
+        .filter((tag): tag is TagResponseDto => tag !== undefined);
+      const start = resolveTaskStart(data.start, data.scheduledDate, data.projectId, data.areaId);
+      const scheduledDate = data.start === Start.SOMEDAY ? null : (data.scheduledDate ?? null);
       const tempTask: TaskResponseDto = {
         id: tempId,
         title: data.title,
         notes: data.notes ?? null,
-        scheduledDate: data.start === Start.SOMEDAY ? null : (data.scheduledDate ?? null),
-        start: resolveTaskStart(data.start, data.scheduledDate, data.projectId, data.areaId),
-        reminderTime: null,
-        repeatRule: null,
+        scheduledDate,
+        start,
+        reminderTime: data.reminderTime ?? null,
+        repeatRule: data.repeatRule ?? null,
         repeatSourceId: null,
         dueDate: data.dueDate ?? null,
         status: TaskStatus.ACTIVE,
@@ -392,37 +465,80 @@ export function useCreateTask() {
         projectId: data.projectId ?? null,
         headingId: data.projectId ? (data.headingId ?? null) : null,
         areaId: data.areaId ?? null,
-        tags: [],
+        tags,
         subtasks: [],
+        subtaskCount: 0,
+        attachmentCount: 0,
         ...(data.graphPosition !== undefined
           ? { graphPosition: normalizeTaskGraphPosition(data.graphPosition) }
           : {}),
         createdAt: now,
         updatedAt: now,
       };
-      // 乐观追加到末尾，与两种后端的 Position 顺序一致，避免保存后位置跳动。
+      // Optimistically insert into both ['tasks'] and matching ['feed', view] so shortcuts
+      // expand the new row on the same frame without waiting for persistence.
+      // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
       queryClient.setQueriesData<TaskResponseDto[]>({ queryKey: taskKeys.all }, (old) =>
-        old ? [...old, tempTask] : old,
+        insertTaskInList(old, tempTask, afterTaskId),
       );
-      return { snapshot, tempId };
+      const viewContext = currentViewContext();
+      const matchFields = {
+        status: tempTask.status,
+        start: tempTask.start,
+        scheduledDate: tempTask.scheduledDate,
+        dueDate: tempTask.dueDate,
+        trashedAt: tempTask.trashedAt,
+        repeatRule: tempTask.repeatRule,
+        settledAt: null,
+        projectId: tempTask.projectId,
+        areaId: tempTask.areaId,
+      };
+      const feedItem: TaskFeedItem = { ...tempTask, type: 'task', tags };
+      const matchedFeedKeys: Array<['feed', FeedView]> = [];
+      for (const [key, old] of queryClient.getQueriesData<FeedItem[]>({ queryKey: ['feed'] })) {
+        if (!Array.isArray(old) || !isFeedListKey(key)) continue;
+        if (!taskMatchesView(matchFields, key[1], viewContext)) continue;
+        matchedFeedKeys.push(key);
+        queryClient.setQueryData<FeedItem[]>(key, (current) =>
+          insertTaskInList(current, feedItem, afterTaskId),
+        );
+      }
+      return { snapshot, tempId, afterTaskId, matchedFeedKeys };
     },
     onError: (_err, _data, ctx) => {
       if (ctx?.snapshot) {
         restoreSnapshot(queryClient, ctx.snapshot);
       }
+      if (ctx?.tempId) {
+        const ui = useUiInteractionStore.getState();
+        if (ui.expandedId === ctx.tempId) ui.setExpandedId(null);
+        const sel = useSelectionStore.getState();
+        if (sel.selectedIds.includes(ctx.tempId)) {
+          sel.setSelection(sel.selectedIds.filter((id) => id !== ctx.tempId));
+        }
+      }
     },
     onSuccess: (task, _data, ctx) => {
-      // Replace temp item with server-returned real value. 幂等：并发缓存
-      // 更新（SSE 缓存手术 / 桌面 engine 写后失效引发的 refetch）可能
-      // 已把真实行写入列表，temp 行已被冲掉——此时再追加会产生同 id
-      // 重复条目（React duplicate key），新建行在去重调和时被卸载重建，
-      // 自动聚焦的标题输入框随之丢焦。过滤两个 id 后只插入一次。
+      // 原位替换 temp 项并幂等去重：保留 afterTaskId 插入槽位，不跳到列表末尾。
       const tempId = ctx?.tempId;
-      queryClient.setQueriesData<TaskResponseDto[]>({ queryKey: taskKeys.all }, (old) => {
-        if (!old) return old;
-        const deduped = old.filter((t) => t.id !== tempId && t.id !== task.id);
-        return [...deduped, task];
-      });
+      queryClient.setQueriesData<TaskResponseDto[]>({ queryKey: taskKeys.all }, (old) =>
+        replaceTaskInList(old, tempId, task, ctx?.afterTaskId),
+      );
+      const feedItem: TaskFeedItem = { ...task, type: 'task', tags: task.tags ?? [] };
+      for (const key of ctx?.matchedFeedKeys ?? []) {
+        queryClient.setQueryData<FeedItem[]>(key, (old) =>
+          replaceTaskInList(old, tempId, feedItem, ctx?.afterTaskId),
+        );
+      }
+      // 兼容忽略客户端预生成 id 的后端/测试桩：若返回不同 id，无缝迁移展开与选中。
+      if (tempId && task.id !== tempId) {
+        const ui = useUiInteractionStore.getState();
+        if (ui.expandedId === tempId) ui.setExpandedId(task.id);
+        const sel = useSelectionStore.getState();
+        if (sel.selectedIds.includes(tempId)) {
+          sel.setSelection(sel.selectedIds.map((id) => (id === tempId ? task.id : id)));
+        }
+      }
     },
     onSettled: () => {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });

@@ -10,6 +10,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   extendSelectionTo,
   flattenSelectionRows,
+  isEngineMode,
   openInNewWindow,
   reorderedRowIds,
   scopeOfRow,
@@ -847,41 +848,56 @@ export function KeyboardShortcuts({ platform }: Props) {
           // （projectId/areaId 预填，无 heading），页面上下文（如 Today
           // 的计划日期）保持生效。
           if (anchor?.groupHeader) {
+            const id = crypto.randomUUID();
             const payload: CreateTaskDto = {
+              id,
               title: '',
               ...createTaskContext,
               ...anchor.groupHeader.createContext,
             };
+            useUiInteractionStore.getState().setExpandedId(id);
+            useSelectionStore.getState().setSelection([id]);
+            yieldFocusToNewRow(id);
             createTask.mutate(payload, {
               onSuccess: (created) => {
-                useUiInteractionStore.getState().setExpandedId(created.id);
-                useSelectionStore.getState().setSelection([created.id]);
-                yieldFocusToNewRow(created.id);
+                if (created.id !== id) {
+                  useUiInteractionStore.getState().setExpandedId(created.id);
+                  useSelectionStore.getState().setSelection([created.id]);
+                  yieldFocusToNewRow(created.id);
+                }
               },
               onError: () => toast.error(t('common:createFailed')),
             });
             return;
           }
           const anchorIndex = anchor ? taskRows.findIndex((r) => r.id === anchor.id) : -1;
-          // 选中 task 行时，创建后把新任务排到选中项下方（跟随现有
-          // reorderTasks 部分排序语义）；否则等同普通新建。
+          // 选中 task 行时，Engine 模式下通过 afterTaskId 一步算好邻居间位次落库；
+          // REST 降级模式保持原 POST + reorderTasks 兼容旧 Hub。
+          // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
           if (anchor?.kind === 'task' && anchorIndex >= 0) {
             const orderedBefore = taskRows.slice(0, anchorIndex + 1).map((r) => r.id);
             const orderedAfter = taskRows.slice(anchorIndex + 1).map((r) => r.id);
-            const payload: CreateTaskDto = { title: '', ...createTaskContext };
-            createTask.mutate(payload, {
-              onSuccess: (created) => {
-                useUiInteractionStore.getState().setExpandedId(created.id);
-                // 展开行同时置为选中（与点击展开路径一致），否则 ⌫/⌘K
-                // 等针对 selectedIds 的动作不作用于当前展开行。
-                useSelectionStore.getState().setSelection([created.id]);
-                if (orderedBefore.length + orderedAfter.length > 0) {
-                  reorderTasks.mutate([...orderedBefore, created.id, ...orderedAfter]);
-                }
-                yieldFocusToNewRow(created.id);
+            const id = crypto.randomUUID();
+            const engineMode = isEngineMode();
+            useUiInteractionStore.getState().setExpandedId(id);
+            useSelectionStore.getState().setSelection([id]);
+            yieldFocusToNewRow(id);
+            createTask.mutate(
+              { id, title: '', ...createTaskContext, afterTaskId: anchor.id },
+              {
+                onSuccess: (created) => {
+                  if (created.id !== id) {
+                    useUiInteractionStore.getState().setExpandedId(created.id);
+                    useSelectionStore.getState().setSelection([created.id]);
+                    yieldFocusToNewRow(created.id);
+                  }
+                  if (!engineMode && orderedBefore.length + orderedAfter.length > 0) {
+                    reorderTasks.mutate([...orderedBefore, created.id, ...orderedAfter]);
+                  }
+                },
+                onError: () => toast.error(t('common:createFailed')),
               },
-              onError: () => toast.error(t('common:createFailed')),
-            });
+            );
             return;
           }
           handleAddTask();

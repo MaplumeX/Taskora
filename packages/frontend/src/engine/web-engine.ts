@@ -61,6 +61,7 @@ import { createBrowserStorageRuntime } from './browser-storage';
 
 const DEVICE_ID_KEY = 'taskora.deviceId';
 const SYNC_INTERVAL_MS = 30_000;
+const FOCUS_SYNC_COOLDOWN_MS = 5_000;
 
 /** 运行时依赖（测试注入假实现）。 */
 export interface WebEngineRuntime {
@@ -182,13 +183,29 @@ function startSession(queryClient: QueryClient, runtime: WebEngineRuntime, userI
   // 界面读改由本标签页的响应式查询提供（local-first-v3 issue 06）：读经
   // leader 代理，只在 leader 广播的变更影响其依赖时重跑。
   attachLiveQueries(tab);
+  let lastSyncedAt = Number.NEGATIVE_INFINITY;
   current.unsubscribers.push(
-    tab.onStatus((status, pendingCount) => setSyncStatus(status, pendingCount)),
+    tab.onStatus((status, pendingCount) => {
+      if (status === 'synced') lastSyncedAt = Date.now();
+      setSyncStatus(status, pendingCount);
+    }),
     tab.onUnavailable((reason) => fallBackToRest(current, queryClient, reason)),
   );
 
-  // 聚焦时让 leader 同步一轮（本标签页就是 leader 时直接执行）
-  const onFocus = () => void tab.sync().catch(() => undefined);
+  // 聚焦时让 leader 同步一轮（5 秒冷却内且无待推 Outbox 跳过，避免高频切窗空转）。
+  // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+  const onFocus = () => {
+    if (Date.now() - lastSyncedAt < FOCUS_SYNC_COOLDOWN_MS) {
+      void tab
+        .pendingCount()
+        .then((pending) => {
+          if (pending > 0) void tab.sync().catch(() => undefined);
+        })
+        .catch(() => undefined);
+      return;
+    }
+    void tab.sync().catch(() => undefined);
+  };
   window.addEventListener('focus', onFocus);
   current.unsubscribers.push(() => window.removeEventListener('focus', onFocus));
 

@@ -58,8 +58,8 @@ export {
   type SyncEntity,
   type WireRow,
 } from './entities';
-export type { SqlRow, SqlStorage } from './storage';
-export { inTransaction } from './storage';
+export type { SqlRow, SqlStatement, SqlStorage } from './storage';
+export { executeBatch, inTransaction, writeConnAll } from './storage';
 export {
   LocalReplica,
   type ReplicaRow,

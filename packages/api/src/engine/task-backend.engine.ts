@@ -47,6 +47,7 @@ import {
   positionAfter,
   positionAfterRow,
   positionAtEnd,
+  positionBetween,
   projectMatchesView,
   repeatDerivationTarget,
   RepeatSkipBlockedError,
@@ -95,7 +96,12 @@ import type {
   UpdateTaskDto,
 } from '@taskora/shared';
 
-import type { TaskBackend, TaskQuery, TaskSearchOptions } from '../api/task-backend';
+import type {
+  CreateTaskOptions,
+  TaskBackend,
+  TaskQuery,
+  TaskSearchOptions,
+} from '../api/task-backend';
 import {
   SETTLED_TASK_STATUSES as SETTLED_STATUSES,
   attachmentRowToDto,
@@ -186,14 +192,41 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     if (!row) throw new Error(`Attachment not found: ${id}`);
     return attachmentRowToDto(row);
   }
-  async function taskDto(id: string): Promise<TaskResponseDto> {
+  async function taskDto(
+    id: string,
+    opts: { includeDeps?: boolean; includeTags?: boolean } = {},
+  ): Promise<TaskResponseDto> {
+    const needDeps = opts.includeDeps !== false;
+    const needTags = opts.includeTags !== false;
     const [row, index, deps] = await Promise.all([
       engine.get('task', id),
-      tagIndex(),
-      dependencyIndexFor(engine),
+      needTags ? tagIndex() : Promise.resolve(new Map<string, TagResponseDto>()),
+      needDeps ? dependencyIndexFor(engine) : Promise.resolve(undefined),
     ]);
     if (!row) throw new Error(`Task not found: ${id}`);
     return taskRowToDto(row, index, deps);
+  }
+
+  async function childCountsFor(taskIds: readonly string[]): Promise<{
+    subtasks: Record<string, number>;
+    attachments: Record<string, number>;
+  }> {
+    if (taskIds.length === 0) return { subtasks: {}, attachments: {} };
+    const [subtasks, attachments] = await Promise.all([
+      engine.countByField('subtask', 'taskId', taskIds),
+      engine.countByField('attachment', 'taskId', taskIds),
+    ]);
+    return { subtasks, attachments };
+  }
+
+  async function positionAtTaskEnd(): Promise<string> {
+    return positionBetween(await engine.maxPosition('task'), null);
+  }
+
+  async function positionAfterTask(afterId: string): Promise<string> {
+    const neighbors = await engine.positionNeighbors('task', afterId);
+    if (!neighbors) return positionAtTaskEnd();
+    return positionBetween(neighbors.after, neighbors.next);
   }
 
   async function assertValidLocalDependencies(
@@ -204,8 +237,12 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     if (blockedByIds.includes(taskId)) {
       throw new Error('Task cannot depend on itself');
     }
-    const allTasks = await engine.list('task');
-    const byId = new Map<string, string[]>(allTasks.map((row) => [row.id, blockedByIdsOf(row)]));
+    const dependentTasks = await engine.list('task', {
+      where: { blockedByIds: { nonEmptyJsonArray: true } },
+    });
+    const byId = new Map<string, string[]>(
+      dependentTasks.map((row) => [row.id, blockedByIdsOf(row)]),
+    );
     if (blockedByCreatesCycle(taskId, blockedByIds, (id) => byId.get(id))) {
       throw new Error('Task dependency cycle detected');
     }
@@ -274,12 +311,8 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     });
     if (target === 'skip') return null;
 
-    // 派生实例进入目标列表末尾（新位次，不继承父任务位次）
-    const allTasks = await engine.list('task');
-    const position = positionAfter(
-      allTasks,
-      allTasks.length > 0 ? allTasks[allTasks.length - 1].id : null,
-    );
+    // 派生实例进入目标列表末尾（索引极值查询，不整表扫描）
+    const position = await positionAtTaskEnd();
     const instanceId = await engine.create('task', {
       ...(target === 'planned' ? { id: plan.id } : {}),
       ...plan.task,
@@ -387,8 +420,14 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           inVisibleProject(row) &&
           taskMatchesQuery(queryFieldsOf(row), params ?? {}, context, parents),
       );
+      const counts = await childCountsFor(visible.map((row) => row.id));
       return sortForView(
-        visible.map((row) => taskRowToDto(row, index, deps)),
+        visible.map((row) =>
+          taskRowToDto(row, index, deps, {
+            subtaskCount: counts.subtasks[row.id] ?? 0,
+            attachmentCount: counts.attachments[row.id] ?? 0,
+          }),
+        ),
         params?.view,
         (task) => task.completedAt,
       );
@@ -434,9 +473,15 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     },
 
     async getTask(id: string): Promise<TaskResponseDto> {
-      const dto = await taskDto(id);
-      dto.subtasks = await subtasksOf(id);
-      dto.attachments = await attachmentsOf(id);
+      const [dto, subtasks, attachments] = await Promise.all([
+        taskDto(id),
+        subtasksOf(id),
+        attachmentsOf(id),
+      ]);
+      dto.subtasks = subtasks;
+      dto.attachments = attachments;
+      dto.subtaskCount = subtasks.length;
+      dto.attachmentCount = attachments.length;
       return dto;
     },
 
@@ -483,31 +528,45 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         ? loggedIds
         : await laterProjectIdsFor(view);
       const inVisibleProject = notInProjectSet(hiddenProjectIds);
-      const deps = await dependencyIndexFor(engine);
-      const taskItems: TaskFeedItem[] = viewTasks
-        .filter((row) => inVisibleProject(row) && taskMatchesView(queryFieldsOf(row), view, context))
-        .map((row) => {
-          const dto = taskRowToDto(row, index, deps);
-          return { ...dto, type: 'task' as const, tags: dto.tags ?? [], ...setAt(row) };
+      const visibleTasks = viewTasks.filter(
+        (row) => inVisibleProject(row) && taskMatchesView(queryFieldsOf(row), view, context),
+      );
+      const [deps, childCounts] = await Promise.all([
+        dependencyIndexFor(engine),
+        childCountsFor(visibleTasks.map((row) => row.id)),
+      ]);
+      const taskItems: TaskFeedItem[] = visibleTasks.map((row) => {
+        const dto = taskRowToDto(row, index, deps, {
+          subtaskCount: childCounts.subtasks[row.id] ?? 0,
+          attachmentCount: childCounts.attachments[row.id] ?? 0,
         });
+        return { ...dto, type: 'task' as const, tags: dto.tags ?? [], ...setAt(row) };
+      });
       return sortFeedItems([...taskItems, ...projectItems], view, context);
     },
 
     // ---------- 写（全部本地，进 Outbox） ----------
 
-    async createTask(data: CreateTaskDto): Promise<TaskResponseDto> {
+    async createTask(
+      data: CreateTaskDto,
+      options?: CreateTaskOptions,
+    ): Promise<TaskResponseDto> {
       // 预生成的 id 已在副本里（hub 已建好并 pull 回来）：视为已创建
       if (data.id && (await engine.get('task', data.id))) return taskDto(data.id);
-      // 新任务追加到末尾，沿用现有任务的 Position 顺序。
-      const existing = await engine.list('task');
+      // Use indexed maxPosition / positionNeighbors instead of scanning the full task table.
+      // See ADR 2026-12-21-local-replica-concurrency-and-instant-task-creation.
+      const position = options?.afterTaskId
+        ? await positionAfterTask(options.afterTaskId)
+        : await positionAtTaskEnd();
       const created = planTaskCreate(data, zones());
-      if (data.id && created.blockedByIds?.length) {
+      const hasDeps = (created.blockedByIds?.length ?? 0) > 0;
+      if (data.id && hasDeps) {
         await assertValidLocalDependencies(data.id, created.blockedByIds);
       }
       const id = await engine.create('task', {
         ...(data.id ? { id: data.id } : {}),
         ...created,
-        position: positionAtEnd(positionedRows(existing)),
+        position,
       });
       await reactivateParents({
         status: created.status,
@@ -515,7 +574,11 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         projectId: created.projectId,
         headingId: created.headingId,
       });
-      return taskDto(id);
+      const dto = await taskDto(id, {
+        includeDeps: hasDeps,
+        includeTags: (created.tagIds?.length ?? 0) > 0,
+      });
+      return { ...dto, subtaskCount: 0, attachmentCount: 0 };
     },
 
     async updateTask(id: string, data: UpdateTaskDto): Promise<TaskResponseDto> {
@@ -727,10 +790,10 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       const source = await engine.get('task', id);
       if (!source) throw new Error(`Task not found: ${id}`);
       const f = source.fields;
-      const [subtasks, attachments, allTasks] = await Promise.all([
+      const [subtasks, attachments, copyPosition] = await Promise.all([
         engine.list('subtask', { where: { taskId: id } }),
         engine.list('attachment', { where: { taskId: id } }),
-        engine.list('task'),
+        positionAfterTask(id),
       ]);
       const plan = planTaskDuplicate(
         {
@@ -757,7 +820,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
       // 副本紧跟来源任务
       const copyId = await engine.create('task', {
         ...plan.task,
-        position: positionAfterRow(positionedRows(allTasks), id),
+        position: copyPosition,
       });
       for (const subtask of plan.subtasksFor(copyId)) {
         await engine.create('subtask', { ...subtask });
@@ -997,14 +1060,10 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
         currentReviewContext(),
       );
 
-      // 新 Project 排在末尾（Position 追加）
-      const projects = await engine.list('project');
+      // 新 Project 排在末尾（Position 索引极值追加）
       const projectId = await engine.create('project', {
         ...plan.project,
-        position: positionAfter(
-          projects,
-          projects.length > 0 ? projects[projects.length - 1].id : null,
-        ),
+        position: positionBetween(await engine.maxPosition('project'), null),
       });
 
       // 提升出的 Task 逐条插到最前：每条都插在上一条之前

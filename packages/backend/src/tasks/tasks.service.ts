@@ -71,6 +71,7 @@ type TaskRowWithChildren = Prisma.TaskGetPayload<{
 
 const WITH_TAGS = { tags: { include: { tag: true } } } as const;
 const WITH_TAGS_AND_DEPS = { ...WITH_TAGS, ...TASK_DEPENDENCY_INCLUDE } as const;
+const WITH_CHILD_COUNTS = { _count: { select: { subtasks: true, attachments: true } } } as const;
 
 /**
  * 任务的 REST 写路径（web 与 Agent）。领域规则（bucket、计划、生命周期、
@@ -418,7 +419,7 @@ export class TasksService {
     const tasks = await this.prisma.task.findMany({
       where,
       orderBy,
-      include: WITH_TAGS_AND_DEPS,
+      include: { ...WITH_TAGS_AND_DEPS, ...WITH_CHILD_COUNTS },
     });
     // SQL 只是粗筛；最终过滤按 domain taskMatchesQuery（与设备同一规则）
     // 稍后项目内的任务在 Anytime / Someday 中随父项目休眠（Later Project）；
@@ -438,15 +439,19 @@ export class TasksService {
           parents,
         ),
     );
-    return sortForView(visible, query.view, (task) => task.settledAt).map((t) =>
-      settledToCompletedAt(
+    return sortForView(visible, query.view, (task) => task.settledAt).map((t) => {
+      const { _count, ...row } = t as typeof t & {
+        _count?: { subtasks: number; attachments: number };
+      };
+      return settledToCompletedAt(
         withRepeatRuleDto({
-          ...t,
+          ...row,
           tags: t.tags.map((tt) => tt.tag),
+          ...(_count ? { subtaskCount: _count.subtasks, attachmentCount: _count.attachments } : {}),
           ...mapTaskDependencies(t),
         }),
-      ),
-    );
+      );
+    });
   }
 
   /**

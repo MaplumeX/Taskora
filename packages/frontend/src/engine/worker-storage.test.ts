@@ -70,6 +70,26 @@ describe('worker SqlStorage', () => {
     const failure = await storage.run('INSERT INTO t VALUES (?, ?)', ['a', 2]).catch((e) => e);
     expect(failure).toBeInstanceOf(Error);
     expect(String(failure.message)).toMatch(/UNIQUE/);
+
+    // runBatch 单事务原子提交，失败整批回滚
+    await expect(
+      storage.runBatch?.([
+        { sql: 'INSERT INTO t VALUES (?, ?)', params: ['c', 3] },
+        { sql: 'INSERT INTO t VALUES (?, ?)', params: ['d', 4] },
+      ]),
+    ).resolves.toEqual([1, 1]);
+    await expect(
+      storage.runBatch?.([
+        { sql: 'INSERT INTO t VALUES (?, ?)', params: ['e', 5] },
+        { sql: 'INSERT INTO t VALUES (?, ?)', params: ['a', 9] },
+      ]),
+    ).rejects.toThrow(/UNIQUE/);
+    expect(await storage.all('SELECT id FROM t ORDER BY id')).toEqual([
+      { id: 'a' },
+      { id: 'b' },
+      { id: 'c' },
+      { id: 'd' },
+    ]);
   });
 
   it('真实 Engine 跑在代理之上：写、读、事务', async () => {

@@ -1425,3 +1425,48 @@ describe('EngineTaskBackend — Logbook 已完成项目折叠与父级联动重�
     expect((await projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
   });
 });
+
+describe('EngineTaskBackend — 索引定位、列表计数与无全表扫描创建', () => {
+  it('createTask 不触发整表 list("task")，支持 afterTaskId 一步定位，列表聚合返回 subtaskCount / attachmentCount', async () => {
+    const engine = await openEngine({
+      storage: await createNodeSqliteStorage(':memory:'),
+      deviceId: 'dev-perf',
+    });
+    const backend = createEngineTaskBackend({ engine });
+
+    const a = await backend.createTask({ title: 'A' });
+    const c = await backend.createTask({ title: 'C' });
+
+    const listSpy = vi.spyOn(engine, 'list');
+    // 在 A 与 C 之间一步插入 B：不扫全表 task，直接落位 A 和 C 之间
+    const b = await backend.createTask({ title: 'B' }, { afterTaskId: a.id });
+    expect(
+      listSpy.mock.calls.filter(
+        ([entity, opts]) => entity === 'task' && (!opts || !opts.where),
+      ),
+    ).toHaveLength(0);
+
+    await backend.createSubtask(b.id, { title: '子步骤 1' });
+    await backend.createSubtask(b.id, { title: '子步骤 2' });
+    await backend.createAttachment(b.id, {
+      name: 'doc.pdf',
+      mimeType: 'application/pdf',
+      size: 128,
+      blobHash: 'a'.repeat(64),
+    });
+
+    const list = await backend.getTasks({ view: 'inbox' });
+    expect(list.map((t) => t.title)).toEqual(['A', 'B', 'C']);
+    expect(list.map((t) => [t.subtaskCount, t.attachmentCount])).toEqual([
+      [0, 0],
+      [2, 1],
+      [0, 0],
+    ]);
+
+    const feed = await backend.getFeed('inbox');
+    const feedB = feed.find((item) => item.id === b.id);
+    expect(feedB && feedB.type === 'task' ? [feedB.subtaskCount, feedB.attachmentCount] : null).toEqual([
+      2, 1,
+    ]);
+  });
+});
