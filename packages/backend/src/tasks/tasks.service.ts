@@ -208,6 +208,12 @@ export class TasksService {
     for (const { id, ...attachment } of plan.attachmentsFor(instanceId)) {
       await batch.write('attachment', id, attachment);
     }
+    await this.reactivateParents(batch, userId, {
+      status: plan.task.status,
+      trashedAt: plan.task.trashedAt,
+      projectId: plan.task.projectId,
+      headingId: plan.task.headingId,
+    });
     return instanceId;
   }
 
@@ -396,6 +402,9 @@ export class TasksService {
       }
       if (query.hasScheduled === true) {
         where.scheduledDate = { not: null };
+      }
+      if (query.hasRepeatSource === true) {
+        where.repeatSourceId = { not: null };
       }
       if (query.q) {
         // q mode: default ACTIVE; completed=true → 已了结三值白名单

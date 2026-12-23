@@ -181,7 +181,10 @@ export function RepeatRuleField({ current, onPatch }: FieldProps) {
           aria-label={t('task:repeat')}
           className="ml-auto shrink-0"
           checked={rule != null}
-          onCheckedChange={(checked) => patchRule(checked ? { ...DEFAULT_REPEAT_RULE } : null)}
+          onCheckedChange={(checked) => {
+            if (!checked) stashedDays.current = {};
+            patchRule(checked ? { ...DEFAULT_REPEAT_RULE } : null);
+          }}
         />
       </div>
 
@@ -239,7 +242,7 @@ export function RepeatRuleField({ current, onPatch }: FieldProps) {
           {!completion && rule.unit === 'month' && (
             <MonthDaysPicker
               monthDays={rule.monthDays ?? []}
-              scheduledDate={current.scheduledDate ?? null}
+              scheduledDate={current.occurrenceDate ?? current.scheduledDate ?? null}
               onToggle={toggleMonthDay}
             />
           )}

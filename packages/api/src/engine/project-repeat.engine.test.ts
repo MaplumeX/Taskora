@@ -214,4 +214,44 @@ describe('重复项目（Engine 后端）', () => {
     }
     await b.engine.close();
   });
+
+  it('重复任务派生 Repeat Instance（完成与 Next Copy）联动取消归档 Heading 与重开已完成 Project', async () => {
+    const project = await device.projects.createProject({ title: '归档项目' });
+    const heading = await device.headings.createProjectHeading({
+      projectId: project.id,
+      title: '已完成分组',
+    });
+    const task = await device.tasks.createTask({
+      title: '每日巡检',
+      projectId: project.id,
+      headingId: heading.id,
+      scheduledDate: '2030-01-07',
+      repeatRule: { unit: 'day', interval: 1, anchor: 'scheduled' },
+    });
+    // 模拟归档分组 / 已完成项目场景
+    await device.engine.update('project-heading', heading.id, {
+      status: HeadingStatus.COMPLETED,
+      completedAt: '2030-01-07T00:00:00.000Z',
+    });
+    await device.engine.update('project', project.id, {
+      status: ProjectStatus.COMPLETED,
+      completedAt: '2030-01-07T00:00:00.000Z',
+    });
+
+    await device.tasks.createNextCopy(task.id);
+    expect((await device.headings.getProjectHeadings(project.id))[0].status).toBe(
+      HeadingStatus.ACTIVE,
+    );
+    expect((await device.projects.getProject(project.id)).status).toBe(ProjectStatus.ACTIVE);
+
+    // 清除 Next Copy 的计划日期后，hasRepeatSource 查询仍能查到它（避免 Repeat Preview 误显）
+    const linked = await device.tasks.getTasks({ completed: true, hasRepeatSource: true });
+    expect(linked).toHaveLength(1);
+    await device.tasks.updateTask(linked[0].id, { start: Start.ANYTIME, scheduledDate: null });
+    const linkedAfterClear = await device.tasks.getTasks({
+      completed: true,
+      hasRepeatSource: true,
+    });
+    expect(linkedAfterClear.map((t) => t.id)).toEqual([linked[0].id]);
+  });
 });

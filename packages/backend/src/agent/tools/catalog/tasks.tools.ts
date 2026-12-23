@@ -214,20 +214,6 @@ export function buildTaskTools(deps: ToolCatalogDeps, userId: string): AnyShared
                 : (await deps.tasks.findOne(userId, params.id)).scheduledDate;
           if (!scheduledDate) throw new Error(REPEAT_NEEDS_DATE);
         }
-        if (params.completed !== undefined) {
-          if (params.completed) {
-            await deps.tasks.complete(userId, params.id);
-          } else {
-            await deps.tasks.uncomplete(userId, params.id);
-          }
-        }
-        if (params.cancelled !== undefined) {
-          if (params.cancelled) {
-            await deps.tasks.cancel(userId, params.id);
-          } else {
-            await deps.tasks.uncancel(userId, params.id);
-          }
-        }
         let task = await deps.tasks.update(userId, params.id, {
           title: params.title,
           notes: params.notes,
@@ -241,6 +227,18 @@ export function buildTaskTools(deps: ToolCatalogDeps, userId: string): AnyShared
           blockedByIds: params.blockedByIds,
           repeatRule,
         });
+        if (params.completed !== undefined) {
+          const settled = params.completed
+            ? await deps.tasks.complete(userId, params.id)
+            : await deps.tasks.uncomplete(userId, params.id);
+          task = { ...task, ...settled };
+        }
+        if (params.cancelled !== undefined) {
+          const settled = params.cancelled
+            ? await deps.tasks.cancel(userId, params.id)
+            : await deps.tasks.uncancel(userId, params.id);
+          task = { ...task, ...settled };
+        }
         if (params.skipOccurrence) {
           try {
             task = await deps.tasks.skip(userId, params.id);

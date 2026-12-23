@@ -34,6 +34,7 @@ export interface TaskQuery {
   tagId?: string;
   completed?: boolean;
   hasScheduled?: boolean;
+  hasRepeatSource?: boolean;
 }
 
 export function getTasks(params?: TaskQuery): Promise<TaskResponseDto[]> {

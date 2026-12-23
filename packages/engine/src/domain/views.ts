@@ -241,6 +241,7 @@ export interface TaskListQuery {
   tagId?: string;
   completed?: boolean;
   hasScheduled?: boolean;
+  hasRepeatSource?: boolean;
 }
 
 export interface TaskQueryFields extends TaskViewFields {
@@ -248,6 +249,7 @@ export interface TaskQueryFields extends TaskViewFields {
   notes: unknown;
   projectId: unknown;
   areaId: unknown;
+  repeatSourceId?: unknown;
   /** 自身 Tag；tagId 查询按有效 Tag（并上所属 Project / Area 的 Tag）判定。 */
   tagIds: readonly string[];
 }
@@ -282,6 +284,7 @@ export function taskMatchesQuery(
     if (!tagHit(effectiveTaskTagIds(task, parents), query.tagId, parents)) return false;
   }
   if (query.hasScheduled === true && task.scheduledDate == null) return false;
+  if (query.hasRepeatSource === true && task.repeatSourceId == null) return false;
   if (task.trashedAt != null) return false;
   if (query.q && query.completed) {
     return WITH_SETTLED_TASK_STATUSES.includes(task.status as TaskStatus);

@@ -213,6 +213,35 @@ describe('重复项目派生', () => {
     ]);
   });
 
+  it('重复链源头进 Trash 时，存活的首个派生实例顶上作为复制模板，其后代仍去重', () => {
+    const plan = planRepeatProjectInstance(parent, '2026-10-05T10:00:00.000Z', UTC, REVIEW)!;
+    const copy = plan.copyFor('next', {
+      headings: [],
+      tasks: [
+        task('t1', {
+          scheduledDate: '2026-10-05',
+          repeatRule: { unit: 'day', interval: 1, anchor: 'scheduled' },
+          trashedAt: '2026-10-06T00:00:00.000Z',
+          position: 'a0',
+        }),
+        task('t2', {
+          scheduledDate: '2026-10-06',
+          repeatRule: { unit: 'day', interval: 1, anchor: 'scheduled' },
+          repeatSourceId: 't1',
+          position: 'a1',
+        }),
+        task('t3', {
+          scheduledDate: '2026-10-07',
+          repeatRule: { unit: 'day', interval: 1, anchor: 'scheduled' },
+          repeatSourceId: 't2',
+          position: 'a2',
+        }),
+      ],
+      subtasks: [],
+    });
+    expect(copy.tasks.map((t) => [t.title, t.scheduledDate])).toEqual([['t2', '2026-10-13']]);
+  });
+
   it('副本 id 按来源 id 派生：同一来源在两端得到同一 id，与列表中其余行无关', () => {
     const plan = planRepeatProjectInstance(parent, '2026-10-05T10:00:00.000Z', UTC, REVIEW)!;
     const a = plan.copyFor('next', { headings: [], tasks: [task('t1')], subtasks: [] });
@@ -339,6 +368,10 @@ describe('项目的重复规则写入与修复', () => {
     expect(planProjectUpdate(base, { repeatRule: null }, UTC).repeatRule).toBeNull();
     expect(planProjectUpdate(base, { start: 'SOMEDAY' as never }, UTC).repeatRule).toBeNull();
     expect(planProjectUpdate(base, { scheduledDate: null }, UTC).repeatRule).toBeNull();
+    // 无日期项目只改标题不写 repeatRule: null，避免 LWW 误覆盖并发写入的重复规则
+    expect(
+      planProjectUpdate({ start: 'ANYTIME', scheduledDate: null }, { title: 'x' }, UTC),
+    ).toEqual({ title: 'x' });
     expect(projectUpdatePutsBack({ repeatRule: WEEKLY })).toBe(true);
   });
 

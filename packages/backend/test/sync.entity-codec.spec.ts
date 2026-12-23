@@ -173,4 +173,29 @@ describe('toPrismaData', () => {
     expect(rejected).toEqual(['viewMode']);
     expect(toPrismaData(project, { viewMode: null }, ['viewMode'])).toEqual({});
   });
+
+  it('Task / Project.repeatRule 经 normalizeRepeatRule 规范化，非法对象落库为 null 并记入 rejected', () => {
+    for (const entity of ['task', 'project'] as const) {
+      const codec = codecFor(entity);
+      const valid = toPrismaData(
+        codec,
+        { repeatRule: { anchor: 'scheduled', interval: 2, unit: 'week', weekdays: [5, 1, 1] } },
+        ['repeatRule'],
+      );
+      expect(valid).toEqual({
+        repeatRule: '{"unit":"week","interval":2,"weekdays":[1,5],"anchor":"scheduled"}',
+      });
+
+      const rejected: string[] = [];
+      const invalid = toPrismaData(
+        codec,
+        { repeatRule: { unit: 'day', interval: 0, anchor: 'scheduled' } },
+        ['repeatRule'],
+        'update',
+        rejected,
+      );
+      expect(invalid).toEqual({ repeatRule: null });
+      expect(rejected).toEqual(['repeatRule']);
+    }
+  });
 });

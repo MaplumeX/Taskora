@@ -153,6 +153,9 @@ export function parseRepeatRuleParam(value: unknown): RepeatRule {
 export const REPEAT_NEEDS_DATE =
   'repeatRule requires the task to be scheduled on a date: pass a scheduledDate.';
 
+export const PROJECT_REPEAT_NEEDS_DATE =
+  'repeatRule requires the project to be scheduled on a date: pass a scheduledDate.';
+
 export const SKIP_BLOCK_MESSAGES: Record<string, string> = {
   'not-repeating': 'the item has no repeat rule or is not scheduled on a date',
   'not-active': 'the item is completed, cancelled or in the trash',

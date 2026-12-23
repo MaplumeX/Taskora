@@ -121,6 +121,7 @@ export function planProjectUpdate(
 
   if (input.title !== undefined) patch.title = input.title;
   if (input.notes !== undefined) patch.notes = input.notes;
+  const hadScheduledDate = dateKeyOf(existing.scheduledDate, zones) !== null;
   let scheduledDate =
     input.start === Start.SOMEDAY ? null : dateKeyOf(existing.scheduledDate, zones);
   if (input.scheduledDate !== undefined && input.start !== Start.SOMEDAY) {
@@ -135,7 +136,10 @@ export function planProjectUpdate(
     patch.start = start;
   }
   if (scheduledDate == null) {
-    patch.repeatRule = null;
+    // 仅在原日期被清除、原规则残留或显式传入时写 null，避免编辑无日期项目标题等无关字段时覆盖并发写入的 repeatRule。
+    if (hadScheduledDate || existing.repeatRule != null || input.repeatRule !== undefined) {
+      patch.repeatRule = null;
+    }
   } else if (input.repeatRule !== undefined) {
     const normalized = normalizeRepeatRule(input.repeatRule);
     if (input.repeatRule === null || normalized !== null) patch.repeatRule = normalized;

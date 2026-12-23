@@ -162,6 +162,8 @@ export interface WidgetSnapshotInput {
   tasks: readonly TaskResponseDto[];
   /** 全部未进 Trash、带计划日期的任务（含已了结），供日历小组件渲染已了结色块与重复下次预告。 */
   scheduledTasks?: readonly TaskResponseDto[];
+  /** 全部未进 Trash、带 repeatSourceId 的派生任务（含清除计划日期后的实例），防止重复预告误显。 */
+  repeatLinkedTasks?: readonly TaskResponseDto[];
   /** 当前窗口内启用订阅的日程（Calendar Event），离线或无订阅时为空。 */
   calendarEvents?: readonly CalendarEventDto[];
   projects: readonly ProjectResponseDto[];
@@ -290,7 +292,15 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
     });
   }
 
-  const repeatPreviews: WidgetSnapshotRepeatPreview[] = buildRepeatPreviews(nonTrashedScheduled, {
+  // 合并全部未进 Trash 的任务（含清除计划日期后的 Next Copy 派生实例），避免预告误显。
+  const previewCandidates = Array.from(
+    new Map(
+      [...nonTrashedScheduled, ...input.tasks, ...(input.repeatLinkedTasks ?? [])]
+        .filter((task) => task.trashedAt == null)
+        .map((task) => [task.id, task]),
+    ).values(),
+  );
+  const repeatPreviews: WidgetSnapshotRepeatPreview[] = buildRepeatPreviews(previewCandidates, {
     timeZone: input.timeZone,
     legacyDateTimeZone: input.legacyDateTimeZone,
     now,

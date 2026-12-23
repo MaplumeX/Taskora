@@ -659,6 +659,8 @@ export function useCompleteTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
     },
   });
 }
@@ -735,6 +737,8 @@ export function useCancelTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
     },
   });
 }
@@ -791,6 +795,8 @@ export function useSkipTask() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
     },
   });
 }
@@ -807,6 +813,8 @@ export function useCreateNextCopy() {
       refreshAfterWrite(queryClient, { queryKey: taskKeys.all });
       refreshAfterWrite(queryClient, { queryKey: ['feed'] });
       refreshAfterWrite(queryClient, { queryKey: ['projects'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project'] });
+      refreshAfterWrite(queryClient, { queryKey: ['project-headings'] });
     },
   });
 }

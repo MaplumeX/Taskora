@@ -47,36 +47,45 @@ export function normalizeRepeatRule(input: unknown): RepeatRule | null {
     raw.anchor === 'completion' ? 'completion' : raw.anchor === 'scheduled' ? 'scheduled' : null;
   if (anchor === null) return null;
 
-  const rule: RepeatRule = { unit: unit as RepeatUnit, interval, anchor };
-
+  let weekdays: number[] | undefined;
   if (unit === 'week' && Array.isArray(raw.weekdays)) {
-    const weekdays = [
+    const cleaned = [
       ...new Set(
         raw.weekdays.filter(
           (d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6,
         ),
       ),
     ].sort((a, b) => a - b);
-    if (weekdays.length > 0) rule.weekdays = weekdays;
+    if (cleaned.length > 0) weekdays = cleaned;
   }
 
+  let monthDays: number[] | undefined;
   if (unit === 'month' && Array.isArray(raw.monthDays)) {
-    const monthDays = [
+    const cleaned = [
       ...new Set(
         raw.monthDays.filter(
           (d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 31,
         ),
       ),
     ].sort((a, b) => a - b);
-    if (monthDays.length > 0) rule.monthDays = monthDays;
+    if (cleaned.length > 0) monthDays = cleaned;
   }
 
+  let until: string | undefined;
   if (typeof raw.until === 'string') {
-    const until = dayKey(raw.until);
-    if (until !== null) rule.until = until;
+    const parsed = dayKey(raw.until);
+    if (parsed !== null) until = parsed;
   }
 
-  return rule;
+  // 键序与 canonicalRepeatRule 保持一致：unit, interval, weekdays?, monthDays?, anchor, until?
+  return {
+    unit: unit as RepeatUnit,
+    interval,
+    ...(weekdays ? { weekdays } : {}),
+    ...(monthDays ? { monthDays } : {}),
+    anchor,
+    ...(until ? { until } : {}),
+  };
 }
 
 /** 规则的规范序列化（键序固定）。哈希前必须经此函数。 */
@@ -98,13 +107,16 @@ export function canonicalRepeatRule(rule: RepeatRule): string {
 
 // ---------- 日期运算（UTC 日） ----------
 
-/** 任意日期串（YYYY-MM-DD 或完整 ISO）→ UTC 日键；非法返回 null。 */
+/** 任意日期串（YYYY-MM-DD 或完整 ISO）→ 规范日历日键；非法或不存在的日期（如 2026-02-31）返回 null。 */
 function dayKey(value: string): string | null {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
-    date.getUTCDate(),
-  ).padStart(2, '0')}`;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month - 1)) return null;
+  if (value.length > 10 && Number.isNaN(Date.parse(value))) return null;
+  return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
 /** UTC 日键 → Date（UTC 零点），便于统一用 getUTC* 运算。 */

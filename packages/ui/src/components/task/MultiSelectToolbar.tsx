@@ -399,6 +399,7 @@ export function MultiSelectToolbar() {
             onPatch={patchAll}
             onClose={closePicker}
             showReminder={!!single && getClientKind() !== 'web'}
+            allowRepeat={!!single}
           />
         )}
         {picker === 'move' && (

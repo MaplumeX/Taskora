@@ -139,6 +139,7 @@ function queryFieldsOf(row: ReplicaRow) {
     dueDate: f.dueDate,
     trashedAt: f.trashedAt,
     repeatRule: f.repeatRule,
+    repeatSourceId: f.repeatSourceId,
     // 了结时间：Task 行是 settledAt，Project 行是 completedAt（Logging Mode）
     settledAt: f.settledAt,
     completedAt: f.completedAt,
@@ -324,6 +325,12 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
     for (const attachment of plan.attachmentsFor(instanceId)) {
       await engine.create('attachment', { ...attachment });
     }
+    await reactivateParents({
+      status: plan.task.status,
+      trashedAt: plan.task.trashedAt,
+      projectId: plan.task.projectId,
+      headingId: plan.task.headingId,
+    });
     return instanceId;
   }
 
@@ -593,6 +600,7 @@ export function createEngineTaskBackend(options: EngineTaskBackendOptions): Task
           areaId: (f.areaId as string | null) ?? null,
           headingId: (f.headingId as string | null) ?? null,
           trashedAt: f.trashedAt,
+          reminderTime: f.reminderTime,
           repeatRule: f.repeatRule,
           occurrenceDate: f.occurrenceDate,
           graphPosition: f.graphPosition,
@@ -1180,6 +1188,7 @@ function tasksPrefilter(
   const where: ListWhere = { trashedAt: null };
   if (params?.projectId) where.projectId = params.projectId;
   if (params?.areaId) where.areaId = params.areaId;
+  if (params?.hasRepeatSource === true) where.repeatSourceId = { notNull: true };
   if (!params?.completed && !keepsSettledInViews(context)) where.status = TaskStatus.ACTIVE;
   return where;
 }

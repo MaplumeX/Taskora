@@ -227,6 +227,7 @@ export function refreshWidgetsNow(): Promise<void> {
         const [
           tasks,
           scheduledTasks,
+          repeatLinkedTasks,
           calendarEvents,
           projects,
           areas,
@@ -236,6 +237,7 @@ export function refreshWidgetsNow(): Promise<void> {
         ] = await Promise.all([
           currentTaskBackend().getTasks({}),
           currentTaskBackend().getTasks({ completed: true, hasScheduled: true }),
+          currentTaskBackend().getTasks({ completed: true, hasRepeatSource: true }),
           loadCalendarEvents(todayKey, timeZone),
           getProjects(),
           getAreas(),
@@ -247,6 +249,7 @@ export function refreshWidgetsNow(): Promise<void> {
         const snapshot = buildWidgetSnapshot({
           tasks,
           scheduledTasks,
+          repeatLinkedTasks,
           calendarEvents,
           projects,
           areas,

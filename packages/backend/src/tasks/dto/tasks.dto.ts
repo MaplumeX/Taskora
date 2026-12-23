@@ -240,6 +240,16 @@ export class TaskQueryDto {
     return value;
   })
   hasScheduled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  })
+  hasRepeatSource?: boolean;
 }
 
 /** 任务搜索（Quick Find）：GET /tasks/search。 */

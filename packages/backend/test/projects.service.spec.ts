@@ -128,4 +128,64 @@ describe('ProjectsService', () => {
       await expect(service.findOne('user-1', 'nonexistent')).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('complete repeating project', () => {
+    it('derives next repeat project instance preserving viewMode', async () => {
+      const writes: Array<{ entity: string; id: string; fields: Record<string, unknown> }> = [];
+      const tx = {
+        project: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          findMany: vi.fn().mockResolvedValue([{ id: 'project-1', position: 'a0' }]),
+        },
+        compactedEntity: { findFirst: vi.fn().mockResolvedValue(null) },
+        projectHeading: { findMany: vi.fn().mockResolvedValue([]) },
+        subtask: { findMany: vi.fn().mockResolvedValue([]) },
+        attachment: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const mockHub = {
+        writeAsHub: vi.fn(
+          async (
+            _userId: string,
+            fn: (batch: {
+              tx: typeof tx;
+              write: (entity: string, id: string, fields: Record<string, unknown>) => Promise<void>;
+            }) => Promise<unknown>,
+          ) =>
+            fn({
+              tx,
+              write: async (entity, id, fields) => {
+                writes.push({ entity, id, fields });
+              },
+            }),
+        ),
+      };
+      const projectRow = {
+        id: 'project-1',
+        title: 'Sprint Board',
+        notes: null,
+        userId: 'user-1',
+        status: 'ACTIVE',
+        start: 'ANYTIME',
+        scheduledDate: new Date('2030-01-07T00:00:00.000Z'),
+        occurrenceDate: null,
+        dueDate: null,
+        repeatRule: '{"unit":"week","interval":1,"anchor":"scheduled"}',
+        reviewInterval: null,
+        viewMode: 'BOARD',
+        areaId: null,
+        headingId: null,
+        tags: [],
+      };
+      mockPrisma.project.findFirst.mockResolvedValue(projectRow);
+      mockPrisma.task.findMany.mockResolvedValue([]);
+
+      const writeService = new ProjectsService(mockPrisma, mockHub as never);
+      await writeService.complete('user-1', 'project-1');
+
+      const derived = writes.find((w) => w.entity === 'project' && w.id !== 'project-1');
+      expect(derived).toBeDefined();
+      expect(derived!.fields.viewMode).toBe('BOARD');
+      expect(derived!.fields.repeatSourceId).toBe('project-1');
+    });
+  });
 });

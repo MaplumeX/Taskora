@@ -236,9 +236,9 @@ export function copyProjectContents(
   );
 
   const live = children.tasks.filter((task) => task.trashedAt == null);
-  const inProject = new Set(children.tasks.map((task) => task.id));
+  const liveInProject = new Set(live.map((task) => task.id));
   const templates = sortByEffectivePosition(
-    live.filter((task) => !(task.repeatSourceId && inProject.has(task.repeatSourceId))),
+    live.filter((task) => !(task.repeatSourceId && liveInProject.has(task.repeatSourceId))),
   );
   const taskIds = new Map(
     templates.map((task) => [task.id, deriveRepeatCopyId(instanceId, 'task', task.id)]),

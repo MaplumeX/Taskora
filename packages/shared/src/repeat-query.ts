@@ -226,6 +226,10 @@ function firstOccurrence(spec: RepeatSpec, today: PlainDate): PlainDate {
 function parseSpec(text: string): RepeatSpec | null {
   const spec = /[㐀-鿿]/.test(text) ? parseZh(text) : parseEn(text);
   if (!spec || spec.interval < 1 || spec.interval > MAX_INTERVAL) return null;
+  // 从完成日期推算是间隔型重复，不接受固定星期几 / 月日 / 年月日限定（CONTEXT.md：Repeat Rule）
+  if (spec.anchor === 'completion' && (spec.weekdays || spec.monthDays || spec.yearDate)) {
+    return null;
+  }
   return spec;
 }
 

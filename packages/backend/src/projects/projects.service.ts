@@ -350,6 +350,7 @@ export class ProjectsService {
         dueDate: parent.dueDate,
         repeatRule,
         reviewInterval: parseReviewInterval(parent.reviewInterval),
+        viewMode: parent.viewMode,
         areaId: parent.areaId,
         headingId: parent.headingId,
         tagIds: parent.tags.map((pt) => pt.tagId),
