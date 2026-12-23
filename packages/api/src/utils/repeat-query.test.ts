@@ -145,6 +145,10 @@ describe('parseRepeatQuery: 规则', () => {
       '每天25点',
       'every blah',
       '每两个工作日',
+      '完成后每周五',
+      '完成后每月15号',
+      'every monday after completion',
+      'every month on the 15th after completion',
     ]) {
       expect(parse(query), query).toEqual([]);
     }

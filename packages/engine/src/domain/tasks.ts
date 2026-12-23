@@ -92,7 +92,8 @@ export interface TaskUpdateBase {
   headingId: string | null;
   /** 在 Trash 中（非空）时，改日期 / 归属 / 标签等编辑会隐式放回。 */
   trashedAt?: unknown;
-  /** 现有重复规则与出现日：改期时推导出现日（recurring-tasks-v4）。 */
+  /** 现有提醒、重复规则与出现日：改期时推导出现日，无日期时仅在必要时清空（避免 LWW 误覆盖）。 */
+  reminderTime?: unknown;
   repeatRule?: unknown;
   occurrenceDate?: unknown;
   graphPosition?: unknown;
@@ -141,6 +142,7 @@ export function planTaskUpdate(
   if (input.title !== undefined) patch.title = input.title;
   if (input.notes !== undefined) patch.notes = input.notes;
 
+  const hadScheduledDate = dateKeyOf(existing.scheduledDate, zones) !== null;
   let scheduledDate =
     input.start === Start.SOMEDAY || toInbox ? null : dateKeyOf(existing.scheduledDate, zones);
   if (input.scheduledDate !== undefined && input.start !== Start.SOMEDAY) {
@@ -162,8 +164,13 @@ export function planTaskUpdate(
     patch.start = start;
   }
   if (scheduledDate == null) {
-    patch.reminderTime = null;
-    patch.repeatRule = null;
+    // 仅在原日期被清除、原字段残留或显式传入时写 null，避免编辑无日期任务标题等无关字段时产生高时钟 null 覆盖另一端的并发设置。
+    if (hadScheduledDate || existing.reminderTime != null || input.reminderTime !== undefined) {
+      patch.reminderTime = null;
+    }
+    if (hadScheduledDate || existing.repeatRule != null || input.repeatRule !== undefined) {
+      patch.repeatRule = null;
+    }
   } else {
     if (input.reminderTime !== undefined) patch.reminderTime = input.reminderTime;
     if (input.repeatRule !== undefined) {

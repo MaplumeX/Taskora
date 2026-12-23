@@ -6,6 +6,7 @@ import {
   defineSharedTool,
   LIST_LIMIT,
   parseRepeatRuleParam,
+  PROJECT_REPEAT_NEEDS_DATE,
   projectStartSchema,
   repeatRuleSchema,
   reviewIntervalSchema,
@@ -156,6 +157,15 @@ export function buildProjectTools(deps: ToolCatalogDeps, userId: string): AnySha
       execute: async (params) => {
         const repeatRule =
           params.repeatRule == null ? params.repeatRule : parseRepeatRuleParam(params.repeatRule);
+        if (repeatRule) {
+          const scheduledDate =
+            params.start === 'SOMEDAY'
+              ? null
+              : params.scheduledDate !== undefined
+                ? params.scheduledDate
+                : (await deps.projects.findOne(userId, params.id)).scheduledDate;
+          if (!scheduledDate) throw new Error(PROJECT_REPEAT_NEEDS_DATE);
+        }
         const project = await deps.projects.update(userId, params.id, {
           title: params.title,
           notes: params.notes,
@@ -169,7 +179,11 @@ export function buildProjectTools(deps: ToolCatalogDeps, userId: string): AnySha
           ...(params.reviewInterval !== undefined ? { reviewInterval: params.reviewInterval } : {}),
           ...(params.nextReviewDate !== undefined ? { nextReviewDate: params.nextReviewDate } : {}),
         });
-        return compact({ id: project.id, title: project.title });
+        return compact({
+          id: project.id,
+          title: project.title,
+          repeatRule: params.repeatRule !== undefined ? project.repeatRule : undefined,
+        });
       },
     }),
     defineSharedTool({

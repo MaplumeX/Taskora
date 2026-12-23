@@ -393,4 +393,40 @@ describe('buildWidgetSnapshot', () => {
     expect(from).toBe('2026-09-24');
     expect(to).toBe('2027-05-07');
   });
+
+  it('Next Copy 派生实例清除计划日期后，不再为其来源任务输出重复下次预告', () => {
+    const activeRepeat = makeTask({
+      id: 't-repeat',
+      title: '每周周会',
+      start: Start.ANYTIME,
+      scheduledDate: '2026-12-15T00:00:00.000Z',
+      repeatRule: { unit: 'week', interval: 1, anchor: 'scheduled' },
+      position: 'a0',
+    });
+    const unscheduledNextCopy = makeTask({
+      id: 't-repeat-next',
+      title: '每周周会',
+      start: Start.ANYTIME,
+      scheduledDate: null,
+      repeatSourceId: 't-repeat',
+      position: 'a1',
+    });
+
+    const snapshot = buildWidgetSnapshot({
+      tasks: [activeRepeat, unscheduledNextCopy],
+      scheduledTasks: [activeRepeat],
+      repeatLinkedTasks: [unscheduledNextCopy],
+      projects: [],
+      areas: [],
+      tags: [],
+      timeZone: 'Asia/Shanghai',
+      legacyDateTimeZone: 'Asia/Shanghai',
+      theme: 'light',
+      language: 'zh',
+      labels: LABELS,
+      now: NOW,
+    });
+
+    expect(snapshot.repeatPreviews).toEqual([]);
+  });
 });

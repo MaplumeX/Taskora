@@ -383,8 +383,6 @@ describe('任务写入规则', () => {
     expect(planTaskUpdate(inbox, { projectId: 'p1' }, UTC)).toEqual({
       projectId: 'p1',
       start: 'ANYTIME',
-      reminderTime: null,
-      repeatRule: null,
     });
     expect(planTaskUpdate(inbox, { areaId: 'a1' }, UTC)).toMatchObject({ start: 'ANYTIME' });
     expect(planTaskUpdate(inbox, { scheduledDate: '2026-10-01' }, UTC)).toMatchObject({
@@ -401,9 +399,21 @@ describe('任务写入规则', () => {
       planTaskUpdate({ ...inbox, start: 'ANYTIME', areaId: 'a1' }, { areaId: null }, UTC),
     ).toEqual({
       areaId: null,
-      reminderTime: null,
-      repeatRule: null,
     });
+    // 无日期任务改标题不写 reminderTime / repeatRule（避免 LWW 覆盖并发写入的重复/提醒）
+    expect(planTaskUpdate(inbox, { title: 'renamed' }, UTC)).toEqual({ title: 'renamed' });
+    // 但若无日期任务残留了旧 repeatRule / reminderTime，仍会清理为 null
+    expect(
+      planTaskUpdate(
+        {
+          ...inbox,
+          reminderTime: '09:00',
+          repeatRule: { unit: 'day', interval: 1, anchor: 'scheduled' },
+        },
+        { title: 'renamed' },
+        UTC,
+      ),
+    ).toEqual({ title: 'renamed', reminderTime: null, repeatRule: null });
   });
 
   it('移入 Inbox：清除归属与计划（日期、提醒、重复规则），解除分组', () => {

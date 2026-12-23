@@ -81,6 +81,19 @@ describe('normalizeRepeatRule — 规范形（派生 id 的稳定输入）', () 
         until: '2026-03-01T00:00:00.000Z',
       }),
     ).toEqual({ unit: 'day', interval: 1, anchor: 'scheduled', until: '2026-03-01' });
+    // 带正时区偏移的 ISO 保留字面日期，不因转 UTC 退一天
+    expect(
+      normalizeRepeatRule({
+        unit: 'day',
+        interval: 1,
+        anchor: 'scheduled',
+        until: '2026-05-01T00:00:00+08:00',
+      }),
+    ).toEqual({ unit: 'day', interval: 1, anchor: 'scheduled', until: '2026-05-01' });
+    // 不存在的日历日期（如 2 月 31 日）不静默滚成 3 月 3 日，直接剥离
+    expect(
+      normalizeRepeatRule({ unit: 'day', interval: 1, anchor: 'scheduled', until: '2026-02-31' }),
+    ).toEqual({ unit: 'day', interval: 1, anchor: 'scheduled' });
     expect(
       normalizeRepeatRule({ unit: 'day', interval: 1, anchor: 'scheduled', until: 'not-a-date' }),
     ).toEqual({ unit: 'day', interval: 1, anchor: 'scheduled' });

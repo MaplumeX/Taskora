@@ -78,6 +78,7 @@ export function taskMatchesQuery(
     if (!tagHit(effective, query.tagId, tagParents)) return false;
   }
   if (query.hasScheduled === true && task.scheduledDate === null) return false;
+  if (query.hasRepeatSource === true && !task.repeatSourceId) return false;
 
   if (query.q) {
     const q = query.q.toLowerCase();

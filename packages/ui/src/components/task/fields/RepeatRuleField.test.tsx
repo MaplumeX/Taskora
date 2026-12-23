@@ -272,4 +272,14 @@ describe('RepeatRuleField — 独立重复规则编辑字段（recurring-tasks s
     });
     expect(screen.getByText(/No further occurrences|已到最后一次重复/)).toBeInTheDocument();
   });
+
+  it('月模式 Repeat Exception：未选 monthDays 时按 occurrenceDate 显示隐式日子', () => {
+    renderField({
+      start: Start.ANYTIME,
+      scheduledDate: '2026-02-18',
+      occurrenceDate: '2026-02-15',
+      repeatRule: { unit: 'month', interval: 1, anchor: 'scheduled' },
+    } as never);
+    expect(screen.getByText(/Day 15 \(start date\)|15 号（同计划日期）/)).toBeInTheDocument();
+  });
 });

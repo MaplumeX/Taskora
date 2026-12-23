@@ -215,17 +215,20 @@ describe('AgentToolsService', () => {
     expect(JSON.parse((text as { type: 'text'; text: string }).text).id).toBe('t2');
   });
 
-  it('update_task with completed=true completes before updating', async () => {
+  it('update_task with completed=true updates fields before completing', async () => {
     await tool('update_task').execute('call-1', {
       id: 't1',
       completed: true,
       title: 'Renamed',
     } as never);
-    expect(service.tasks.complete).toHaveBeenCalledWith('user-1', 't1');
     expect(service.tasks.update).toHaveBeenCalledWith(
       'user-1',
       't1',
       expect.objectContaining({ title: 'Renamed' }),
+    );
+    expect(service.tasks.complete).toHaveBeenCalledWith('user-1', 't1');
+    expect(service.tasks.update.mock.invocationCallOrder[0]).toBeLessThan(
+      service.tasks.complete.mock.invocationCallOrder[0],
     );
   });
 
@@ -484,6 +487,33 @@ describe('AgentToolsService', () => {
     await expect(
       tool('update_task').execute('call-1', { id: 't1', skipOccurrence: true } as never),
     ).rejects.toThrow(/Cannot skip this occurrence: the next occurrence already exists/);
+  });
+
+  it('update_project rejects repeatRule without scheduledDate and returns repeatRule when valid', async () => {
+    service.projects.findOne.mockResolvedValueOnce({
+      id: 'p1',
+      title: 'Project',
+      scheduledDate: null,
+    });
+    await expect(
+      tool('update_project').execute('call-1', {
+        id: 'p1',
+        repeatRule: { unit: 'week', interval: 1 },
+      } as never),
+    ).rejects.toThrow(/scheduled on a date/);
+    expect(service.projects.update).not.toHaveBeenCalled();
+
+    service.projects.update.mockResolvedValueOnce({
+      id: 'p1',
+      title: 'Project',
+      repeatRule: { unit: 'week', interval: 1, anchor: 'scheduled' },
+    });
+    const res = await tool('update_project').execute('call-1', {
+      id: 'p1',
+      scheduledDate: '2026-10-05',
+      repeatRule: { unit: 'week', interval: 1 },
+    } as never);
+    expect(textOf(res).repeatRule).toEqual({ unit: 'week', interval: 1, anchor: 'scheduled' });
   });
 
   it('read tools include the repeat rule', async () => {

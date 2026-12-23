@@ -168,7 +168,7 @@ export function ExpandedTaskToolbar({ variant }: Props) {
           }}
         />
       )}
-      {picker === 'repeat' && <RepeatRuleField current={task} onPatch={patch} />}
+      {picker === 'repeat' && <RepeatRuleField key={task.id} current={task} onPatch={patch} />}
     </>
   );
 

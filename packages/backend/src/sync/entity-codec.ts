@@ -9,6 +9,7 @@
 import {
   formatHlc,
   isTaskChildEntity,
+  normalizeRepeatRule,
   type EntityDef,
   type FieldClocks,
   type SyncEntity,
@@ -76,7 +77,10 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
       status: new Set(Object.values(TaskStatus)),
     },
     jsonFields: new Set(['repeatRule', 'graphPosition']),
-    jsonNormalizers: { graphPosition: normalizeTaskGraphPosition },
+    jsonNormalizers: {
+      repeatRule: normalizeRepeatRule,
+      graphPosition: normalizeTaskGraphPosition,
+    },
     tagRelation: { model: 'taskTag', fk: 'taskId', relation: 'tags' },
     dependencyRelation: {
       model: 'taskDependency',
@@ -114,7 +118,10 @@ const CODECS: Record<SyncEntity, EntityCodec> = {
       viewMode: new Set(Object.values(ProjectViewMode)),
     },
     jsonFields: new Set(['repeatRule', 'reviewInterval']),
-    jsonNormalizers: { reviewInterval: normalizeReviewInterval },
+    jsonNormalizers: {
+      repeatRule: normalizeRepeatRule,
+      reviewInterval: normalizeReviewInterval,
+    },
     boolFields: new Set(['hideLaterItems', 'hideBlockedItems']),
     tagRelation: { model: 'projectTag', fk: 'projectId', relation: 'tags' },
   },

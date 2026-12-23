@@ -135,7 +135,7 @@ export function KeyboardFieldPicker({ kind, ids, onClose }: Props) {
       case 'deadline':
         return <DueDateField current={current} onPatch={patch} onClose={onClose} />;
       case 'repeat':
-        return single ? <RepeatRuleField current={current} onPatch={patch} /> : null;
+        return single ? <RepeatRuleField key={single.id} current={current} onPatch={patch} /> : null;
       case 'move':
         if (single?.kind === 'project') {
           return (

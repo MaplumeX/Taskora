@@ -420,6 +420,25 @@ describe('MultiSelectToolbar', () => {
     mocks.task = null;
   });
 
+  it('勾选单个固定日程重复任务时，计划选择器改期会询问「仅此一次 / 更新规则」', async () => {
+    const user = userEvent.setup();
+    mocks.task = {
+      ...baseTask,
+      start: Start.ANYTIME,
+      scheduledDate: '2026-02-09',
+      repeatRule: { unit: 'week', interval: 1, weekdays: [1], anchor: 'scheduled' },
+    };
+    useMultiSelectStore.setState({ active: true, ids: ['task-1'] });
+    renderWithProviders(<MultiSelectToolbar />);
+
+    await user.click(screen.getByRole('button', { name: /^(When|计划)$/ }));
+    await user.click(await screen.findByRole('button', { name: /^(Tomorrow|明天)$/ }));
+    expect(
+      await screen.findByRole('button', { name: /Update Rule|更新规则/ }),
+    ).toBeInTheDocument();
+    mocks.task = null;
+  });
+
   it('未勾选任何项时动作禁用；点「完成」退出模式', async () => {
     const user = userEvent.setup();
     useMultiSelectStore.setState({ active: true, ids: [] });
