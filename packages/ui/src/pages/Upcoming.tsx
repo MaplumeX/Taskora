@@ -525,9 +525,17 @@ export default function Upcoming() {
 
   /** 拖到侧边栏的载荷：被拖任务，多选时为整组（按显示顺序，拖拽开始时的原样）。 */
   const sidebarPayload = (activeKey: string): SidebarDropPayload | null => {
+    if (isMagicPlus(activeKey)) return null;
     const current = dragRef.current;
-    if (!current || activeKey !== current.activeKey || isMagicPlus(activeKey)) return null;
-    return { kind: 'tasks', tasks: current.group?.map(({ item }) => item) ?? [current.origin] };
+    if (current) {
+      if (activeKey !== current.activeKey) return null;
+      return { kind: 'tasks', tasks: current.group?.map(({ item }) => item) ?? [current.origin] };
+    }
+    const item = items.find(
+      (entry): entry is TaskFeedItem => entry.type === 'task' && `task:${entry.id}` === activeKey,
+    );
+    if (!item || expandedId === item.id || multiSelectActive) return null;
+    return { kind: 'tasks', tasks: [item] };
   };
 
   // 共享拖拽上下文里的一个 surface（ADR 2026-10-07-single-app-level-dnd-context）。

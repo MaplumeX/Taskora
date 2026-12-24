@@ -210,6 +210,38 @@ describe('AppDndProvider — collision routing', () => {
     renderApp([taskSurface()]);
     expect(collide('other:1', { x: 400, y: 110 }, [listRow])).toEqual([]);
   });
+
+  it('refreshes sidebar payload kind after onDragStart initializes drag state', () => {
+    let draggingId: string | null = null;
+    renderApp([
+      taskSurface({
+        onDragStart: ({ active }) => {
+          draggingId = String(active.id);
+        },
+        sidebarPayload: (id) =>
+          draggingId === id
+            ? {
+                kind: 'tasks',
+                tasks: [
+                  {
+                    id: id.slice('task:'.length),
+                    projectId: null,
+                    areaId: null,
+                    start: 'ANYTIME' as never,
+                    scheduledDate: null,
+                    status: 'ACTIVE',
+                  },
+                ],
+              }
+            : null,
+      }),
+    ]);
+
+    act(() => dnd().onDragStart({ active: { id: 'task:t1' } }));
+    expect(collide('task:t1', { x: 50, y: 110 }, [listRow, inbox, area])).toEqual([
+      { id: 'sidebar-drop:inbox' },
+    ]);
+  });
 });
 
 describe('AppDndProvider — event routing', () => {
