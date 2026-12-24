@@ -440,15 +440,24 @@ export function AppDndProvider({
     // 桌面上侧边栏可见，也不接收）。
     const touch =
       typeof TouchEvent !== 'undefined' && event.activatorEvent instanceof TouchEvent;
-    const active = found && touch ? { ...found, payloadKind: null } : found;
+    let active = found && touch ? { ...found, payloadKind: null } : found;
     activeRef.current = active;
     setOverSidebar(false);
     if (!active) return;
-    if (active.payloadKind) captureDragMetrics(event.active?.rect?.current?.initial);
     haptic('lift');
     setOverlaySurface(active.surfaceId);
     setAutoScroll(active.surface.current.autoScroll ?? true);
     active.surface.current.onDragStart?.(event);
+    // 有的 surface 在 onDragStart 里才建立拖拽状态（含载荷），之后再重算一次
+    // payloadKind，确保侧边栏碰撞检测与浮层收窄不因调用顺序漏判。
+    if (!touch) {
+      const payloadKind = active.surface.current.sidebarPayload?.(active.id)?.kind ?? null;
+      if (payloadKind !== active.payloadKind) {
+        active = { ...active, payloadKind };
+        activeRef.current = active;
+      }
+    }
+    if (active.payloadKind) captureDragMetrics(event.active?.rect?.current?.initial);
   };
 
   const handleDragMove = (event: DragMoveEvent) => {

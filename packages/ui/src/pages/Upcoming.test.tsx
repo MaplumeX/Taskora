@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type {
@@ -22,7 +22,7 @@ import {
 import { type FeedItem, Start, type TaskFeedItem, TaskStatus } from '@taskora/shared';
 
 import Upcoming from './Upcoming';
-import { AppDndProvider } from '../lib/appDnd';
+import { AppDndProvider, useSidebarDropArea } from '../lib/appDnd';
 
 interface DndHandlers {
   collisionDetection: CollisionDetection;
@@ -990,6 +990,73 @@ function pointAt(target: string, edge: 'before' | 'after' = 'before') {
 }
 
 describe('Upcoming — Sidebar Drop', () => {
+  it('拖起任务移入侧边栏时碰撞检测命中侧边栏落点', () => {
+    const sidebarRect = {
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 800,
+      right: 200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    const todayRect = {
+      left: 0,
+      top: 100,
+      width: 200,
+      height: 28,
+      right: 200,
+      bottom: 128,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    } as DOMRect;
+    function SidebarArea() {
+      const { setAreaRef } = useSidebarDropArea();
+      const ref = useCallback(
+        (node: HTMLElement | null) => {
+          if (node) node.getBoundingClientRect = () => sidebarRect;
+          setAreaRef(node);
+        },
+        [setAreaRef],
+      );
+      return <aside ref={ref} />;
+    }
+
+    vi.mocked(useFeedQuery).mockReturnValue({
+      data: [task('task-1', '2026-10-07')],
+      isLoading: false,
+      isError: false,
+    } as never);
+    render(
+      <AppDndProvider onSidebarDrop={harness.sidebarDrop}>
+        <SidebarArea />
+        <MemoryRouter>
+          <Upcoming />
+        </MemoryRouter>
+      </AppDndProvider>,
+    );
+
+    start();
+    const todayTarget = {
+      id: 'sidebar-drop:today',
+      node: { current: { getBoundingClientRect: () => todayRect } as unknown as HTMLElement },
+      disabled: false,
+      data: { current: {} },
+    };
+    const collisions = handlers().collisionDetection({
+      active: { id: 'task:task-1' },
+      pointerCoordinates: { x: 50, y: 110 },
+      droppableContainers: [todayTarget],
+      droppableRects: new Map(),
+      collisionRect: { left: 50, top: 110, width: 10, height: 10, right: 60, bottom: 120 },
+    } as unknown as Parameters<CollisionDetection>[0]);
+
+    expect(collisions).toEqual([{ id: 'sidebar-drop:today' }]);
+  });
+
   it('悬停侧边栏时占位回到原日期，松手交给侧边栏落点、不改期也不重排', () => {
     renderUpcoming([task('task-1', '2026-10-07'), task('task-2', '2026-10-08')]);
     start();
