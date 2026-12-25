@@ -10,6 +10,23 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.2.3] - 2026-12-25
+
+本版修复重复任务派生与下次预告的多处边界问题，以及 Upcoming 视图拖拽任务到侧边栏时偶发漏判的问题。
+
+### Fixed
+
+- **shared/engine/api/backend/ui/mobile**: 重复任务派生、预告与同步边界修复 (#271) — 派生 Repeat Instance 时
+  自动取消归档已归档的 Heading 并重开已完成的 Project；任务查询新增 `hasRepeatSource`，Repeat Preview 与
+  Android 小组件一并计入已派生（含清除计划日期后）的关联实例，避免重复显示预告；编辑无计划日期的条目时不再
+  无条件写空 Repeat Rule / Reminder 以防 LWW 误覆盖；同步编解码规范化 `repeatRule`，重复项目派生保留
+  `viewMode`，Agent 工具校对项目重复须有计划日期并调整更新与了结顺序，并修复重复规则编辑与 Repeat Query
+  解析细节。
+
+- **ui**: Upcoming 拖拽到侧边栏载荷刷新 (#272) — 在拖拽 surface 的 `onDragStart` 建立状态后重新计算侧边栏
+  载荷类型，并在 Upcoming 视图的 `sidebarPayload` 补充从列表回退解析被拖任务，修复拖往侧边栏时碰撞检测与
+  浮层收窄偶发漏判的问题。
+
 ## [1.2.2] - 2026-12-21
 
 本版显著加快任务创建（引擎并发写入与即时乐观展开），修复项目进度计数在变更事件中丢失的问题，
