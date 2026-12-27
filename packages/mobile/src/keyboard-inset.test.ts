@@ -87,7 +87,7 @@ describe('installKeyboardInset（issue 05 键盘避让）', () => {
     cleanup();
   });
 
-  it('焦点离开输入框且未落到另一个输入框：立即归零', () => {
+  it('焦点离开输入框且未落到另一个输入框：不在 focusout 里同步改布局，click 所在宏任务结束后归零', () => {
     const input = document.createElement('input');
     const button = document.createElement('button');
     document.body.append(input, button);
@@ -95,7 +95,53 @@ describe('installKeyboardInset（issue 05 键盘避让）', () => {
 
     input.focus();
     button.focus();
+    // 同步阶段保持原避让高度，避免 mousedown → mouseup 之间布局跳变导致按钮 click 落空
+    expect(inset()).toBe('280px');
+    vi.advanceTimersByTime(0);
     expect(inset()).toBe('0px');
+
+    cleanup();
+  });
+
+  it('按住指针期间触发 focusout：等到 pointerup 且 click 结束后才归零', () => {
+    const input = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(input, button);
+    const cleanup = installKeyboardInset();
+
+    input.focus();
+    const down = new MouseEvent('pointerdown', { bubbles: true });
+    Object.assign(down, { pointerId: 1 });
+    button.dispatchEvent(down);
+    button.focus();
+
+    // 指针尚未抬起，即使经过多个宏任务也不拉高视口
+    vi.advanceTimersByTime(50);
+    expect(inset()).toBe('280px');
+
+    const up = new MouseEvent('pointerup', { bubbles: true });
+    Object.assign(up, { pointerId: 1 });
+    button.dispatchEvent(up);
+    expect(inset()).toBe('280px');
+    vi.advanceTimersByTime(0);
+    expect(inset()).toBe('0px');
+
+    cleanup();
+  });
+
+  it('点击按钮后在 click 里把焦点切到新输入框（如添加子任务）：不归零', () => {
+    const titleInput = document.createElement('input');
+    const addSubtaskBtn = document.createElement('button');
+    const subtaskInput = document.createElement('input');
+    document.body.append(titleInput, addSubtaskBtn, subtaskInput);
+    const cleanup = installKeyboardInset();
+
+    titleInput.focus();
+    // 模拟 mousedown 令标题失焦到按钮，随后同轮 click 聚焦到新子任务输入框
+    addSubtaskBtn.focus();
+    subtaskInput.focus();
+    vi.advanceTimersByTime(0);
+    expect(inset()).toBe('280px');
 
     cleanup();
   });
@@ -108,6 +154,7 @@ describe('installKeyboardInset（issue 05 键盘避让）', () => {
 
     input.focus();
     textarea.focus();
+    vi.advanceTimersByTime(0);
     expect(inset()).toBe('280px');
 
     cleanup();
@@ -121,6 +168,7 @@ describe('installKeyboardInset（issue 05 键盘避让）', () => {
     input.focus();
     vi.mocked(document.hasFocus).mockReturnValue(false);
     input.blur();
+    vi.advanceTimersByTime(0);
     expect(inset()).toBe('280px');
 
     cleanup();

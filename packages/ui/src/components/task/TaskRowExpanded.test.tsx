@@ -595,3 +595,126 @@ describe('TaskSubtaskList — Things 3 式就地编辑', () => {
     expect(screen.getAllByRole('button', { name: /Drag to reorder|拖动以排序/ })).toHaveLength(2);
   });
 });
+
+describe('TaskRowExpanded — 移动端输入态点击右下角操作按钮', () => {
+  let restoreMedia: () => void;
+  afterEach(() => restoreMedia());
+
+  beforeEach(() => {
+    restoreMedia = mockDesktop(false);
+    vi.clearAllMocks();
+    useUiInteractionStore.setState({ expandedId: null, pendingAutoEditId: null });
+  });
+
+  it('标题编辑态点计划按钮：mousedown 不提前失焦，打开卡片后提交标题且关闭卡片不重弹焦点', async () => {
+    const user = userEvent.setup();
+    withQueryClient(<DndList task={renderTask} />);
+
+    await user.click(screen.getByText('My task'));
+    const titleInput = screen.getByDisplayValue('My task') as HTMLInputElement;
+    await user.click(titleInput);
+    await user.type(titleInput, ' edited');
+    expect(document.activeElement).toBe(titleInput);
+
+    const scheduleBtn = screen.getByRole('button', { name: /^(Scheduled date|计划日期)$/ });
+    const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    scheduleBtn.dispatchEvent(mouseDownEvent);
+    expect(mouseDownEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(titleInput);
+
+    await user.click(scheduleBtn);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(mutationMocks.updateTask).toHaveBeenCalledWith(
+      { id: 'task-1', data: { title: 'My task edited' } },
+      expect.anything(),
+    );
+
+    // 关闭弹窗后不应把焦点还给标题输入框（避免移动端软键盘重新弹出）
+    await user.click(screen.getByRole('button', { name: /^(Close|关闭)$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).not.toBe(titleInput);
+  });
+
+  it('标题编辑态点添加子任务按钮：mousedown 不提前失焦，click 直接聚焦子任务并提交标题', async () => {
+    const user = userEvent.setup();
+    withQueryClient(<DndList task={renderTask} />);
+
+    await user.click(screen.getByText('My task'));
+    const titleInput = screen.getByDisplayValue('My task') as HTMLInputElement;
+    await user.click(titleInput);
+    await user.type(titleInput, ' next');
+
+    const addSubtaskBtn = screen.getByRole('button', { name: /Add subtask|添加子任务/ });
+    const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    addSubtaskBtn.dispatchEvent(mouseDownEvent);
+    expect(mouseDownEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(titleInput);
+
+    await user.click(addSubtaskBtn);
+    const subtaskInput = screen.getByPlaceholderText(/Add subtask|添加子任务/);
+    await waitFor(() => expect(document.activeElement).toBe(subtaskInput));
+    expect(mutationMocks.updateTask).toHaveBeenCalledWith(
+      { id: 'task-1', data: { title: 'My task next' } },
+      expect.anything(),
+    );
+  });
+
+  it('标题编辑态点添加附件按钮：mousedown 不提前失焦，click 提交标题并触发文件选择', async () => {
+    const user = userEvent.setup();
+    withQueryClient(<DndList task={renderTask} />);
+
+    await user.click(screen.getByText('My task'));
+    const titleInput = screen.getByDisplayValue('My task') as HTMLInputElement;
+    await user.click(titleInput);
+    await user.type(titleInput, ' with file');
+
+    const fileInput = screen.getByTestId('attachment-file-input') as HTMLInputElement;
+    const fileClick = vi.spyOn(fileInput, 'click').mockImplementation(() => undefined);
+
+    const addAttachmentBtn = screen.getByRole('button', { name: /Add attachment|添加附件/ });
+    const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    addAttachmentBtn.dispatchEvent(mouseDownEvent);
+    expect(mouseDownEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(titleInput);
+
+    await user.click(addAttachmentBtn);
+    expect(fileClick).toHaveBeenCalledTimes(1);
+    expect(mutationMocks.updateTask).toHaveBeenCalledWith(
+      { id: 'task-1', data: { title: 'My task with file' } },
+      expect.anything(),
+    );
+  });
+
+  it('备注编辑态点计划与子任务按钮：mousedown 不提前失焦，click 正常触发', async () => {
+    const user = userEvent.setup();
+    const { container } = withQueryClient(<DndList task={renderTask} />);
+
+    await user.click(screen.getByText('My task'));
+    const notesEditor = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    notesEditor.focus();
+    expect(document.activeElement).toBe(notesEditor);
+
+    const scheduleBtn = screen.getByRole('button', { name: /^(Scheduled date|计划日期)$/ });
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    scheduleBtn.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(notesEditor);
+
+    await user.click(scheduleBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^(Close|关闭)$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).not.toBe(notesEditor);
+
+    notesEditor.focus();
+    const addSubtaskBtn = screen.getByRole('button', { name: /Add subtask|添加子任务/ });
+    await user.click(addSubtaskBtn);
+    const subtaskInput = screen.getByPlaceholderText(/Add subtask|添加子任务/);
+    await waitFor(() => expect(document.activeElement).toBe(subtaskInput));
+  });
+});

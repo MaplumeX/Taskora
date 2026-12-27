@@ -223,6 +223,9 @@ export function TaskRowExpanded({ task, current, compact = false }: Props) {
                 size="icon"
                 className="h-7 w-7 text-muted-foreground max-md:h-11 max-md:w-11"
                 aria-label={t('task:addSubtask')}
+                // 不让 mousedown 提前令标题/备注失焦：避免移动端键盘先收起或视口跳变吞掉 click，
+                // 由 click 里的 startDraft() 直接把焦点转到新子任务输入框（同时提交标题/备注）。
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
                   subtaskListRef.current?.startDraft();
@@ -239,8 +242,14 @@ export function TaskRowExpanded({ task, current, compact = false }: Props) {
               size="icon"
               className="h-7 w-7 text-muted-foreground max-md:h-11 max-md:w-11"
               aria-label={t('task:addAttachment')}
+              // 同上：不在 mousedown 阶段提前失焦导致按钮移位；click 命中后再失焦提交并打开文件选择器。
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
+                const active = document.activeElement as HTMLElement | null;
+                if (active && active !== e.currentTarget && active.closest('[data-task-item]')) {
+                  active.blur();
+                }
                 fileInputRef.current?.click();
               }}
             >

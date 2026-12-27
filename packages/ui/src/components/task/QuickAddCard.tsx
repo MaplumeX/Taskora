@@ -504,6 +504,7 @@ export const QuickAddCard = React.forwardRef<QuickAddCardHandle, Props>(function
                 size="icon"
                 className="h-7 w-7 text-muted-foreground max-md:h-11 max-md:w-11"
                 aria-label={t('task:addSubtask')}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => subtaskListRef.current?.startDraft()}
               >
                 <ListPlus className="h-4 w-4" />
