@@ -115,7 +115,17 @@ export function FieldPickerDialog({ label, open, onOpenChange, trigger, children
       }}
     >
       <Dialog open={open} onOpenChange={onOpenChange}>
-        {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+        {trigger && (
+          <DialogTrigger
+            asChild
+            // 窄屏编辑标题/备注时点按字段按钮：不让 mousedown 提前令输入框失焦
+            // （会触发软键盘提前收起或视口高度跳变，导致 mouseup 错位、click 落空）；
+            // 弹窗打开后由下方 onOpenAutoFocus 接管焦点并触发输入提交。
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {trigger}
+          </DialogTrigger>
+        )}
         <DialogContent
           ref={contentRef}
           hideClose
@@ -125,6 +135,9 @@ export function FieldPickerDialog({ label, open, onOpenChange, trigger, children
             e.preventDefault();
             contentRef.current?.focus();
           }}
+          // 关闭卡片时不把焦点还给打开前聚焦的标题/备注输入框，避免选完日期后
+          // 软键盘重新弹出。
+          onCloseAutoFocus={(e) => e.preventDefault()}
           // --kb-inset 只在键盘动画结束后跳变一次（mobile keyboard-inset.ts），
           // 卡片据此平滑移到新的居中位置，不跟着键盘逐帧移动。
           className="top-[calc((100dvh-var(--kb-inset,0px))/2)] transition-[top,max-height] flex max-h-[calc(100dvh-var(--kb-inset,0px)-2rem)] w-[min(22rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-2xl p-0 outline-none sm:rounded-2xl max-md:max-w-none"
