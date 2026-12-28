@@ -5,8 +5,10 @@ import type { UpdatePreferencesDto } from '@taskora/shared';
 
 import { Label } from '@/components/ui/label';
 import {
+  useMobileLayoutStore,
   usePreferencesStore,
   type Language,
+  type MobileLayoutMode,
   type ThemeMode,
   type WeekStartsOn,
 } from '@taskora/api';
@@ -22,6 +24,8 @@ export default function SettingsAppearance() {
   const setTheme = usePreferencesStore((s) => s.setTheme);
   const setLanguage = usePreferencesStore((s) => s.setLanguage);
   const setWeekStartsOn = usePreferencesStore((s) => s.setWeekStartsOn);
+  const mobileLayout = useMobileLayoutStore((s) => s.mode);
+  const setMobileLayout = useMobileLayoutStore((s) => s.setMode);
   const updatePreferences = useUpdatePreferences();
   const mobileNav = useSettingsNav();
 
@@ -39,6 +43,11 @@ export default function SettingsAppearance() {
   const weekOptions: { value: WeekStartsOn; labelKey: string }[] = [
     { value: 0, labelKey: 'settings:sunday' },
     { value: 1, labelKey: 'settings:monday' },
+  ];
+
+  const mobileLayoutOptions: { value: MobileLayoutMode; labelKey: string }[] = [
+    { value: 'hub', labelKey: 'settings:mobileLayout_hub' },
+    { value: 'tabs', labelKey: 'settings:mobileLayout_tabs' },
   ];
 
   const syncError = () => toast.error(t('common:saveFailed'));
@@ -93,6 +102,13 @@ export default function SettingsAppearance() {
           options={weekOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
           value={weekStartsOn}
           onChange={handleChangeWeekStartsOn}
+        />
+        <SettingsOptionGroup
+          header={t('settings:mobileLayout')}
+          footer={t('settings:mobileLayoutHint')}
+          options={mobileLayoutOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          value={mobileLayout}
+          onChange={setMobileLayout}
         />
       </SettingsPage>
     );

@@ -25,6 +25,7 @@ import {
 } from '@/components/task/QuickAddCard';
 import { cn } from '@/lib/utils';
 import { useMagicPlusInboxTarget } from '../../lib/appDnd';
+import { useMobileBottomBarVisible } from './mobileLayout';
 
 /**
  * Magic Plus 的左下角 Inbox 目标（对齐 Things 3 iPhone）：拖动添加按钮时浮现，
@@ -40,6 +41,7 @@ export function MagicPlusInbox() {
   const updateTask = useUpdateTask();
   const createSubtask = useCreateSubtask();
   const target = useMagicPlusInboxTarget(() => setOpen(true));
+  const bottomBarVisible = useMobileBottomBarVisible(pathname);
   const offered = pathname !== '/inbox' && pathname !== '/home';
 
   // 落库走快速添加的共用函数；写入经 mutation，列表缓存随之更新。
@@ -72,7 +74,9 @@ export function MagicPlusInbox() {
           aria-hidden="true"
           className={cn(
             'fixed left-5 z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-primary/60 bg-background text-primary shadow-popover transition-transform duration-base ease-spring animate-in fade-in-0 zoom-in-90 md:hidden',
-            'bottom-[calc(1.25rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
+            bottomBarVisible
+              ? 'bottom-[calc(4.75rem+var(--safe-area-bottom)+var(--kb-inset,0px))]'
+              : 'bottom-[calc(1.25rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
             target.isOver && 'scale-110 border-solid bg-primary text-primary-foreground',
           )}
         >

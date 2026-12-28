@@ -11,6 +11,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { usePullToFind } from '../../lib/usePullToFind';
 import { NavigationWarmup } from '../../lib/navigation-preload';
 import { cn } from '@/lib/utils';
+import { useMobileBottomBarVisible } from './mobileLayout';
 
 /**
  * Canvas-style pages break out of the narrow `max-w-2xl` list container and
@@ -64,6 +65,7 @@ export function MainContent() {
   const fullBleed = isFullBleedRoute(pathname);
   const boardCanvas = useUiInteractionStore((s) => s.boardCanvasActive);
   const graphCanvas = useUiInteractionStore((s) => s.graphCanvasActive);
+  const bottomBarVisible = useMobileBottomBarVisible(pathname);
   const mainRef = useRef<HTMLElement>(null);
   // 多选模式与依赖图画布中下拉不打开搜索（避免与手机端画布纵向平移冲突）。
   // See ADR 2026-12-14-task-dependency-graph-canvas.
@@ -109,13 +111,30 @@ export function MainContent() {
             ? 'h-full max-md:pb-[var(--safe-area-bottom)]'
             : boardCanvas
               ? // 与普通列表页保持完全相同的顶部间距（pt-2 / md:pt-10），让列表 ↔ 看板切换时页头位置纹丝不动。
-                'pt-2 max-md:pb-[var(--safe-area-bottom)] md:flex md:h-full md:flex-col md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]'
+                cn(
+                  'pt-2 md:flex md:h-full md:flex-col md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]',
+                  bottomBarVisible
+                    ? 'max-md:pb-[calc(3.5rem+var(--safe-area-bottom))]'
+                    : 'max-md:pb-[var(--safe-area-bottom)]',
+                )
               : canvas
-                ? 'h-full pt-2 md:px-6 md:pt-4 max-md:pb-[var(--safe-area-bottom)]'
+                ? cn(
+                    'h-full pt-2 md:px-6 md:pt-4',
+                    bottomBarVisible
+                      ? 'max-md:pb-[calc(3.5rem+var(--safe-area-bottom))]'
+                      : 'max-md:pb-[var(--safe-area-bottom)]',
+                  )
                 : // 桌面自绘外壳的拖拽带（--titlebar-h）已在主列顶部留白，从 pt-10
                   // 里扣掉，标题与窗口顶的距离与 web 端一致。
-                  // 手机端底部留出悬浮工具栏 / FAB 与手势条的高度，最后一行展开后也能滚到栏上方。
-                  'max-w-3xl px-4 pb-[calc(7.5rem+var(--safe-area-bottom))] pt-2 md:px-12 md:pb-12 md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]',
+                  // 手机端底部留出悬浮工具栏 / FAB、底栏（tabs 模式）与手势条的高度，最后一行展开后也能滚到栏上方。
+                  cn(
+                    'max-w-3xl px-4 pt-2 md:px-12 md:pb-12 md:pt-[max(0.5rem,calc(2.5rem-var(--titlebar-h,0px)))]',
+                    bottomBarVisible
+                      ? pathname === '/home'
+                        ? 'pb-[calc(5rem+var(--safe-area-bottom))]'
+                        : 'pb-[calc(8.75rem+var(--safe-area-bottom))]'
+                      : 'pb-[calc(7.5rem+var(--safe-area-bottom))]',
+                  ),
         )}
       >
         <Suspense

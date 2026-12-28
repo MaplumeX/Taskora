@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-import { useMultiSelectStore, useUiInteractionStore } from '@taskora/api';
+import { useMobileLayoutStore, useMultiSelectStore, useUiInteractionStore } from '@taskora/api';
 
 import { MainContent, isPullToFindRoute } from './MainContent';
 
@@ -39,7 +39,9 @@ describe('MainContent — 下拉打开 Quick Find', () => {
     useMultiSelectStore.setState({ active: false, ids: [] });
   });
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
+    useMobileLayoutStore.setState({ mode: 'hub' });
   });
 
   it('列表页下拉越过阈值松手：打开 Quick Find', () => {
@@ -73,6 +75,22 @@ describe('MainContent — 下拉打开 Quick Find', () => {
     const main = renderAt('/projects/p1');
     expect(main.firstElementChild?.className).not.toContain('max-w-3xl');
     act(() => useUiInteractionStore.setState({ boardCanvasActive: false }));
+  });
+
+  it('tabs 模式下列表页、浏览页与日历页自动匹配底栏底部留白', () => {
+    useMobileLayoutStore.setState({ mode: 'tabs' });
+    const listMain = renderAt('/today');
+    expect(listMain.firstElementChild?.className).toContain('pb-[calc(8.75rem+var(--safe-area-bottom))]');
+
+    cleanup();
+    const homeMain = renderAt('/home');
+    expect(homeMain.firstElementChild?.className).toContain('pb-[calc(5rem+var(--safe-area-bottom))]');
+
+    cleanup();
+    const calendarMain = renderAt('/calendar');
+    expect(calendarMain.firstElementChild?.className).toContain(
+      'max-md:pb-[calc(3.5rem+var(--safe-area-bottom))]',
+    );
   });
 });
 

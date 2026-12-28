@@ -58,6 +58,7 @@ vi.mock('@/components/task/QuickAddCard', async () => {
   };
 });
 
+import { useMobileLayoutStore } from '@taskora/api';
 import { MagicPlusInbox } from './MagicPlusInbox';
 import { AppDndProvider } from '../../lib/appDnd';
 
@@ -79,6 +80,7 @@ beforeEach(() => {
   harness.dnd = null;
   harness.droppableData = null;
   harness.createFromQuickAddDraft.mockReset();
+  useMobileLayoutStore.setState({ mode: 'hub' });
 });
 
 describe('MagicPlusInbox', () => {
@@ -117,5 +119,15 @@ describe('MagicPlusInbox', () => {
       expect.objectContaining({ createTask: expect.any(Function) }),
     );
     expect(screen.queryByRole('button', { name: 'submit-draft' })).toBeNull();
+  });
+
+  it('lifts inbox drop target above bottom tab bar in tabs mode', () => {
+    useMobileLayoutStore.setState({ mode: 'tabs' });
+    renderAt('/today');
+    startMagicPlus();
+    expect(screen.getByTestId('magic-plus-inbox').className).toContain(
+      'bottom-[calc(4.75rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
+    );
+    useMobileLayoutStore.setState({ mode: 'hub' });
   });
 });

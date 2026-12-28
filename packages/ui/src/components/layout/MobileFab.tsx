@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { MAGIC_PLUS_ID, magicPlusDragData } from '../../lib/magicPlus';
 import { useMagicPlusAvailable } from '../../lib/appDnd';
+import { useMobileBottomBarVisible } from './mobileLayout';
 
 /**
  * 手机端右下角悬浮添加按钮（对应 Things 的 Magic Plus）。
@@ -60,8 +61,9 @@ export function MobileFab({ scope = 'shell' }: { scope?: 'shell' | 'home' }) {
   const openSmartListEditor = useUiInteractionStore((s) => s.openSmartListEditor);
   const smartListsEnabled = useFeatureEnabled('smartLists');
   const { pathname } = useLocation();
-  // 回顾模式底部有回顾工具栏：按钮让到它上方
+  // 回顾模式底部有回顾工具栏：按钮让到它上方；tabs 模式有底栏时同样抬升避让
   const inReview = pathname.startsWith('/review/');
+  const bottomBarVisible = useMobileBottomBarVisible(pathname);
   const magicPlusAvailable = useMagicPlusAvailable();
 
   // 只有首页点击 FAB 弹出朝上菜单展示全部可用动作；其余页面（含区域页，
@@ -113,7 +115,9 @@ export function MobileFab({ scope = 'shell' }: { scope?: 'shell' | 'home' }) {
         taskExpanded ? 'pointer-events-none scale-75 opacity-0' : 'scale-100 opacity-100',
         inReview
           ? 'bottom-[calc(5rem+var(--safe-area-bottom)+var(--kb-inset,0px))]'
-          : 'bottom-[calc(1.25rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
+          : bottomBarVisible
+            ? 'bottom-[calc(4.75rem+var(--safe-area-bottom)+var(--kb-inset,0px))]'
+            : 'bottom-[calc(1.25rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
       )}
     >
       {hasMenu ? (

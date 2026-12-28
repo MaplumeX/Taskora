@@ -227,6 +227,12 @@ export {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_COLLAPSE_THRESHOLD,
 } from './stores/sidebarUi.store';
+export {
+  useMobileLayoutStore,
+  isValidMobileLayoutMode,
+  MOBILE_LAYOUT_STORAGE_KEY,
+  type MobileLayoutMode,
+} from './stores/mobileLayout.store';
 
 // Preferences (theme / language / week start)
 export { usePreferencesStore, hydrateFromServer } from './stores/preferences.store';

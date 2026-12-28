@@ -6,6 +6,7 @@ import { Bot, Search, Settings, Tags as TagsIcon, Trash2, type LucideIcon } from
 import {
   useAreasQuery,
   useFeatureEnabled,
+  useMobileLayoutStore,
   useReviewCount,
   useProjectsQuery,
   useUiInteractionStore,
@@ -16,6 +17,7 @@ import { QuickFind } from '@/components/search/QuickFind';
 import { SidebarProjectSection } from '@/components/layout/SidebarProjectSection';
 import { SidebarSmartListSection } from '@/components/smart-list/SidebarSmartListSection';
 import { MobileFab } from '@/components/layout/MobileFab';
+import { MobileBrowseWorkspace } from '@/components/layout/MobileBrowseWorkspace';
 import { AppDndProvider } from '../lib/appDnd';
 import { mainNav, reviewNav, type NavItem } from '@/components/layout/navItems';
 import { useBucketCounts } from '@/components/layout/useBucketCounts';
@@ -57,7 +59,7 @@ function HomeRow({
   return (
     <Link to={to} className={ROW_CLASS}>
       <Icon className={cn('h-5 w-5 shrink-0', iconClassName)} />
-      <span className="flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {badgeCount > 0 && (
         <span
           aria-hidden
@@ -80,8 +82,11 @@ function HomeGroup({ children }: { children: ReactNode }) {
 }
 
 /**
- * 手机端首页（Things 3 iOS 的主列表）：窄屏的唯一导航枢纽，替代
- * 底部标签栏与「更多」抽屉。各列表以 push 方式进入，顶栏返回回到这里。
+ * 手机端首页 / 浏览工作台：
+ * - `hub` 模式（Things 3 iOS 主列表）：窄屏的唯一导航枢纽，完整列出全部 Bucket、
+ *   Smart Lists、Areas & Projects、Tags 与设置。
+ * - `tabs` 模式（底部标签栏「浏览」Tab）：委托给 `MobileBrowseWorkspace`（项目进度画廊 +
+ *   Area 筛选 + 动态回顾状态条 + 对称视图格，See ADR 2026-12-28-mobile-bottom-tabs-layout）。
  * 桌面宽度有常驻侧边栏，不需要本页 → 直接落到 Today。
  */
 export default function Home() {
@@ -89,6 +94,7 @@ export default function Home() {
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const openSettings = useUiInteractionStore((s) => s.openSettings);
+  const mobileLayoutMode = useMobileLayoutStore((s) => s.mode);
   const { inboxCount, todayCount, todayDueCount } = useBucketCounts();
   const reviewCount = useReviewCount();
   const { data: allProjects = [] } = useProjectsQuery();
@@ -97,6 +103,16 @@ export default function Home() {
   const [searchOpen, setSearchOpen] = useState(false);
 
   if (isDesktop) return <Navigate to="/today" replace />;
+  if (mobileLayoutMode === 'tabs') {
+    return (
+      <MobileBrowseWorkspace
+        projects={allProjects}
+        areas={areas}
+        reviewCount={reviewCount}
+      />
+    );
+  }
+
   const countByRoute: Record<string, number> = {
     '/inbox': inboxCount,
     '/today': todayCount,
