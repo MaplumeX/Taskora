@@ -124,6 +124,7 @@ Taskora 共享设计系统单一真相索引，覆盖 Web（`packages/frontend`�
   - `z-[60]`：桌面自绘窗口最小化/最大化/关闭按钮（始终可点且不触发模态关闭）
 - **断点与布局几何**：
   - 核心分界线为 Tailwind `md`（`768px`，与 `useIsDesktop()` 同源）：`< 768px` 走移动端首页/全屏或底部面板/44px 触控目标，`>= 768px` 走桌面双栏工作台。
+  - 移动端双导航骨架（本机 `useMobileLayoutStore`，默认 `hub`）：`hub` 为 Things 3 首页目录 + Push 返回；`tabs` 为统一吸顶 `MobileTopBar`（主 Tab 右上角单色 `搜索 / 助手 / 设置`，子页左 `< 返回` + 右 `搜索`）+ 固定底栏 `MobileBottomBar`（`56px + --safe-area-bottom`，`z-30`，4 格 `今天 / 收件箱 / 计划 / 浏览`），在 `/agent`、`/review/*`、依赖图画布、展开任务与 `Multi-Select Mode` 自动隐藏让位，显示时同步抬升 `MobileFab`、`MagicPlusInbox` 与 `SyncIndicator`。
   - 侧边栏可拖拽调宽：`200px–400px`（默认 `240px`，`< 120px` 松手自动收起）。
   - 看板列宽：桌面 `280px–420px` 弹性列并独立纵滚，移动端 `85vw` 横向吸附滚动。
   - 系统安全区：`--safe-area-top` / `--safe-area-bottom`（兼容 Android WebView 原生注入）、`--titlebar-h`（桌面自绘顶栏）、`--kb-inset`（移动端虚拟键盘避让）。
@@ -168,6 +169,8 @@ Taskora 共享设计系统单一真相索引，覆盖 Web（`packages/frontend`�
 | `TaskCheckbox` | `task/TaskCheckbox.tsx` | 任务复选框（普通 / Someday 虚线 / 完成描勾 / 取消 `×` / 阻塞锁定） | `default / hover / disabled / locked` | `primary`, `muted-foreground`, `muted`, `.checkbox-draw` | 锁定态自动包裹 `Hint` 说明前置阻塞任务 |
 | `LaterItemsToggle` / `BlockedItemsToggle` | `common/LaterItemsToggle.tsx`, `common/BlockedItemsToggle.tsx` | 列表底部显隐稍后项 / 被阻塞项切换按钮 | `default / hover` | `muted-foreground`, `muted/40` | 数量为 0 自动隐藏；非键盘 `Selection` 停留点 |
 | `UndoPrompt` | `common/UndoPrompt.tsx` | 移动端摇一摇撤销确认弹窗 | `default / loading / error` | `Dialog`, `Button`, `toast` | 操作失败自动弹错误 Toast |
+| `MobileBottomBar` | `layout/MobileBottomBar.tsx` | 移动端 `tabs` 模式固定底部 4 格导航栏（`今天 / 收件箱 / 计划 / 浏览`） | `default / active / badge / hidden` | `background`, `border`, `primary`, `muted-foreground`, `muted`, `foreground`, `deadline` | `z-30`，`56px + --safe-area-bottom`，不透明底；在全屏/底部工具栏场景自动让位 |
+| `MobileBrowseWorkspace` | `layout/MobileBrowseWorkspace.tsx` | 移动端 `tabs` 模式「浏览」工作台（4 格圆形图标 Dock + 3 格辅助链 + 智能列表横滑胶囊 + 原生 `SidebarProjectSection`） | `default / empty / badge` | `background`, `muted`, `card`, `border`, `primary`, `deadline`, `nav-*` | 复用原生 `SidebarProjectSection` 折叠、排序与 `Magic Plus` 区域落点 |
 
 ### 已知设计系统技术债（按优先级）
 1. **表单错误态与骨架屏原语缺失**：

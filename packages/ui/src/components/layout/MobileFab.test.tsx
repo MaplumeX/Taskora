@@ -24,7 +24,7 @@ const baseActions = {
   addAreaPending: false,
 };
 
-import { useContentBottomActionsForRoute } from '@taskora/api';
+import { useContentBottomActionsForRoute, useMobileLayoutStore } from '@taskora/api';
 
 vi.mock('@taskora/api', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -58,6 +58,7 @@ function renderFab({
 describe('MobileFab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useMobileLayoutStore.setState({ mode: 'hub' });
   });
 
   it('renders nothing when no actions are available', () => {
@@ -132,5 +133,14 @@ describe('MobileFab', () => {
     expect(items).toHaveLength(3);
     await userEvent.click(screen.getByRole('menuitem', { name: /area|区域/i }));
     expect(baseActions.handleAddArea).toHaveBeenCalled();
+  });
+
+  it('lifts above bottom tab bar in tabs mode', () => {
+    mockHook.mockReturnValue(baseActions as never);
+    useMobileLayoutStore.setState({ mode: 'tabs' });
+    renderFab({ path: '/today' });
+    const wrapper = screen.getByRole('button').parentElement;
+    expect(wrapper?.className).toContain('bottom-[calc(4.75rem+var(--safe-area-bottom)+var(--kb-inset,0px))]');
+    useMobileLayoutStore.setState({ mode: 'hub' });
   });
 });

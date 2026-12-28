@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-import { useSyncStatusStore } from '@taskora/api';
+import { useMobileLayoutStore, useSyncStatusStore } from '@taskora/api';
 
 import { SyncIndicator } from './SyncIndicator';
 
 beforeEach(() => {
   useSyncStatusStore.setState({ status: 'idle', pendingCount: 0 });
+  useMobileLayoutStore.setState({ mode: 'hub' });
 });
 
 describe('SyncIndicator（V2：离线可见性）', () => {
@@ -47,5 +48,14 @@ describe('SyncIndicator（V2：离线可见性）', () => {
     render(<SyncIndicator />);
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('data-sync-status', 'hub-too-old');
+  });
+
+  it('tabs 模式下手机端抬升至底栏上方', () => {
+    useMobileLayoutStore.setState({ mode: 'tabs' });
+    useSyncStatusStore.setState({ status: 'offline', pendingCount: 1 });
+    render(<SyncIndicator />);
+    expect(screen.getByRole('status').className).toContain(
+      'max-md:bottom-[calc(4.75rem+var(--safe-area-bottom)+var(--kb-inset,0px))]',
+    );
   });
 });

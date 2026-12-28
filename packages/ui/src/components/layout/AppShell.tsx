@@ -3,6 +3,7 @@ import { MainContent } from './MainContent';
 import { ContentBottomBar } from '@/components/layout/ContentBottomBar';
 import { KeyboardShortcuts } from '@/components/keyboard/KeyboardShortcuts';
 import { MobileTopBar } from '@/components/layout/MobileTopBar';
+import { MobileBottomBar } from '@/components/layout/MobileBottomBar';
 import { MobileFab } from '@/components/layout/MobileFab';
 import { MagicPlusInbox } from '@/components/layout/MagicPlusInbox';
 import { MultiSelectToolbar } from '@/components/task/MultiSelectToolbar';
@@ -46,6 +47,7 @@ export function AppShell() {
         </div>
         {/* 桌面右侧助手面板：始终与内容并排，不浮在内容上 */}
         <LazyAssistantPanel />
+        <MobileBottomBar />
         <MobileFab />
         {/* 拖动 MobileFab（Magic Plus）时左下角浮现的 Inbox 目标及其快速添加卡片。 */}
         <MagicPlusInbox />

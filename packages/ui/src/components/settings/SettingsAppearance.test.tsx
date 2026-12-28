@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SettingsAppearance from './SettingsAppearance';
 import { MobileSettingsHarness } from '@/test/settingsNav';
-import { usePreferencesStore } from '@taskora/api';
+import { useMobileLayoutStore, usePreferencesStore } from '@taskora/api';
 
 const mutationMocks = vi.hoisted(() => ({
   updatePreferences: vi.fn(),
@@ -98,6 +98,7 @@ describe('SettingsAppearance rollback on save failure', () => {
     await userEvent.click(sunday);
 
     expect(usePreferencesStore.getState().weekStartsOn).toBe(0);
+    expect(screen.queryByText(/mobile layout|移动端布局/i)).toBeNull();
   });
 });
 
@@ -105,6 +106,7 @@ describe('SettingsAppearance — 窄屏 ✓ 选项组', () => {
   beforeEach(() => {
     mutationMocks.updatePreferences.mockReset();
     usePreferencesStore.setState({ theme: 'system', language: 'en', weekStartsOn: 1, resolved: 'light' });
+    useMobileLayoutStore.setState({ mode: 'hub' });
   });
 
   it('选中主题后 ✓ 移到新选项并同步偏好', async () => {
@@ -124,5 +126,30 @@ describe('SettingsAppearance — 窄屏 ✓ 选项组', () => {
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'false');
     expect(mutationMocks.updatePreferences).toHaveBeenCalledWith({ theme: 'dark' }, expect.anything());
+  });
+
+  it('切换移动端布局仅更新本机 store，不发起偏好同步请求', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MobileSettingsHarness>
+          <SettingsAppearance />
+        </MobileSettingsHarness>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('radio', { name: /home hub|首页目录/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await user.click(screen.getByRole('radio', { name: /bottom tabs|底部标签栏/i }));
+
+    expect(useMobileLayoutStore.getState().mode).toBe('tabs');
+    expect(screen.getByRole('radio', { name: /bottom tabs|底部标签栏/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(mutationMocks.updatePreferences).not.toHaveBeenCalled();
   });
 });
