@@ -1,5 +1,11 @@
-import { Start, TaskStatus } from '@taskora/shared';
-import type { TaskResponseDto } from '@taskora/shared';
+import { ProjectStatus, Start, TaskStatus } from '@taskora/shared';
+import type {
+  FeedItem,
+  ProjectFeedItem,
+  ProjectResponseDto,
+  TaskFeedItem,
+  TaskResponseDto,
+} from '@taskora/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toDateKey } from './date';
@@ -8,6 +14,7 @@ import {
   buildMonthCells,
   buildWeekdayLabels,
   groupByScheduledDate,
+  groupCalendarDayBuckets,
 } from './calendarGrid';
 
 function localNoonIso(year: number, month: number, day: number): string {
@@ -191,5 +198,152 @@ describe('buildWeekdayLabels', () => {
     );
     expect(en[0]).toBe(monday);
     expect(en).toHaveLength(7);
+  });
+});
+
+function project(
+  id: string,
+  scheduledDate: string | null,
+  status = ProjectStatus.ACTIVE,
+  dueDate: string | null = null,
+): ProjectResponseDto {
+  return {
+    id,
+    title: id,
+    notes: null,
+    status,
+    completedAt: status === ProjectStatus.COMPLETED ? '2026-09-10T00:00:00.000Z' : null,
+    trashedAt: null,
+    scheduledDate,
+    start: Start.ANYTIME,
+    dueDate,
+    repeatRule: null,
+    repeatSourceId: null,
+    areaId: null,
+    headingId: null,
+    position: 'a0',
+    hideLaterItems: false,
+    hideBlockedItems: false,
+    tags: [],
+    taskTotalCount: 2,
+    taskCompletedCount: 1,
+    createdAt: '2026-08-30T00:00:00.000Z',
+    updatedAt: '2026-08-30T00:00:00.000Z',
+  };
+}
+
+function deadlineTask(
+  id: string,
+  dueDate: string,
+  scheduledDate: string | null = null,
+): TaskFeedItem {
+  return {
+    ...task(id, scheduledDate),
+    tags: [],
+    type: 'task',
+    dueDate,
+  };
+}
+
+function deadlineProject(
+  id: string,
+  dueDate: string,
+  scheduledDate: string | null = null,
+): ProjectFeedItem {
+  return {
+    ...project(id, scheduledDate, ProjectStatus.ACTIVE, dueDate),
+    reminderTime: null,
+    repeatRule: null,
+    repeatSourceId: null,
+    tags: [],
+    type: 'project',
+  };
+}
+
+describe('groupCalendarDayBuckets', () => {
+  it('sorts active tasks and projects ahead of settled items while preserving relative order', () => {
+    const day = localNoonIso(2026, 9, 10);
+    const key = toDateKey(day);
+    const buckets = groupCalendarDayBuckets({
+      tasks: [
+        { ...task('done-1', day), status: TaskStatus.COMPLETED },
+        task('active-1', day),
+        { ...task('cancel-1', day), status: TaskStatus.CANCELLED },
+        task('active-2', day),
+      ],
+      projects: [
+        project('proj-done', day, ProjectStatus.COMPLETED),
+        project('proj-active', day, ProjectStatus.ACTIVE),
+      ],
+    });
+
+    const bucket = buckets.get(key)!;
+    expect(bucket.scheduledTasks.map((t) => t.id)).toEqual([
+      'active-1',
+      'active-2',
+      'done-1',
+      'cancel-1',
+    ]);
+    expect(bucket.scheduledProjects.map((p) => p.id)).toEqual(['proj-active', 'proj-done']);
+  });
+
+  it('omits settled tasks and projects when hideSettled is true', () => {
+    const day = localNoonIso(2026, 9, 10);
+    const key = toDateKey(day);
+    const buckets = groupCalendarDayBuckets({
+      tasks: [
+        { ...task('done', day), status: TaskStatus.COMPLETED },
+        { ...task('cancelled', day), status: TaskStatus.CANCELLED },
+        task('active', day),
+      ],
+      projects: [
+        project('proj-done', day, ProjectStatus.COMPLETED),
+        project('proj-active', day, ProjectStatus.ACTIVE),
+      ],
+      hideSettled: true,
+    });
+
+    const bucket = buckets.get(key)!;
+    expect(bucket.scheduledTasks.map((t) => t.id)).toEqual(['active']);
+    expect(bucket.scheduledProjects.map((p) => p.id)).toEqual(['proj-active']);
+  });
+
+  it('places unscheduled and cross-day deadlines on dueDate and deduplicates same-day entries', () => {
+    const schedDay = localNoonIso(2026, 9, 10);
+    const dueDay = localNoonIso(2026, 9, 15);
+    const schedKey = toDateKey(schedDay);
+    const dueKey = toDateKey(dueDay);
+
+    const sameDayTask = { ...task('same-day', schedDay), dueDate: schedDay };
+    const crossDayTask = { ...task('cross-day', schedDay), dueDate: dueDay };
+    const deadlineItems: FeedItem[] = [
+      deadlineTask('same-day', schedDay, schedDay),
+      deadlineTask('cross-day', dueDay, schedDay),
+      deadlineTask('only-deadline', dueDay, null),
+      deadlineProject('proj-same-day', schedDay, schedDay),
+      deadlineProject('proj-only-deadline', dueDay, null),
+    ];
+
+    const buckets = groupCalendarDayBuckets({
+      tasks: [sameDayTask, crossDayTask],
+      projects: [project('proj-same-day', schedDay, ProjectStatus.ACTIVE, schedDay)],
+      deadlineItems,
+    });
+
+    expect(buckets.get(schedKey)?.scheduledTasks.map((t) => t.id)).toEqual([
+      'same-day',
+      'cross-day',
+    ]);
+    expect(buckets.get(schedKey)?.deadlineTasks).toEqual([]);
+    expect(buckets.get(schedKey)?.scheduledProjects.map((p) => p.id)).toEqual(['proj-same-day']);
+    expect(buckets.get(schedKey)?.deadlineProjects).toEqual([]);
+
+    expect(buckets.get(dueKey)?.deadlineTasks.map((t) => t.id)).toEqual([
+      'cross-day',
+      'only-deadline',
+    ]);
+    expect(buckets.get(dueKey)?.deadlineProjects.map((p) => p.id)).toEqual([
+      'proj-only-deadline',
+    ]);
   });
 });

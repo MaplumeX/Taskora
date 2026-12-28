@@ -1,9 +1,40 @@
-import type { TaskResponseDto } from '@taskora/shared';
+import type {
+  FeedItem,
+  ProjectFeedItem,
+  ProjectResponseDto,
+  TaskFeedItem,
+  TaskResponseDto,
+} from '@taskora/shared';
 
 import { toDateKey } from '@/utils/date';
 
 /** Week start index (0=Sunday, 1=Monday) from the user preference store value. */
 export type WeekStartsOn = 0 | 1;
+
+export interface CalendarDayBucket {
+  /** 按 Scheduled Date 归格的项目（活跃在前、已了结在后）。 */
+  scheduledProjects: ProjectResponseDto[];
+  /** 按 Scheduled Date 归格的任务（活跃在前、已了结在后）。 */
+  scheduledTasks: TaskResponseDto[];
+  /** 仅按 Deadline 落格的活跃项目（排除同日已有 Scheduled Date 的项目）。 */
+  deadlineProjects: ProjectFeedItem[];
+  /** 仅按 Deadline 落格的活跃任务（排除同日已有 Scheduled Date 的任务）。 */
+  deadlineTasks: TaskFeedItem[];
+}
+
+export interface GroupCalendarDayBucketsOptions {
+  tasks: readonly TaskResponseDto[];
+  projects?: readonly ProjectResponseDto[];
+  deadlineItems?: readonly FeedItem[];
+  hideSettled?: boolean;
+}
+
+export const EMPTY_CALENDAR_DAY_BUCKET: CalendarDayBucket = Object.freeze({
+  scheduledProjects: [],
+  scheduledTasks: [],
+  deadlineProjects: [],
+  deadlineTasks: [],
+}) as CalendarDayBucket;
 
 /**
  * Build the 6×7 = 42 cells of a month grid anchored on `anchor`'s month.
@@ -53,6 +84,98 @@ export function groupByScheduledDate(tasks: TaskResponseDto[]): Map<string, Task
       map.set(key, [task]);
     }
   }
+  return map;
+}
+
+function getOrCreateBucket(map: Map<string, CalendarDayBucket>, key: string): CalendarDayBucket {
+  let bucket = map.get(key);
+  if (!bucket) {
+    bucket = {
+      scheduledProjects: [],
+      scheduledTasks: [],
+      deadlineProjects: [],
+      deadlineTasks: [],
+    };
+    map.set(key, bucket);
+  }
+  return bucket;
+}
+
+// Active items must sort ahead of settled items and same-day dueDate/scheduledDate entries
+// must deduplicate, otherwise completed history crowds out active work or doubles chips.
+// See ADR 2026-12-28-calendar-month-enhancements.
+export function groupCalendarDayBuckets({
+  tasks,
+  projects = [],
+  deadlineItems = [],
+  hideSettled = false,
+}: GroupCalendarDayBucketsOptions): Map<string, CalendarDayBucket> {
+  const map = new Map<string, CalendarDayBucket>();
+  const settledProjectsByDate = new Map<string, ProjectResponseDto[]>();
+  const settledTasksByDate = new Map<string, TaskResponseDto[]>();
+  const scheduledProjectIdsByDate = new Map<string, Set<string>>();
+  const scheduledTaskIdsByDate = new Map<string, Set<string>>();
+
+  for (const project of projects) {
+    if (!project.scheduledDate) continue;
+    const settled = project.status !== 'ACTIVE';
+    if (hideSettled && settled) continue;
+    const key = toDateKey(project.scheduledDate);
+    let ids = scheduledProjectIdsByDate.get(key);
+    if (!ids) {
+      ids = new Set();
+      scheduledProjectIdsByDate.set(key, ids);
+    }
+    ids.add(project.id);
+    if (settled) {
+      const list = settledProjectsByDate.get(key);
+      if (list) list.push(project);
+      else settledProjectsByDate.set(key, [project]);
+    } else {
+      getOrCreateBucket(map, key).scheduledProjects.push(project);
+    }
+  }
+
+  for (const task of tasks) {
+    if (!task.scheduledDate) continue;
+    const settled = task.status !== 'ACTIVE';
+    if (hideSettled && settled) continue;
+    const key = toDateKey(task.scheduledDate);
+    let ids = scheduledTaskIdsByDate.get(key);
+    if (!ids) {
+      ids = new Set();
+      scheduledTaskIdsByDate.set(key, ids);
+    }
+    ids.add(task.id);
+    if (settled) {
+      const list = settledTasksByDate.get(key);
+      if (list) list.push(task);
+      else settledTasksByDate.set(key, [task]);
+    } else {
+      getOrCreateBucket(map, key).scheduledTasks.push(task);
+    }
+  }
+
+  for (const [key, list] of settledProjectsByDate) {
+    getOrCreateBucket(map, key).scheduledProjects.push(...list);
+  }
+  for (const [key, list] of settledTasksByDate) {
+    getOrCreateBucket(map, key).scheduledTasks.push(...list);
+  }
+
+  for (const item of deadlineItems) {
+    if (!item.dueDate || item.status !== 'ACTIVE') continue;
+    const dueKey = toDateKey(item.dueDate);
+    if (item.scheduledDate && toDateKey(item.scheduledDate) === dueKey) continue;
+    if (item.type === 'project') {
+      if (scheduledProjectIdsByDate.get(dueKey)?.has(item.id)) continue;
+      getOrCreateBucket(map, dueKey).deadlineProjects.push(item);
+    } else {
+      if (scheduledTaskIdsByDate.get(dueKey)?.has(item.id)) continue;
+      getOrCreateBucket(map, dueKey).deadlineTasks.push(item);
+    }
+  }
+
   return map;
 }
 
