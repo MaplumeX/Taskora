@@ -10,6 +10,32 @@ project adheres to [Semantic Versioning](https://semver.org/).
 > Android 小节，端专属改动标注 `(desktop)` / `(android)`。
 > 此前的 `## Desktop [x.y.z]` 小节是双轨制时期的历史记录。
 
+## [1.3.0] - 2026-12-29
+
+本版增强 Calendar 月历视图（跨日拖拽改期、排期项目与 Deadline 展示、Tag 过滤与年月选择器），新增移动端可选底部标签栏导航布局，并修复移动端软键盘收起导致任务操作按钮点击落空的问题。
+
+### Added
+
+- **api/ui**: Calendar 月历视图增强 (#275) — 桌面端支持拖拽任务标签跨日改期与 Sidebar Drop（保留 Repeat
+  Exception 与 Undo），点击任务标签打开当天面板并直接展开，当天面板支持顶部 `+` 新建该日计划任务（自动带入
+  当前激活的 Tag）；日格按活跃优先顺序补齐排期 Project（含 Later Project 与进度环）、去重后的活跃
+  Deadline 锚点与 Blocked Task 锁定样式，外部 Calendar Event 改用行内圆角竖条对齐 `CalendarEventRow`；
+  新增 `TagFilterBar`、隐藏已了结条目开关、`CalendarMonthPicker` 年月快速跳转与键盘翻月（`←` / `→`、
+  `PageUp` / `PageDown`、`Home`）。
+
+- **api/ui**: 移动端可选底部标签栏导航布局 (#274) — 窄屏「设置 → 外观」新增本机持久化的布局切换（默认
+  经典首页 `hub` 模式，可选底部标签栏 `tabs` 模式，零后端与同步协议变更）；`tabs` 模式默认进入 Today，
+  提供 Today / Inbox / Upcoming / Browse 四标签及角标（在 Assistant、Review Mode、依赖图画布、任务展开与
+  Multi-Select Mode 下自动隐藏），Browse 页集成快捷入口、Smart Lists 与原生项目/区域列表；统一顶部栏并
+  抬升 Magic Plus、Inbox 拖放目标与同步指示器以避让底部栏。
+
+### Fixed
+
+- **mobile/ui**: 移动端软键盘避让归零时机修复 (#273) — 将 `--kb-inset` 归零延迟至指针抬起且当前 `click`
+  宏任务结束后，焦点转移至新输入框时保持避让高度，避免 `focusout` 同步重排导致展开任务内的操作按钮点击
+  落空；阻止窄屏 `FieldPicker` 与添加 Subtask / Attachment 按钮在 `mousedown` 时提前失焦，并在关闭字段
+  选择器后避免重新聚焦输入框。
+
 ## [1.2.3] - 2026-12-25
 
 本版修复重复任务派生与下次预告的多处边界问题，以及 Upcoming 视图拖拽任务到侧边栏时偶发漏判的问题。
