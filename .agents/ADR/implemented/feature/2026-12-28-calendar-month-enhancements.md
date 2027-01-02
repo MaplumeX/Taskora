@@ -19,7 +19,7 @@ At the same time, `Upcoming` already owns the 7-day linear list, upcoming month 
 
 ### 1. Day bucketing, domain coverage, and ordering
 
-- `/calendar` stays a full-width 6×7 month canvas with floating `CalendarDaySheet` (`md:w-[28rem]` centered card on desktop, bottom sheet on mobile), constrained by [Things 3 visual language](../design/2026-09-27-things3-visual-language.md), [calendar dates and account time zone](../architecture/2026-09-26-calendar-dates-and-account-time-zone.md), and [calendar subscriptions fetched by hub](../architecture/2026-10-10-calendar-subscriptions-fetched-by-hub.md).
+- `/calendar` stays a full-width 6×7 month canvas with floating `CalendarDaySheet` (`md:w-[28rem]` centered card on desktop; mobile `< 768px` bottom sheet later superseded by [mobile calendar split view](2026-12-31-mobile-calendar-split-view.md)), constrained by [Things 3 visual language](../design/2026-09-27-things3-visual-language.md), [calendar dates and account time zone](../architecture/2026-09-26-calendar-dates-and-account-time-zone.md), and [calendar subscriptions fetched by hub](../architecture/2026-10-10-calendar-subscriptions-fetched-by-hub.md).
 - `groupCalendarDayBuckets` (`packages/api/src/utils/calendarGrid.ts`) projects four domain item classes onto each day alongside `Calendar Event` and `Repeat Preview`:
   - **Scheduled `Project`** (including `Later Project`) by `scheduledDate` (`useProjectsQuery`).
   - **Scheduled `Task`** by `scheduledDate` (`useScheduledTasksQuery`).

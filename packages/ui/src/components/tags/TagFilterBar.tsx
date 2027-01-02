@@ -16,7 +16,7 @@ import {
   type TagFilterOptions,
 } from './tagFilter';
 
-interface TagFilterBarProps {
+export interface TagFilterBarProps {
   options: TagFilterOptions | null;
   filter: TagFilter | null;
   onChange: (filter: TagFilter | null) => void;

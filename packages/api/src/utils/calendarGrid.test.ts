@@ -10,12 +10,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { toDateKey } from './date';
 import {
+  addCalendarDaysLocal,
   addMonths,
   buildMonthCells,
+  buildWeekCells,
   buildWeekdayLabels,
+  EMPTY_CALENDAR_DAY_BUCKET,
   groupByScheduledDate,
   groupCalendarDayBuckets,
+  resolveCalendarDayIndicators,
 } from './calendarGrid';
+import type { DayCalendarEvent } from './calendarEvents';
 
 function localNoonIso(year: number, month: number, day: number): string {
   return new Date(year, month - 1, day, 12).toISOString();
@@ -345,5 +350,139 @@ describe('groupCalendarDayBuckets', () => {
     expect(buckets.get(dueKey)?.deadlineProjects.map((p) => p.id)).toEqual([
       'proj-only-deadline',
     ]);
+  });
+});
+
+describe('addCalendarDaysLocal & buildWeekCells', () => {
+  it('shifts dates safely across month and year boundaries', () => {
+    const next = addCalendarDaysLocal(new Date(2026, 11, 30), 3);
+    expect(next.getFullYear()).toBe(2027);
+    expect(next.getMonth()).toBe(0);
+    expect(next.getDate()).toBe(2);
+
+    const prev = addCalendarDaysLocal(new Date(2026, 2, 1), -1);
+    expect(prev.getMonth()).toBe(1);
+    expect(prev.getDate()).toBe(28);
+  });
+
+  it('returns the 7 days of the week containing the selected date (Monday & Sunday starts)', () => {
+    // 2026-12-31 is Thursday
+    const monWeek = buildWeekCells(new Date(2026, 11, 31), 1);
+    expect(monWeek).toHaveLength(7);
+    expect(toDateKey(monWeek[0])).toBe('2026-12-28');
+    expect(toDateKey(monWeek[6])).toBe('2027-01-03');
+
+    const sunWeek = buildWeekCells(new Date(2026, 11, 31), 0);
+    expect(sunWeek).toHaveLength(7);
+    expect(toDateKey(sunWeek[0])).toBe('2026-12-27');
+    expect(toDateKey(sunWeek[6])).toBe('2027-01-02');
+  });
+});
+
+function calendarEvent(id: string, color: DayCalendarEvent['event']['color']): DayCalendarEvent {
+  return {
+    event: {
+      id,
+      subscriptionId: `sub-${color}`,
+      color,
+      title: id,
+      location: null,
+      allDay: true,
+      start: '2026-12-25',
+      end: '2026-12-25',
+    },
+    dateKey: '2026-12-25',
+    allDay: true,
+    startTime: null,
+    endTime: null,
+    endsAt: 0,
+  };
+}
+
+describe('resolveCalendarDayIndicators', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('prioritizes deadline → scheduled → deduplicated event colors and caps at 3', () => {
+    const day = localNoonIso(2026, 12, 25);
+    const key = toDateKey(day);
+    const buckets = groupCalendarDayBuckets({
+      tasks: [task('active-1', day)],
+      deadlineItems: [deadlineTask('due-1', day, null)],
+    });
+
+    const dots = resolveCalendarDayIndicators({
+      dateKey: key,
+      bucket: buckets.get(key)!,
+      events: [calendarEvent('e1', 'green'), calendarEvent('e2', 'orange')],
+    });
+    expect(dots).toEqual([
+      { kind: 'deadline' },
+      { kind: 'scheduled' },
+      { kind: 'event', color: 'green' },
+    ]);
+  });
+
+  it('deduplicates subscription event colors up to 3 when no tasks or deadlines exist', () => {
+    const dots = resolveCalendarDayIndicators({
+      dateKey: '2026-12-25',
+      bucket: EMPTY_CALENDAR_DAY_BUCKET,
+      events: [
+        calendarEvent('e1', 'blue'),
+        calendarEvent('e2', 'blue'),
+        calendarEvent('e3', 'purple'),
+        calendarEvent('e4', 'teal'),
+        calendarEvent('e5', 'orange'),
+      ],
+    });
+    expect(dots).toEqual([
+      { kind: 'event', color: 'blue' },
+      { kind: 'event', color: 'purple' },
+      { kind: 'event', color: 'teal' },
+    ]);
+  });
+
+  it('marks same-day deadline on a scheduled task with both deadline and scheduled indicators', () => {
+    const day = localNoonIso(2026, 12, 25);
+    const key = toDateKey(day);
+    const buckets = groupCalendarDayBuckets({
+      tasks: [{ ...task('same-day', day), dueDate: day }],
+    });
+
+    expect(
+      resolveCalendarDayIndicators({ dateKey: key, bucket: buckets.get(key)! }),
+    ).toEqual([{ kind: 'deadline' }, { kind: 'scheduled' }]);
+  });
+
+  it('falls back to a single muted indicator only for settled items or repeat previews', () => {
+    const day = localNoonIso(2026, 12, 25);
+    const key = toDateKey(day);
+    const settledBuckets = groupCalendarDayBuckets({
+      tasks: [{ ...task('done', day), status: TaskStatus.COMPLETED }],
+    });
+
+    expect(
+      resolveCalendarDayIndicators({ dateKey: key, bucket: settledBuckets.get(key)! }),
+    ).toEqual([{ kind: 'muted' }]);
+
+    expect(
+      resolveCalendarDayIndicators({
+        dateKey: key,
+        bucket: EMPTY_CALENDAR_DAY_BUCKET,
+        previews: [
+          { sourceTaskId: 'rep-1', title: 'Weekly', dateKey: key, projectId: null, areaId: null },
+        ],
+      }),
+    ).toEqual([{ kind: 'muted' }]);
+
+    expect(
+      resolveCalendarDayIndicators({ dateKey: key, bucket: EMPTY_CALENDAR_DAY_BUCKET }),
+    ).toEqual([]);
   });
 });
