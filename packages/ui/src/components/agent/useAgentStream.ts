@@ -1,7 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { agentKeys, invalidateDomainData, subscribeAgentEvents } from '@taskora/api';
+import {
+  agentKeys,
+  applyAgentUserEvent,
+  invalidateDomainData,
+  subscribeAgentEvents,
+} from '@taskora/api';
 import type { AgentMessageJson, AgentSseEvent, ConversationMessageDto } from '@taskora/shared';
 import { textOf, thinkingOf } from './buildChatItems';
 
@@ -120,7 +125,9 @@ function reduceEvent(
     case 'agent_start':
       return { agentActive: true };
     case 'agent_end':
-      // Reconcile with the durable store (seq, ordering, title).
+      // Reconcile incrementally (`?afterSeq=lastConfirmedSeq`) so local-*/live-*
+      // placeholders are replaced by durable server rows without re-downloading
+      // the full transcript.
       void queryClient.invalidateQueries({ queryKey: agentKeys.messages(conversationId) });
       void queryClient.invalidateQueries({ queryKey: agentKeys.conversations });
       return {
@@ -139,7 +146,10 @@ function reduceEvent(
       void queryClient.invalidateQueries({ queryKey: agentKeys.approvals(conversationId) });
       return null;
     case 'conversation_updated':
-      void queryClient.invalidateQueries({ queryKey: agentKeys.conversations });
+      applyAgentUserEvent(queryClient, {
+        type: 'conversation_updated',
+        conversation: event.conversation,
+      });
       return null;
     case 'error':
       return { lastError: event.message };

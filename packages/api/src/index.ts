@@ -175,6 +175,12 @@ export * from './hooks/useCalendarEvents';
 export * from './hooks/useNewInToday';
 export * from './hooks/useLogging';
 export * from './hooks/useAgent';
+export {
+  clearAgentCache,
+  AGENT_CACHE_MAX_CONVERSATIONS,
+  lastConfirmedSeqOf,
+  mergeAgentMessages,
+} from './utils/agentCacheDb';
 export * from './hooks/useTokens';
 export * from './hooks/useCreateListActions';
 export * from './hooks/useContentBottomActions';

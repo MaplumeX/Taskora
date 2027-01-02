@@ -1,3 +1,4 @@
+import type { ConversationDto } from './agent.dto';
 import type { AreaResponseDto } from './area.dto';
 import type { ProjectHeadingResponseDto } from './project-heading.dto';
 import type { ProjectResponseDto } from './project.dto';
@@ -47,12 +48,28 @@ export type ChangeEvent = ChangeEventBase &
   }[ChangeEntity];
 
 /**
+ * Lightweight user-scoped Assistant signals carried on the per-user Event Stream
+ * (`GET /events`). Message payloads stay out of this channel — clients fetch
+ * deltas via `GET /agent/conversations/:id/messages?afterSeq=`.
+ */
+export type AgentUserEvent =
+  | { type: 'conversation_created'; conversation: ConversationDto }
+  | { type: 'conversation_updated'; conversation: ConversationDto }
+  | { type: 'conversation_deleted'; conversationId: string }
+  | { type: 'conversation_messages'; conversationId: string; latestSeq: number }
+  | { type: 'config_updated' };
+
+/**
  * Frames on the Event Stream (`GET /events`, SSE).
  *
  * - `hello`: sent on connect, carries the latest seq for the user.
  * - `change`: one Change Event.
  * - `resync`: the server cannot replay what the client missed (gap beyond
  *   the ring buffer, or a seq jump after restart) — client must refetch all.
+ * - `agent`: lightweight Assistant signal (out-of-band from ChangeEvent seq).
  */
 export type EventStreamFrame =
-  { type: 'hello'; seq: number } | { type: 'change'; event: ChangeEvent } | { type: 'resync' };
+  | { type: 'hello'; seq: number }
+  | { type: 'change'; event: ChangeEvent }
+  | { type: 'resync' }
+  | { type: 'agent'; event: AgentUserEvent };

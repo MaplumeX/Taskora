@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ChangeEventHub } from '../src/events/change-event-hub.service';
 
-import type { ChangeEvent } from '@taskora/shared';
+import type { AgentUserEvent, ChangeEvent } from '@taskora/shared';
 
 describe('ChangeEventHub', () => {
   it('greets a fresh subscriber with hello carrying the current seq', () => {
@@ -104,5 +104,50 @@ describe('ChangeEventHub', () => {
     hub.publish('u1', { entity: 'task', action: 'created', id: 't2' });
 
     expect(seen).toHaveLength(1);
+  });
+
+  it('fans out agent signals per user without advancing ChangeEvent seq or ring buffer', () => {
+    const hub = new ChangeEventHub();
+    const changeEvents: ChangeEvent[] = [];
+    const u1Agent: AgentUserEvent[] = [];
+    const u2Agent: AgentUserEvent[] = [];
+
+    const sub1 = hub.subscribe(
+      'u1',
+      undefined,
+      (e) => changeEvents.push(e),
+      (event) => u1Agent.push(event),
+    );
+    hub.subscribe(
+      'u2',
+      undefined,
+      () => {},
+      (event) => u2Agent.push(event),
+    );
+
+    const seqBefore = hub.currentSeq('u1');
+    hub.publishAgentEvent('u1', {
+      type: 'conversation_messages',
+      conversationId: 'c1',
+      latestSeq: 3,
+    });
+    hub.publishAgentEvent('u1', { type: 'config_updated' });
+
+    expect(hub.currentSeq('u1')).toBe(seqBefore);
+    expect(changeEvents).toEqual([]);
+    expect(u1Agent).toEqual([
+      { type: 'conversation_messages', conversationId: 'c1', latestSeq: 3 },
+      { type: 'config_updated' },
+    ]);
+    expect(u2Agent).toEqual([]);
+
+    // Reconnecting from seqBefore sees no buffered change frames from agent signals.
+    const { initialFrames } = hub.subscribe('u1', seqBefore, () => {});
+    expect(initialFrames).toEqual([{ type: 'hello', seq: seqBefore }]);
+
+    // Unsubscribing stops agent signals too.
+    sub1.unsubscribe();
+    hub.publishAgentEvent('u1', { type: 'conversation_deleted', conversationId: 'c1' });
+    expect(u1Agent).toHaveLength(2);
   });
 });

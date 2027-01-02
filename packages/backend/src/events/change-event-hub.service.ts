@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { ChangeEvent, EventStreamFrame } from '@taskora/shared';
+import type { AgentUserEvent, ChangeEvent, EventStreamFrame } from '@taskora/shared';
 
 /**
  * In-process hub owning each user's Event Stream state: a monotonic sequence
@@ -17,7 +17,12 @@ export class ChangeEventHub {
 
   private readonly users = new Map<
     string,
-    { nextSeq: number; buffer: ChangeEvent[]; listeners: Set<(frame: ChangeEvent) => void> }
+    {
+      nextSeq: number;
+      buffer: ChangeEvent[];
+      listeners: Set<(frame: ChangeEvent) => void>;
+      agentListeners: Set<(event: AgentUserEvent) => void>;
+    }
   >();
 
   /**
@@ -32,6 +37,7 @@ export class ChangeEventHub {
     userId: string,
     since: number | undefined,
     listener: (frame: ChangeEvent) => void,
+    onAgentEvent?: (event: AgentUserEvent) => void,
   ): { initialFrames: EventStreamFrame[]; unsubscribe: () => void } {
     const state = this.stateFor(userId);
     const initialFrames: EventStreamFrame[] = [{ type: 'hello', seq: state.nextSeq - 1 }];
@@ -46,10 +52,16 @@ export class ChangeEventHub {
     }
 
     state.listeners.add(listener);
+    if (onAgentEvent) {
+      state.agentListeners.add(onAgentEvent);
+    }
     return {
       initialFrames,
       unsubscribe: () => {
         state.listeners.delete(listener);
+        if (onAgentEvent) {
+          state.agentListeners.delete(onAgentEvent);
+        }
       },
     };
   }
@@ -72,6 +84,24 @@ export class ChangeEventHub {
     return framed;
   }
 
+  /**
+   * Fan out a lightweight Assistant signal on the user's existing Event Stream.
+   */
+  // Must stay out-of-band from ChangeEvent seq and the 500-event ring buffer so
+  // Assistant traffic never triggers spurious Local Replica sync pulls or evicts
+  // task replay history. See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+  publishAgentEvent(userId: string, event: AgentUserEvent): void {
+    const state = this.users.get(userId);
+    if (!state || state.agentListeners.size === 0) return;
+    for (const listener of state.agentListeners) {
+      try {
+        listener(event);
+      } catch {
+        // A broken SSE listener must never break an agent write path.
+      }
+    }
+  }
+
   /** Latest seq assigned for the user (seed itself when never touched). */
   currentSeq(userId: string): number {
     return this.stateFor(userId).nextSeq - 1;
@@ -87,7 +117,12 @@ export class ChangeEventHub {
     if (!state) {
       // Date.now() seed: after a restart the sequence jumps, so clients
       // holding pre-restart seqs are pushed into a full refetch.
-      state = { nextSeq: Date.now() + 1, buffer: [], listeners: new Set() };
+      state = {
+        nextSeq: Date.now() + 1,
+        buffer: [],
+        listeners: new Set(),
+        agentListeners: new Set(),
+      };
       this.users.set(userId, state);
     }
     return state;

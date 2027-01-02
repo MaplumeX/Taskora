@@ -8,7 +8,8 @@ import { AgentRuntimeService } from '../../src/agent/runtime/agent-runtime.servi
 import { AgentEventHub } from '../../src/agent/runtime/agent-event-hub';
 import { AgentApprovalService } from '../../src/agent/approvals/approval.service';
 import { ConversationsService } from '../../src/agent/conversations.service';
-import type { AgentSseEvent } from '@taskora/shared';
+import { ChangeEventHub } from '../../src/events/change-event-hub.service';
+import type { AgentSseEvent, AgentUserEvent } from '@taskora/shared';
 
 /**
  * Integration-flavoured runtime test with a scripted streamFn: verifies the
@@ -82,6 +83,7 @@ function scriptedStream(message: AssistantMessage) {
 interface Harness {
   runtime: AgentRuntimeService;
   events: AgentSseEvent[];
+  userEvents: AgentUserEvent[];
   sse: (event: AgentSseEvent) => void;
   stored: { messages: AgentMessage[]; title: string | null };
   approvalDecision: Promise<'approve' | 'reject' | 'expire'> | null;
@@ -94,6 +96,15 @@ function createHarness(options: { storedMessages?: AgentMessage[]; hasTitle?: bo
   const events: AgentSseEvent[] = [];
   const sse = (event: AgentSseEvent) => events.push(event);
   hub.subscribe(CONV, sse);
+
+  const changeEvents = new ChangeEventHub();
+  const userEvents: AgentUserEvent[] = [];
+  changeEvents.subscribe(
+    USER,
+    undefined,
+    () => {},
+    (event) => userEvents.push(event),
+  );
 
   const stored = {
     messages: [...(options.storedMessages ?? [])],
@@ -189,11 +200,13 @@ function createHarness(options: { storedMessages?: AgentMessage[]; hasTitle?: bo
     approvals as unknown as AgentApprovalService,
     conversations as unknown as ConversationsService,
     hub,
+    changeEvents,
   );
 
   return {
     runtime,
     events,
+    userEvents,
     sse,
     stored,
     get approvalDecision() {
@@ -265,6 +278,20 @@ describe('AgentRuntimeService', () => {
     // through the fake stream and falls back).
     await vi.waitFor(() => {
       expect(harness.stored.title).toBeTruthy();
+    });
+
+    // User-scoped Event Stream received lightweight message + title signals.
+    expect(harness.userEvents).toContainEqual({
+      type: 'conversation_messages',
+      conversationId: CONV,
+      latestSeq: 1,
+    });
+    await vi.waitFor(() => {
+      expect(
+        harness.userEvents.some(
+          (e) => e.type === 'conversation_updated' && e.conversation.id === CONV,
+        ),
+      ).toBe(true);
     });
   });
 

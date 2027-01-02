@@ -11,6 +11,7 @@ import {
   configureTokenStore,
   createLocalTokenStore,
   hydrateAuthSnapshot,
+  initAgentCacheWarmup,
   initBlobUploads,
   initEventStream,
   installUndoBoundaries,
@@ -54,6 +55,10 @@ const queryClient = new QueryClient({
 // Event Stream singleton: connects after login, disconnects on logout,
 // applies Change Events straight onto the query cache.
 initEventStream(queryClient);
+
+// Assistant 对话本地 IndexedDB 缓存预热（零 HTTP 请求，打破冷启动串行瀑布）。
+// See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+initAgentCacheWarmup(queryClient);
 
 // 附件（ADR 2026-10-07-task-attachments-and-blob-store）：登录后续传上次没传完的文件。
 initBlobUploads();

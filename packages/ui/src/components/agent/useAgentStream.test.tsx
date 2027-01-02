@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentSseEvent } from '@taskora/shared';
 
-import { invalidateDomainData, subscribeAgentEvents } from '@taskora/api';
+import { agentKeys, invalidateDomainData, subscribeAgentEvents } from '@taskora/api';
 
 import { STREAM_RELEASE_DELAY_MS, resetAgentStreams, useAgentStream } from './useAgentStream';
 
@@ -69,6 +69,27 @@ describe('useAgentStream data sync', () => {
     );
 
     expect(invalidateDomainData).not.toHaveBeenCalled();
+  });
+
+  it('invalidates conversation messages on agent_end and applies conversation_updated directly', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(agentKeys.messages('c1'), []);
+    queryClient.setQueryData(agentKeys.conversations, [
+      { id: 'c1', title: null, createdAt: '2027-01-01T00:00:00Z', updatedAt: '2027-01-01T00:00:00Z' },
+    ]);
+    renderStream('c1', queryClient);
+
+    act(() => emit?.({ type: 'agent_end' }));
+    expect(queryClient.getQueryState(agentKeys.messages('c1'))?.isInvalidated).toBe(true);
+
+    const updated = {
+      id: 'c1',
+      title: 'Auto Title',
+      createdAt: '2027-01-01T00:00:00Z',
+      updatedAt: '2027-01-02T00:00:00Z',
+    };
+    act(() => emit?.({ type: 'conversation_updated', conversation: updated }));
+    expect(queryClient.getQueryData(agentKeys.conversations)).toEqual([updated]);
   });
 });
 

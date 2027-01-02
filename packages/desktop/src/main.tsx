@@ -97,8 +97,12 @@ async function mount() {
   });
 
   // Event Stream singleton: connects after login, disconnects on logout.
-  const { initEventStream, installUndoBoundaries } = await import('@taskora/api');
+  const { initAgentCacheWarmup, initEventStream, installUndoBoundaries } =
+    await import('@taskora/api');
   initEventStream(queryClient);
+  // Assistant 对话本地 IndexedDB 缓存预热（主窗口与副窗口同源共享 IDB）。
+  // See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+  initAgentCacheWarmup(queryClient);
   // ⌘Z 撤销：以用户输入划分撤销步骤（ADR 2026-10-11-undo-recorded-at-engine-writes）。
   installUndoBoundaries();
 

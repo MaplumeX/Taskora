@@ -41,7 +41,8 @@ export function AgentChatView({
 }) {
   const { t } = useTranslation(['agent', 'common']);
   const queryClient = useQueryClient();
-  const { data: messages = [] } = useConversationMessages(conversationId);
+  const { data: messages = [], isLoading: messagesLoading } =
+    useConversationMessages(conversationId);
   const { data: approvals = [] } = usePendingApprovals(conversationId);
   const sendMessage = useSendConversationMessage(conversationId);
   const resolveApproval = useResolveApproval(conversationId);
@@ -146,6 +147,23 @@ export function AgentChatView({
             variant === 'panel' ? 'pt-4' : 'pt-6',
           )}
         >
+          {messagesLoading && blocks.length === 0 && approvals.length === 0 ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label={t('common:loading')}
+              className="space-y-5"
+            >
+              <div className="flex justify-end">
+                <div className="h-9 w-44 animate-pulse rounded-2xl bg-muted/60" />
+              </div>
+              <div className="space-y-2.5">
+                <div className="h-4 w-3/4 animate-pulse rounded-md bg-muted/60" />
+                <div className="h-4 w-1/2 animate-pulse rounded-md bg-muted/60" />
+              </div>
+            </div>
+          ) : null}
+
           {blocks.map((block) =>
             block.kind === 'user' ? (
               <UserBubble key={block.id} text={block.text} />

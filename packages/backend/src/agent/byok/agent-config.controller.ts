@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Put, Request, UseGuards } from '@nestjs/co
 
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { RequireAuthMode } from '../../auth/pat-scope.decorator';
+import { ChangeEventHub } from '../../events/change-event-hub.service';
 import { AgentRuntimeService } from '../runtime/agent-runtime.service';
 import { AgentConfigService } from './agent-config.service';
 import { TestAgentConfigBody, UpdateAgentConfigBody } from './dto/agent-config.dto';
@@ -13,6 +14,7 @@ export class AgentConfigController {
   constructor(
     private readonly agentConfigService: AgentConfigService,
     private readonly runtime: AgentRuntimeService,
+    private readonly changeEvents: ChangeEventHub,
   ) {}
 
   @Get()
@@ -28,6 +30,7 @@ export class AgentConfigController {
     const config = await this.agentConfigService.updateConfig(req.user.id, body);
     // Drop cached Agent instances so the new key/model applies immediately.
     this.runtime.resetForUser(req.user.id);
+    this.changeEvents.publishAgentEvent(req.user.id, { type: 'config_updated' });
     return config;
   }
 

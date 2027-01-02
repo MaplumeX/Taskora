@@ -62,10 +62,17 @@ export class ConversationsService {
     await this.prisma.conversation.delete({ where: { id } });
   }
 
-  async listMessages(userId: string, conversationId: string): Promise<ConversationMessageDto[]> {
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    afterSeq?: number,
+  ): Promise<ConversationMessageDto[]> {
     await this.ensureOwned(userId, conversationId);
     const rows = await this.prisma.conversationMessage.findMany({
-      where: { conversationId },
+      where: {
+        conversationId,
+        ...(afterSeq !== undefined ? { seq: { gt: afterSeq } } : {}),
+      },
       orderBy: { seq: 'asc' },
     });
     return rows.map((row) => ({

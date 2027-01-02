@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { AuthResponseDto } from '@taskora/shared';
 
 import { getTokenStore, saveTokens } from '@/token-store';
+import { clearAgentCache } from '@/utils/agentCacheDb';
 import { clearCalendarEventSnapshot } from '@/utils/calendarEventSnapshot';
 export type AuthUser = AuthResponseDto['user'];
 
@@ -45,9 +46,11 @@ export const useAuthStore = create<AuthState>()((set) => ({
   setUser: (user) => set({ user }),
   setRefreshing: (refreshing) => set({ refreshing }),
   clear: async () => {
-    // 登出或 401 清会话时同步移除日程只读快照，防止切换账号后短暂透出上一账号日程。
-    // See ADR 2027-01-02-calendar-event-swr-and-local-snapshot.
+    // 登出或 401 清会话时同步移除日程与助手本地缓存，防止切换账号后透出上一账号数据。
+    // See ADR 2027-01-02-calendar-event-swr-and-local-snapshot,
+    // ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
     clearCalendarEventSnapshot();
+    void clearAgentCache();
     await saveTokens(null, null);
     set({ token: null, user: null, refreshing: false });
   },

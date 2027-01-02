@@ -55,8 +55,12 @@ async function mount() {
   // Event Stream 单例（登录后连接、登出断开）。前台期间它既是 UI 缓存的
   // 提示通道，也提示 mobile-engine 拉增量（ADR 2026-09-20-local-first-engine）；后台断开由
   // 浏览器连接超时自然处理，不引入 FCM（spec 明确不做）。
-  const { initEventStream, initBlobUploads, setAttachmentOpener } = await import('@taskora/api');
+  const { initAgentCacheWarmup, initEventStream, initBlobUploads, setAttachmentOpener } =
+    await import('@taskora/api');
   initEventStream(queryClient);
+  // Assistant 对话本地 IndexedDB 缓存预热（零 HTTP 请求，打破冷启动串行瀑布）。
+  // See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+  initAgentCacheWarmup(queryClient);
   // 附件（ADR 2026-10-07-task-attachments-and-blob-store）：登录后续传上次没传完的文件。
   initBlobUploads();
   // Android WebView 不处理 blob: 下载：附件交给 attachments 插件，写入缓存
