@@ -171,6 +171,7 @@ Taskora 共享设计系统单一真相索引，覆盖 Web（`packages/frontend`�
 | `UndoPrompt` | `common/UndoPrompt.tsx` | 移动端摇一摇撤销确认弹窗 | `default / loading / error` | `Dialog`, `Button`, `toast` | 操作失败自动弹错误 Toast |
 | `MobileBottomBar` | `layout/MobileBottomBar.tsx` | 移动端 `tabs` 模式固定底部 4 格导航栏（`今天 / 收件箱 / 计划 / 浏览`） | `default / active / badge / hidden` | `background`, `border`, `primary`, `muted-foreground`, `muted`, `foreground`, `deadline` | `z-30`，`56px + --safe-area-bottom`，不透明底；在全屏/底部工具栏场景自动让位 |
 | `MobileBrowseWorkspace` | `layout/MobileBrowseWorkspace.tsx` | 移动端 `tabs` 模式「浏览」工作台（4 格圆形图标 Dock + 3 格辅助链 + 智能列表横滑胶囊 + 原生 `SidebarProjectSection`） | `default / empty / badge` | `background`, `muted`, `card`, `border`, `primary`, `deadline`, `nav-*` | 复用原生 `SidebarProjectSection` 折叠、排序与 `Magic Plus` 区域落点 |
+| `MobileCalendarSplitView` | `calendar/MobileCalendarSplitView.tsx` | 移动端 `< 768px` 日历「行间原地撕开」视图（单行年月顶栏 + 整屏 6×7 文字色块月历；点任意日期将所在周保留文字色块固定于顶部、中间原地展开原生列表、底部探出下一周） | `month / day / empty / loading / error` | `background`, `foreground`, `muted-foreground`, `primary`, `primary-foreground`, `deadline`, `border`, `CALENDAR_COLOR_CLASS` | 对齐滴答清单移动端月视图交互并替代模态抽屉；同周切日零跳屏且持续可见文字色块，复点选中日或点底部探出周即合回整月；列表原生支持 `Multi-Select Mode` 与 `ExpandedTaskToolbar`，浮动 `+` 避让 `MobileBottomBar` 与 `--kb-inset` |
 
 ### 已知设计系统技术债（按优先级）
 1. **表单错误态与骨架屏原语缺失**：

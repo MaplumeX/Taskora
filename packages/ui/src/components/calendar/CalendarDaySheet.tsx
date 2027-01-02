@@ -1,7 +1,5 @@
-import { useMemo } from 'react';
-import { Flag, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
@@ -20,14 +18,10 @@ import {
   type RepeatPreview,
 } from '@taskora/api';
 
-import { ProjectFeedRow } from '@/components/feed/ProjectFeedRow';
-import { MultiSelectEnabledContext } from '@/components/task/multiSelectContext';
-import { RepeatPreviewRow } from '@/components/task/RepeatPreviewRow';
-import { TaskListView } from '@/components/task/TaskListView';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
-import { CalendarEventList } from './CalendarEventRow';
+import { CalendarDayContent } from './CalendarDayContent';
 
 interface Props {
   /** 打开的日期；null 为关闭。 */
@@ -48,34 +42,10 @@ interface Props {
   onClose: () => void;
 }
 
-/** 延迟挂载 useNavigate，仅在当天确实包含项目行时才依赖 Router 上下文。 */
-function CalendarSheetProjectRow({
-  item,
-  showScheduledBadge,
-  onNavigate,
-}: {
-  item: ProjectFeedItem | ProjectResponseDto;
-  showScheduledBadge: boolean;
-  onNavigate: () => void;
-}) {
-  const navigate = useNavigate();
-  return (
-    <ProjectFeedRow
-      item={item}
-      showScheduledBadge={showScheduledBadge}
-      onOpen={() => {
-        onNavigate();
-        navigate(`/projects/${item.id}`);
-      }}
-    />
-  );
-}
-
 /**
- * 日历「点格子看当天」的面板：窄屏为底部面板、宽屏为居中卡片；内容是
- * 标准项目行与任务行（完整标题、勾选、项目归属、原地展开编辑），顶栏支持
- * 为该天就地新建任务。基于 Radix Dialog，Escape / 系统返回手势可关。
- * See ADR 2026-12-28-calendar-month-enhancements.
+ * 桌面端日历「点格子看当天」的居中卡片（移动端已改为上下分屏 MobileCalendarSplitView）。
+ * 顶栏支持为该天就地新建任务；基于 Radix Dialog，Escape 可关。
+ * See ADR 2026-12-28-calendar-month-enhancements and ADR 2026-12-31-mobile-calendar-split-view.
  */
 export function CalendarDaySheet({
   date,
@@ -99,22 +69,6 @@ export function CalendarDaySheet({
         weekday: 'long',
       }).format(date)
     : '';
-
-  const deadlineTaskDtos = useMemo(
-    () =>
-      deadlineTasks.map(
-        (item) =>
-          ({
-            ...item,
-            subtasks: [],
-          }) as TaskResponseDto,
-      ),
-    [deadlineTasks],
-  );
-
-  const hasDeadlines = deadlineProjects.length > 0 || deadlineTaskDtos.length > 0;
-  const hasOtherItems =
-    events.length > 0 || projects.length > 0 || hasDeadlines || previews.length > 0;
 
   const handleClose = () => {
     setExpandedId(null);
@@ -151,9 +105,7 @@ export function CalendarDaySheet({
         aria-describedby={undefined}
         onOpenAutoFocus={(e) => e.preventDefault()}
         className={cn(
-          // 窄屏：底部面板（随键盘上移）
           'bottom-[var(--kb-inset,0px)] left-0 right-0 top-auto flex max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-b-none rounded-t-2xl border-x-0 border-b-0 p-0 pb-[var(--safe-area-bottom)] data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:rounded-b-none sm:rounded-t-2xl max-md:max-w-none',
-          // 宽屏：居中卡片
           'md:bottom-auto md:left-1/2 md:right-auto md:top-1/2 md:max-h-[70vh] md:w-[28rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:pb-0 md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2',
         )}
       >
@@ -180,55 +132,16 @@ export function CalendarDaySheet({
           </div>
         </div>
         <div className="min-h-0 overflow-y-auto px-2 pb-4">
-          <CalendarEventList entries={events} />
-          {projects.length > 0 && (
-            <div className="flex flex-col pt-1">
-              {projects.map((project) => (
-                <CalendarSheetProjectRow
-                  key={project.id}
-                  item={project}
-                  showScheduledBadge={false}
-                  onNavigate={handleClose}
-                />
-              ))}
-            </div>
-          )}
-          {/* 多选工具栏在卡片之下，当天列表不支持左滑多选。 */}
-          <MultiSelectEnabledContext.Provider value={false}>
-            <TaskListView
-              tasks={tasks}
-              emptyHint={t('calendar:dayEmpty')}
-              hideEmptyState={hasOtherItems}
-              selectionRank={0}
-            />
-            {hasDeadlines && (
-              <div className="mt-3 flex flex-col" data-calendar-deadlines-section>
-                <div className="mb-1 flex items-center gap-1.5 border-b border-border/60 px-2 pb-1 text-meta font-semibold text-muted-foreground">
-                  <Flag className="h-3.5 w-3.5 text-deadline" aria-hidden="true" />
-                  <span>{t('calendar:deadlinesSection')}</span>
-                </div>
-                {deadlineProjects.map((project) => (
-                  <CalendarSheetProjectRow
-                    key={project.id}
-                    item={project}
-                    showScheduledBadge
-                    onNavigate={handleClose}
-                  />
-                ))}
-                {deadlineTaskDtos.length > 0 && (
-                  <TaskListView
-                    tasks={deadlineTaskDtos}
-                    sortable={false}
-                    hideEmptyState
-                    selectionRank={1}
-                  />
-                )}
-              </div>
-            )}
-          </MultiSelectEnabledContext.Provider>
-          {previews.map((preview) => (
-            <RepeatPreviewRow key={preview.sourceTaskId} preview={preview} />
-          ))}
+          <CalendarDayContent
+            tasks={tasks}
+            projects={projects}
+            deadlineProjects={deadlineProjects}
+            deadlineTasks={deadlineTasks}
+            previews={previews}
+            events={events}
+            allowMultiSelect={false}
+            onNavigateProject={handleClose}
+          />
         </div>
       </DialogContent>
     </Dialog>

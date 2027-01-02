@@ -62,6 +62,16 @@ export interface CalendarDayCellProps {
   /** 格内最多可放的色块行数（含「+N」行）。 */
   capacity: number;
   outOfMonth?: boolean;
+  /** 移动端原地展开态下，当前是否就是被选中的那一天（整格淡蓝高亮 + 蓝底日期圆圈）。 */
+  selectedDay?: boolean;
+  /** 移动端原地展开态下，是否正有其他日期被选中（此时「今天」改用蓝圈弱化，避免与选中日双实心蓝球）。 */
+  demoteTodayFill?: boolean;
+  /** 是否允许直接点击格内任务色块展开编辑（桌面端开启；移动端关闭，点格内任意处统一视作点选该日）。 */
+  interactiveChips?: boolean;
+  /** 隐藏格内色块（用于移动端底部探出周，仅保留干净日期数字，避免色块被底边腰斩）。 */
+  hideChips?: boolean;
+  /** 去除单元格顶边线（用于留驻周行与探出周，避免与圆角选中卡或夹层顶边叠线）。 */
+  borderless?: boolean;
   /** 键盘 Selection 当前选中的任务 id（色块描边高亮）。 */
   selectedIds?: string[];
   /** 点击日格或具体任务色块：传入 taskId 时在当天面板中直接展开该任务。 */
@@ -70,9 +80,9 @@ export interface CalendarDayCellProps {
 
 /** 色块外形（各类条目共用）；尺寸需与 CalendarMonthGrid 的容量常量一致。 */
 export const CALENDAR_CHIP_CLASS =
-  'flex h-[14px] w-full shrink-0 items-center gap-1 overflow-hidden rounded-[3px] px-0.5 text-left text-[10px] leading-[14px] md:h-5 md:rounded md:px-1.5 md:text-xs md:leading-5';
+  'flex h-[14px] w-full shrink-0 items-center gap-1 overflow-hidden rounded-[4px] px-1 text-left text-[10px] leading-[14px] md:h-5 md:rounded md:px-1.5 md:text-xs md:leading-5';
 
-const CHIP_TEXT_CLASS = 'min-w-0 flex-1 overflow-hidden whitespace-nowrap md:text-ellipsis';
+const CHIP_TEXT_CLASS = 'min-w-0 flex-1 truncate';
 
 /** 截止日期 ≤ 今天（到期 / 逾期）的未了结条目：红色语义只属于 Deadline。 */
 function isDeadlineUrgent(dueDate: string | null | undefined, active: boolean): boolean {
@@ -99,6 +109,7 @@ function CalendarScheduledTaskChip({
   draggable,
   dragging,
   selected,
+  interactive,
   onOpen,
 }: {
   task: TaskResponseDto;
@@ -108,6 +119,7 @@ function CalendarScheduledTaskChip({
   draggable: boolean;
   dragging: boolean;
   selected: boolean;
+  interactive: boolean;
   onOpen: (date: Date, expandTaskId?: string) => void;
 }) {
   const { t } = useTranslation();
@@ -123,6 +135,54 @@ function CalendarScheduledTaskChip({
   const sameDayDue = isSameDayDeadline(task.dueDate, dateKey, active);
   const urgentDue = isDeadlineUrgent(task.dueDate, active);
 
+  const chipClassName = cn(
+    CALENDAR_CHIP_CLASS,
+    interactive &&
+      'cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
+    active && !blocked && 'text-foreground',
+    active && !blocked && (urgentDue || sameDayDue)
+      ? cn('bg-deadline/15', interactive && 'hover:bg-deadline/20')
+      : active && !blocked
+        ? cn('bg-primary/10', interactive && 'hover:bg-primary/15')
+        : undefined,
+    blocked && cn('bg-muted/70 text-muted-foreground', interactive && 'hover:bg-muted'),
+    (completed || cancelled) &&
+      cn('bg-muted text-muted-foreground', interactive && 'hover:bg-muted/80'),
+    cancelled && 'line-through',
+    selected && 'ring-1 ring-inset ring-primary',
+    (dragging || isDragging) && 'opacity-35',
+  );
+
+  const content = (
+    <>
+      {blocked && (
+        <Lock
+          aria-hidden="true"
+          className="h-2.5 w-2.5 shrink-0 text-muted-foreground max-md:h-2 max-md:w-2"
+        />
+      )}
+      {sameDayDue && !blocked && (
+        <Flag
+          aria-hidden="true"
+          className="h-2.5 w-2.5 shrink-0 text-deadline max-md:h-2 max-md:w-2"
+        />
+      )}
+      <span className={CHIP_TEXT_CLASS}>{task.title || t('common:empty')}</span>
+    </>
+  );
+
+  if (!interactive) {
+    return (
+      <span
+        data-calendar-chip={task.id}
+        data-calendar-blocked={blocked || undefined}
+        className={chipClassName}
+      >
+        {content}
+      </span>
+    );
+  }
+
   return (
     <button
       ref={setNodeRef}
@@ -137,35 +197,9 @@ function CalendarScheduledTaskChip({
         e.stopPropagation();
         onOpen(date, task.id);
       }}
-      className={cn(
-        CALENDAR_CHIP_CLASS,
-        'cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
-        active && !blocked && 'text-foreground',
-        active && !blocked && (urgentDue || sameDayDue)
-          ? 'bg-deadline/15 hover:bg-deadline/20'
-          : active && !blocked
-            ? 'bg-primary/10 hover:bg-primary/15'
-            : undefined,
-        blocked && 'bg-muted/70 text-muted-foreground hover:bg-muted',
-        (completed || cancelled) && 'bg-muted text-muted-foreground hover:bg-muted/80',
-        cancelled && 'line-through',
-        selected && 'ring-1 ring-inset ring-primary',
-        (dragging || isDragging) && 'opacity-35',
-      )}
+      className={chipClassName}
     >
-      {blocked && (
-        <Lock
-          aria-hidden="true"
-          className="h-2.5 w-2.5 shrink-0 text-muted-foreground max-md:h-2 max-md:w-2"
-        />
-      )}
-      {sameDayDue && !blocked && (
-        <Flag
-          aria-hidden="true"
-          className="h-2.5 w-2.5 shrink-0 text-deadline max-md:h-2 max-md:w-2"
-        />
-      )}
-      <span className={CHIP_TEXT_CLASS}>{task.title || t('common:empty')}</span>
+      {content}
     </button>
   );
 }
@@ -190,6 +224,11 @@ export function CalendarDayCell({
   dropTargetActive = false,
   capacity,
   outOfMonth = false,
+  selectedDay = false,
+  demoteTodayFill = false,
+  interactiveChips = true,
+  hideChips = false,
+  borderless = false,
   selectedIds = [],
   onOpen,
 }: CalendarDayCellProps) {
@@ -236,6 +275,7 @@ export function CalendarDayCell({
       role="button"
       tabIndex={0}
       data-calendar-date={dateKey}
+      data-selected={selectedDay ? 'true' : undefined}
       data-out-of-month={outOfMonth || undefined}
       data-drop-target={dropTargetActive ? 'true' : undefined}
       aria-label={t('calendar:dayCellLabel', { date: dateLabel, count: itemCount })}
@@ -247,7 +287,11 @@ export function CalendarDayCell({
         onOpen(date);
       }}
       className={cn(
-        'flex min-h-0 min-w-0 cursor-pointer flex-col items-stretch overflow-hidden border-t border-border/60 px-px pb-px pt-0.5 text-left transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 active:bg-accent/60 md:px-1 md:pb-1 md:pt-1',
+        'flex min-h-0 min-w-0 cursor-pointer flex-col items-stretch overflow-hidden px-px pb-px pt-0.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 md:px-1 md:pb-1 md:pt-1',
+        !borderless && 'border-t border-border/60',
+        selectedDay && !dropTargetActive
+          ? 'mx-[2px] my-1 rounded-lg bg-primary/[0.11] px-0.5 py-1 ring-1 ring-inset ring-primary/20 dark:bg-primary/[0.16]'
+          : 'hover:bg-accent/30 active:bg-accent/60',
         dropTargetActive && 'bg-selection ring-1 ring-inset ring-primary/40 hover:bg-selection',
       )}
     >
@@ -257,14 +301,21 @@ export function CalendarDayCell({
           <span
             className={cn(
               'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] tabular-nums text-muted-foreground md:h-6 md:min-w-6 md:text-xs',
-              todayCell && 'bg-primary font-semibold text-primary-foreground',
+              selectedDay
+                ? 'bg-primary font-semibold text-primary-foreground'
+                : todayCell && !demoteTodayFill
+                  ? 'bg-primary font-semibold text-primary-foreground'
+                  : todayCell && demoteTodayFill
+                    ? 'font-semibold text-primary ring-1 ring-inset ring-primary/40'
+                    : undefined,
             )}
           >
             {date.getDate()}
           </span>
         </div>
 
-        {visible.map((entry) => {
+        {!hideChips &&
+          visible.map((entry) => {
           if (entry.kind === 'event') {
             const { event } = entry.entry;
             return (
@@ -344,6 +395,21 @@ export function CalendarDayCell({
 
           if (entry.kind === 'deadline-task') {
             const { task } = entry;
+            if (!interactiveChips) {
+              return (
+                <span
+                  key={`deadline-task:${task.id}`}
+                  data-calendar-deadline-chip={task.id}
+                  className={cn(CALENDAR_CHIP_CLASS, 'bg-deadline/15 text-foreground')}
+                >
+                  <Flag
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 text-deadline max-md:h-2 max-md:w-2"
+                  />
+                  <span className={CHIP_TEXT_CLASS}>{task.title || t('common:empty')}</span>
+                </span>
+              );
+            }
             return (
               <button
                 key={`deadline-task:${task.id}`}
@@ -398,12 +464,13 @@ export function CalendarDayCell({
               draggable={draggableTasks}
               dragging={draggingTaskId === entry.task.id}
               selected={selectedIds.includes(entry.task.id)}
+              interactive={interactiveChips}
               onOpen={onOpen}
             />
           );
         })}
 
-        {hiddenCount > 0 && (
+        {!hideChips && hiddenCount > 0 && (
           <span className="block h-[14px] shrink-0 px-0.5 text-[10px] font-medium leading-[14px] text-muted-foreground md:h-5 md:px-1.5 md:text-xs md:leading-5">
             <span className="md:hidden">+{hiddenCount}</span>
             <span className="hidden md:inline">

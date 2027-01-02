@@ -15,6 +15,8 @@ interface CalendarMonthPickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (nextAnchor: Date) => void;
+  align?: 'start' | 'end';
+  triggerClassName?: string;
 }
 
 const MONTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
@@ -30,6 +32,8 @@ export function CalendarMonthPicker({
   open,
   onOpenChange,
   onSelect,
+  align = 'end',
+  triggerClassName,
 }: CalendarMonthPickerProps) {
   const { t } = useTranslation();
   const [displayYear, setDisplayYear] = useState(() => anchor.getFullYear());
@@ -55,13 +59,16 @@ export function CalendarMonthPicker({
         <button
           type="button"
           aria-label={t('calendar:pickMonth')}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-title-2 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11"
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-title-2 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11',
+            triggerClassName,
+          )}
         >
           <span>{label}</span>
           <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-60 p-3">
+      <PopoverContent align={align} className="w-60 p-3">
         <div className="mb-2 flex items-center justify-between">
           <Button
             type="button"

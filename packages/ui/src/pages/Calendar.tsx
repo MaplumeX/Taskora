@@ -1,9 +1,11 @@
 import {
+  addCalendarDaysLocal,
   addMonths,
   buildMonthCells,
   EMPTY_CALENDAR_DAY_BUCKET,
   groupCalendarDayBuckets,
   i18n,
+  isSameDay,
   startOfToday,
   toInputDateValue,
   useCalendarDay,
@@ -11,6 +13,7 @@ import {
   useEffectiveTags,
   useFeatureEnabled,
   useFeedQuery,
+  useMultiSelectStore,
   usePreferencesStore,
   useProjectsQuery,
   useRepeatPreviews,
@@ -38,10 +41,12 @@ import { toast } from 'sonner';
 import { CalendarDaySheet } from '@/components/calendar/CalendarDaySheet';
 import { CalendarMonthGrid } from '@/components/calendar/CalendarMonthGrid';
 import { CalendarMonthPicker } from '@/components/calendar/CalendarMonthPicker';
+import { MobileCalendarSplitView } from '@/components/calendar/MobileCalendarSplitView';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { TagFilterBar, useTagFilter } from '@/components/tags/TagFilterBar';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { useIsDesktop } from '../lib/use-media-query';
 import { cn } from '@/lib/utils';
 
 type CalendarTagFilterItem =
@@ -68,10 +73,23 @@ function parseMonthParam(value: string | null): Date | null {
   return new Date(y, m - 1, 1);
 }
 
+/** 切到某个目标月份时，若包含今天则选中今天，否则选中该月 1 日。 */
+function defaultSelectedDayForMonth(monthAnchor: Date): Date {
+  const today = startOfToday();
+  if (
+    monthAnchor.getFullYear() === today.getFullYear() &&
+    monthAnchor.getMonth() === today.getMonth()
+  ) {
+    return today;
+  }
+  return new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
+}
+
 export default function Calendar() {
   // 跨午夜时重渲染，刷新「今天」格的高亮。
   useCalendarDay();
   const { t } = useTranslation();
+  const isDesktop = useIsDesktop();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: tasks = [], isLoading, isError } = useScheduledTasksQuery();
   const { data: projects = [] } = useProjectsQuery();
@@ -83,7 +101,8 @@ export default function Calendar() {
   const updateTask = useUpdateTask();
 
   const [anchor, setAnchor] = useState(() => startOfToday());
-  // 点日格打开当天的完整列表（窄屏底部面板 / 宽屏居中卡片）。
+  // 移动端原地展开的日期（null 为整屏 6×7 文字月历总览）；桌面端点击日格打开居中 CalendarDaySheet。
+  const [mobileExpandedDay, setMobileExpandedDay] = useState<Date | null>(null);
   const [openDay, setOpenDay] = useState<Date | null>(null);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [hideSettled, setHideSettled] = useState(false);
@@ -106,6 +125,70 @@ export default function Calendar() {
     [setExpandedId],
   );
 
+  const clearTransientSelection = useCallback(() => {
+    setExpandedId(null);
+    useMultiSelectStore.getState().exit();
+  }, [setExpandedId]);
+
+  const handleCollapseMobileToMonth = useCallback(() => {
+    clearTransientSelection();
+    setMobileExpandedDay(null);
+  }, [clearTransientSelection]);
+
+  const handleOpenMobileDay = useCallback(
+    (date: Date, expandTaskId?: string) => {
+      if (!mobileExpandedDay || !isSameDay(date, mobileExpandedDay)) {
+        useMultiSelectStore.getState().exit();
+      }
+      setMobileExpandedDay(date);
+      // 若目标日期已在当前 6×7 月网格内（例如 12 月第 6 行里的 1 月 1 日），保持 anchor 不变，
+      // 避免 DOM 周行瞬间重排（从第 6 行瞬移到第 1 行）打断原地撕开/合拢动画；
+      // 仅当目标日期超出当前 42 格边界（如周条跨月横滑）时才切换 anchor 月份。
+      const currentCells = buildMonthCells(anchor, weekStartsOn);
+      const inCurrentGrid = currentCells.some((cell) => isSameDay(cell, date));
+      if (!inCurrentGrid) {
+        setAnchor(new Date(date.getFullYear(), date.getMonth(), 1));
+      }
+      if (expandTaskId) setExpandedId(expandTaskId);
+      else setExpandedId(null);
+    },
+    [anchor, mobileExpandedDay, setExpandedId, weekStartsOn],
+  );
+
+  const handleSelectMobileMonth = useCallback(
+    (nextAnchor: Date) => {
+      clearTransientSelection();
+      setAnchor(nextAnchor);
+      setMobileExpandedDay((prev) => (prev ? defaultSelectedDayForMonth(nextAnchor) : null));
+    },
+    [clearTransientSelection],
+  );
+
+  const handleStepMobileMonth = useCallback(
+    (direction: 1 | -1) => {
+      const nextAnchor = addMonths(anchor, direction);
+      handleSelectMobileMonth(nextAnchor);
+    },
+    [anchor, handleSelectMobileMonth],
+  );
+
+  const handleStepMobileWeek = useCallback(
+    (direction: 1 | -1) => {
+      const base = mobileExpandedDay ?? startOfToday();
+      const nextDate = addCalendarDaysLocal(base, direction * 7);
+      handleOpenMobileDay(nextDate);
+    },
+    [handleOpenMobileDay, mobileExpandedDay],
+  );
+
+  const handleMobileJumpToday = useCallback(() => {
+    const today = startOfToday();
+    setAnchor(today);
+    if (mobileExpandedDay) {
+      handleOpenMobileDay(today);
+    }
+  }, [handleOpenMobileDay, mobileExpandedDay]);
+
   // 支持从外部入口（如安卓日历小组件）以 /calendar?date=YYYY-MM-DD 或 ?month=YYYY-MM 直达并消费参数。
   const dateParam = searchParams.get('date');
   const monthParam = searchParams.get('month');
@@ -117,18 +200,24 @@ export default function Calendar() {
     if (!targetDay && !targetMonth) return;
 
     if (targetMonth) setAnchor(targetMonth);
-    setOpenDay(targetDay);
+    if (targetDay) {
+      setMobileExpandedDay(targetDay);
+      setOpenDay(isDesktop ? targetDay : null);
+    } else if (targetMonth) {
+      setMobileExpandedDay(null);
+      setOpenDay(null);
+    }
 
     const next = new URLSearchParams(searchParams);
     next.delete('date');
     next.delete('month');
     setSearchParams(next, { replace: true });
-  }, [dateParam, monthParam, searchParams, setSearchParams]);
+  }, [dateParam, isDesktop, monthParam, searchParams, setSearchParams]);
 
-  // 路由级键盘切月：仅在无弹层、非输入态、无修饰键时响应（全局 keymap 刻意不绑定裸左右键与 Home）。
+  // 路由级键盘切月：仅桌面端、无弹层、非输入态、无修饰键时响应（全局 keymap 刻意不绑定裸左右键与 Home）。
   // See ADR 2026-12-28-calendar-month-enhancements.
   useEffect(() => {
-    if (openDay !== null || monthPickerOpen) return;
+    if (!isDesktop || openDay !== null || monthPickerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
@@ -154,7 +243,7 @@ export default function Calendar() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openDay, monthPickerOpen]);
+  }, [isDesktop, openDay, monthPickerOpen]);
 
   const scheduledProjects = useMemo(
     () => projects.filter((project) => project.scheduledDate !== null),
@@ -285,18 +374,53 @@ export default function Calendar() {
       month: 'long',
       year: 'numeric',
     });
-    return formatter.format(anchor);
-  }, [anchor, i18n.language]);
+    const labelAnchor = !isDesktop && mobileExpandedDay ? mobileExpandedDay : anchor;
+    return formatter.format(labelAnchor);
+  }, [anchor, i18n.language, isDesktop, mobileExpandedDay]);
 
   const openDayKey = openDay ? toInputDateValue(openDay) : '';
-  const openBucket = openDay ? (bucketsByDate.get(openDayKey) ?? EMPTY_CALENDAR_DAY_BUCKET) : EMPTY_CALENDAR_DAY_BUCKET;
+  const openBucket = openDay
+    ? (bucketsByDate.get(openDayKey) ?? EMPTY_CALENDAR_DAY_BUCKET)
+    : EMPTY_CALENDAR_DAY_BUCKET;
   const activeTagId =
     bar.filter?.kind === 'tag' ? bar.filter.path[bar.filter.path.length - 1] : undefined;
   const defaultTagIds = activeTagId ? [activeTagId] : undefined;
 
+  // Mobile (< 768px) uses the inline collapsible split view so day switching never
+  // requires a modal sheet and native Multi-Select / ExpandedTaskToolbar stay unblocked.
+  // See ADR 2026-12-31-mobile-calendar-split-view.
+  if (!isDesktop) {
+    return (
+      <MobileCalendarSplitView
+        anchor={anchor}
+        expandedDay={mobileExpandedDay}
+        periodLabel={periodLabel}
+        locale={i18n.language}
+        weekStartsOn={weekStartsOn}
+        bucketsByDate={bucketsByDate}
+        previewsByDate={previewsByDate}
+        eventsByDate={eventsByDate}
+        depsEnabled={depsEnabled}
+        isLoading={isLoading}
+        isError={isError}
+        hideSettled={hideSettled}
+        monthPickerOpen={monthPickerOpen}
+        tagFilterBar={bar.options ? bar : null}
+        defaultTagIds={defaultTagIds}
+        onMonthPickerOpenChange={setMonthPickerOpen}
+        onToggleHideSettled={() => setHideSettled((prev) => !prev)}
+        onOpenDay={handleOpenMobileDay}
+        onCollapseToMonth={handleCollapseMobileToMonth}
+        onSelectMonth={handleSelectMobileMonth}
+        onStepMonth={handleStepMobileMonth}
+        onStepWeek={handleStepMobileWeek}
+        onJumpToday={handleMobileJumpToday}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col gap-3 pb-4 max-md:gap-2 max-md:pb-2">
-      {/* 窄屏网格贴边（MainContent 不给左右内边距），页头自行补齐 */}
       <div className="flex flex-wrap items-center justify-between gap-2 max-md:px-4">
         <PageHeading nav="/calendar">{t('nav:calendar')}</PageHeading>
       </div>
