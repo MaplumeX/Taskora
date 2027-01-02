@@ -63,9 +63,11 @@ show read-only in Today, Upcoming (day groups and month groups) and Calendar.
 
 ## Consequences
 
-- Events are online-only. Offline, or when the request fails, Today, Upcoming
-  and Calendar simply show no events. React Query keeps the last result for
-  the session.
+- Events are fetched online-only by the hub, with no sync into Local Replica.
+  Hub-side expiry refresh (in-memory SWR with failure cooldown) and client-side
+  session retention plus a discardable `localStorage` read-only snapshot for
+  cold starts and brief offline viewing are specified in
+  [calendar event SWR and local snapshot](2027-01-02-calendar-event-swr-and-local-snapshot.md).
 - Freshness is bounded by the hub cache (15 minutes) plus the provider's own
   publishing delay (Google can take hours to update secret iCal links).
 - The cache is per hub instance. Several instances fetch the same feed

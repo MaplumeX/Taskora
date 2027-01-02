@@ -119,7 +119,7 @@ _Avoid_: 幽灵任务、虚拟实例（预告不是实例）
 _Avoid_: 日历账号、日历集成（泛称可用）、calendar sync（并不双向同步）
 
 **Calendar Event（日程）**:
-Calendar Subscription 中的一次出现，只读显示在 Today（任务之前）、Upcoming（按天分组与月份分组，均在任务之前；月份分组行上带日期）与 Calendar（格内先于任务的色块、当天面板顶部）。不是 Task：没有复选框、不能拖动或编辑、不进 Selection，按 Tag 过滤时隐藏；不存储、不同步，离线时不显示。定时日程按账号时区归到它覆盖的每一天，全天日程按日期。
+Calendar Subscription 中的一次出现，只读显示在 Today（任务之前）、Upcoming（按天分组与月份分组，均在任务之前；月份分组行上带日期）与 Calendar（格内先于任务的色块、当天面板顶部）。不是 Task：没有复选框、不能拖动或编辑、不进 Selection，按 Tag 过滤时隐藏；不进 Local Replica、不同步，客户端可保留可丢弃的本机只读快照供冷启动、跨天或短时离线先展示并在联网后后台刷新（[calendar event SWR and local snapshot](.agents/ADR/implemented/architecture/2027-01-02-calendar-event-swr-and-local-snapshot.md)）。定时日程按账号时区归到它覆盖的每一天，全天日程按日期。
 _Avoid_: 事件（与 Change Event 混淆）、会议、日历任务
 
 **Start（开始状态）**:

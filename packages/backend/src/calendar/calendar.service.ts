@@ -24,14 +24,18 @@ import type {
 import { CalendarFetchError, fetchCalendarText, normalizeCalendarUrl } from './fetch-calendar';
 import { expandCalendar, parseCalendar, type ParsedCalendar } from './ics';
 
-/** 解析结果的缓存时长：过期后下次查询重新拉取。 */
-const CACHE_TTL_MS = 15 * 60 * 1000;
+/** 解析结果的缓存时长：过期后下次查询走 SWR 后台刷新。 */
+export const CACHE_TTL_MS = 15 * 60 * 1000;
+/** 后台刷新失败后的重试冷却：避免异常上游在每次查询时被反复击穿。 */
+export const FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
 /** 缓存的订阅数上限（超出时淘汰最早拉取的）。 */
 const CACHE_MAX_ENTRIES = 500;
 
 interface CacheEntry {
   url: string;
   fetchedAt: number;
+  /** 最近一次刷新失败后的冷却截止时刻；为空或已过表示允许再次后台刷新。 */
+  retryAfter: number | null;
   calendar: ParsedCalendar;
 }
 
@@ -43,7 +47,7 @@ interface CacheEntry {
 export class CalendarService {
   private readonly logger = new Logger(CalendarService.name);
   private readonly cache = new Map<string, CacheEntry>();
-  private readonly inflight = new Map<string, Promise<ParsedCalendar>>();
+  private readonly inflight = new Map<string, Promise<ParsedCalendar | null>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -142,47 +146,93 @@ export class CalendarService {
   }
 
   /**
-   * 订阅的解析结果：缓存新鲜则直接用；否则重新拉取并记下结果。拉取失败
-   * 时沿用过期缓存（没有则为 null），并把错误记在订阅上供设置页显示。
+   * 订阅的解析结果：新鲜缓存直接用；过期缓存走 SWR（立即返回旧值并在后台刷新，
+   * 失败后进入 5 分钟冷却）；冷未命中则等待拉取。
+   * See ADR 2027-01-02-calendar-event-swr-and-local-snapshot.
    */
   private async load(subscription: CalendarSubscription): Promise<ParsedCalendar | null> {
     const cached = this.cache.get(subscription.id);
-    if (cached && cached.url === subscription.url && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    const hasSameUrl = cached !== undefined && cached.url === subscription.url;
+    const now = Date.now();
+    if (hasSameUrl && now - cached.fetchedAt < CACHE_TTL_MS) {
       return cached.calendar;
     }
-    let pending = this.inflight.get(subscription.id);
-    if (!pending) {
-      pending = downloadAndParse(subscription.url).finally(() =>
-        this.inflight.delete(subscription.id),
-      );
-      this.inflight.set(subscription.id, pending);
+    if (hasSameUrl) {
+      // 过期命中时绝不阻塞当前请求，否则用户会卡在外部 ICS 超时（最长 15s）上；
+      // 若上游刚失败则遵守冷却窗口，防止反复击穿异常源。
+      // See ADR 2027-01-02-calendar-event-swr-and-local-snapshot.
+      if (cached.retryAfter === null || now >= cached.retryAfter) {
+        void this.refresh(subscription, cached.calendar);
+      }
+      return cached.calendar;
     }
+    return this.refresh(subscription, null);
+  }
+
+  private refresh(
+    subscription: CalendarSubscription,
+    fallback: ParsedCalendar | null,
+  ): Promise<ParsedCalendar | null> {
+    const existing = this.inflight.get(subscription.id);
+    if (existing) return existing;
+    const pending = this.executeRefresh(subscription, fallback).finally(() => {
+      if (this.inflight.get(subscription.id) === pending) {
+        this.inflight.delete(subscription.id);
+      }
+    });
+    this.inflight.set(subscription.id, pending);
+    return pending;
+  }
+
+  private async executeRefresh(
+    subscription: CalendarSubscription,
+    fallback: ParsedCalendar | null,
+  ): Promise<ParsedCalendar | null> {
+    let calendar: ParsedCalendar;
     try {
-      const calendar = await pending;
-      this.remember(subscription.id, subscription.url, calendar);
-      await this.recordFetch(subscription.id, { lastFetchedAt: new Date(), lastError: null });
-      return calendar;
+      calendar = await downloadAndParse(subscription.url);
     } catch (error) {
       const code = fetchErrorCode(error);
+      const current = this.cache.get(subscription.id);
+      if (current && current.url === subscription.url) {
+        current.retryAfter = Date.now() + FAILED_RETRY_COOLDOWN_MS;
+      }
       if (subscription.lastError !== code) {
         this.logger.warn(`calendar subscription ${subscription.id} failed: ${code}`);
         await this.recordFetch(subscription.id, { lastError: code });
       }
-      return cached?.url === subscription.url ? cached.calendar : null;
+      return fallback;
     }
+    const stillExists = await this.recordFetch(subscription.id, {
+      lastFetchedAt: new Date(),
+      lastError: null,
+    });
+    // 订阅若已在拉取期间被删除，不再回填内存缓存。
+    // See ADR 2027-01-02-calendar-event-swr-and-local-snapshot.
+    if (stillExists) {
+      this.remember(subscription.id, subscription.url, calendar);
+    }
+    return calendar;
   }
 
   private async recordFetch(
     id: string,
     data: { lastFetchedAt?: Date; lastError: string | null },
-  ): Promise<void> {
-    // 订阅可能在拉取期间被删除
-    await this.prisma.calendarSubscription.updateMany({ where: { id }, data });
+  ): Promise<boolean> {
+    try {
+      // 订阅可能在拉取期间被删除
+      const result = await this.prisma.calendarSubscription.updateMany({ where: { id }, data });
+      return result.count > 0;
+    } catch (error) {
+      // 后台 SWR 刷新不得因数据库异常产生未捕获拒绝
+      this.logger.warn(`calendar subscription ${id} status update failed: ${String(error)}`);
+      return false;
+    }
   }
 
   private remember(id: string, url: string, calendar: ParsedCalendar) {
     this.cache.delete(id);
-    this.cache.set(id, { url, fetchedAt: Date.now(), calendar });
+    this.cache.set(id, { url, fetchedAt: Date.now(), retryAfter: null, calendar });
     while (this.cache.size > CACHE_MAX_ENTRIES) {
       const oldest = this.cache.keys().next().value;
       if (oldest === undefined) break;

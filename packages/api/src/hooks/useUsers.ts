@@ -13,6 +13,7 @@ import { getMe } from '@/api/auth.api';
 import { hydrateFromServer } from '@/stores/preferences.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { writeRefreshToken } from '@/token-store';
+import { clearCalendarEventSnapshot } from '@/utils/calendarEventSnapshot';
 import { authKeys } from '@/hooks/useAuth';
 import type {
   UpdateProfileDto,
@@ -106,7 +107,8 @@ export function useImportData() {
   return useMutation({
     mutationFn: (data: { uploadId: string; importPreferences: boolean }) => importData(data),
     onSuccess: async (_stats, data) => {
-      // 导入的实体经事件流同步到副本；偏好与日历订阅不走同步，这里重新拉取。
+      // 导入的实体经事件流同步到副本；偏好与日历订阅不走同步，这里清快照并重新拉取。
+      clearCalendarEventSnapshot();
       if (data.importPreferences) {
         const user = await getMe();
         setUser({
