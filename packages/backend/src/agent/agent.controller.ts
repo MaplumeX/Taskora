@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -6,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Request,
   Res,
@@ -15,6 +17,7 @@ import type { Request as ExpressRequest, Response as ExpressResponse } from 'exp
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequireAuthMode } from '../auth/pat-scope.decorator';
+import { ChangeEventHub } from '../events/change-event-hub.service';
 import { ConversationsService } from './conversations.service';
 import { AgentRuntimeService } from './runtime/agent-runtime.service';
 import { AgentEventHub } from './runtime/agent-event-hub';
@@ -26,6 +29,18 @@ import {
   SendConversationMessageBody,
 } from './dto/conversations.dto';
 
+function parseAfterSeq(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  if (!/^\d+$/.test(raw)) {
+    throw new BadRequestException('afterSeq must be a non-negative integer');
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value)) {
+    throw new BadRequestException('afterSeq must be a non-negative integer');
+  }
+  return value;
+}
+
 @UseGuards(JwtAuthGuard)
 @RequireAuthMode('jwt')
 @Controller('agent/conversations')
@@ -35,6 +50,7 @@ export class AgentConversationsController {
     private readonly runtime: AgentRuntimeService,
     private readonly hub: AgentEventHub,
     private readonly approvals: AgentApprovalService,
+    private readonly changeEvents: ChangeEventHub,
   ) {}
 
   @Get()
@@ -43,29 +59,47 @@ export class AgentConversationsController {
   }
 
   @Post()
-  create(@Request() req: { user: { id: string } }, @Body() body: CreateConversationBody) {
-    return this.conversations.create(req.user.id, body.title);
+  async create(@Request() req: { user: { id: string } }, @Body() body: CreateConversationBody) {
+    const conversation = await this.conversations.create(req.user.id, body.title);
+    this.changeEvents.publishAgentEvent(req.user.id, {
+      type: 'conversation_created',
+      conversation,
+    });
+    return conversation;
   }
 
   @Patch(':id')
-  rename(
+  async rename(
     @Request() req: { user: { id: string } },
     @Param('id') id: string,
     @Body() body: RenameConversationBody,
   ) {
-    return this.conversations.rename(req.user.id, id, body.title);
+    const conversation = await this.conversations.rename(req.user.id, id, body.title);
+    this.changeEvents.publishAgentEvent(req.user.id, {
+      type: 'conversation_updated',
+      conversation,
+    });
+    return conversation;
   }
 
   @Delete(':id')
   async remove(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     await this.runtime.destroyConversation(req.user.id, id);
     await this.conversations.delete(req.user.id, id);
+    this.changeEvents.publishAgentEvent(req.user.id, {
+      type: 'conversation_deleted',
+      conversationId: id,
+    });
     return { ok: true };
   }
 
   @Get(':id/messages')
-  listMessages(@Request() req: { user: { id: string } }, @Param('id') id: string) {
-    return this.conversations.listMessages(req.user.id, id);
+  listMessages(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+    @Query('afterSeq') afterSeqRaw?: string,
+  ) {
+    return this.conversations.listMessages(req.user.id, id, parseAfterSeq(afterSeqRaw));
   }
 
   /** Send a user message; the reply streams over the SSE endpoint. */

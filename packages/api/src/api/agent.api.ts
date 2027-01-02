@@ -51,9 +51,14 @@ export function deleteConversation(id: string): Promise<{ ok: boolean }> {
   return apiClient.delete<{ ok: boolean }>(`/agent/conversations/${id}`).then((r) => r.data);
 }
 
-export function listConversationMessages(id: string): Promise<ConversationMessageDto[]> {
+export function listConversationMessages(
+  id: string,
+  afterSeq?: number,
+): Promise<ConversationMessageDto[]> {
   return apiClient
-    .get<ConversationMessageDto[]>(`/agent/conversations/${id}/messages`)
+    .get<ConversationMessageDto[]>(`/agent/conversations/${id}/messages`, {
+      params: afterSeq !== undefined ? { afterSeq } : undefined,
+    })
     .then((r) => r.data);
 }
 

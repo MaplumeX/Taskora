@@ -3,6 +3,7 @@ import type { Agent, AgentEvent, AgentMessage } from '@earendil-works/pi-agent-c
 import type { Model } from '@earendil-works/pi-ai';
 
 import { userTimeZone } from '../../users/account-time-zone';
+import { ChangeEventHub } from '../../events/change-event-hub.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AgentSseEvent, AgentMessageJson } from '@taskora/shared';
 import { AgentConfigService } from '../byok/agent-config.service';
@@ -50,6 +51,7 @@ export class AgentRuntimeService implements OnModuleDestroy {
     private readonly approvals: AgentApprovalService,
     private readonly conversations: ConversationsService,
     private readonly hub: AgentEventHub,
+    private readonly changeEvents: ChangeEventHub,
   ) {}
 
   /**
@@ -246,6 +248,13 @@ export class AgentRuntimeService implements OnModuleDestroy {
           this.logger.warn(`touch failed: ${(error as Error).message}`);
         });
         emit({ type: 'agent_end' });
+        if (entry.nextSeq > 0) {
+          this.changeEvents.publishAgentEvent(entry.userId, {
+            type: 'conversation_messages',
+            conversationId,
+            latestSeq: entry.nextSeq - 1,
+          });
+        }
         void this.maybeGenerateTitle(entry).catch((error: unknown) => {
           this.logger.warn(`Title generation failed: ${(error as Error).message}`);
         });
@@ -352,6 +361,10 @@ export class AgentRuntimeService implements OnModuleDestroy {
       .catch(() => null);
     if (updated) {
       this.hub.emit(entry.conversationId, {
+        type: 'conversation_updated',
+        conversation: updated,
+      });
+      this.changeEvents.publishAgentEvent(entry.userId, {
         type: 'conversation_updated',
         conversation: updated,
       });

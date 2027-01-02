@@ -43,8 +43,11 @@ export class EventsController {
 
     // Initial frames and listener registration are computed atomically by
     // the hub, so no live event can slip in between replay and subscribe.
-    const { initialFrames, unsubscribe } = this.hub.subscribe(req.user.id, validSince, (event) =>
-      write({ type: 'change', event }),
+    const { initialFrames, unsubscribe } = this.hub.subscribe(
+      req.user.id,
+      validSince,
+      (event) => write({ type: 'change', event }),
+      (event) => write({ type: 'agent', event }),
     );
     for (const frame of initialFrames) {
       write(frame);

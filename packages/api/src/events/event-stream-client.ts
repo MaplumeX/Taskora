@@ -3,6 +3,7 @@ import type { ChangeEvent, EventStreamFrame } from '@taskora/shared';
 
 import { apiClient, refreshSession } from '@/api/client';
 import { EventStreamApplier } from '@/events/event-applier';
+import { applyAgentUserEvent, reconcileAgentOnReconnect } from '@/hooks/useAgent';
 import { getTokenStore } from '@/token-store';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -91,6 +92,7 @@ class EventStreamConnection {
   private controller: AbortController | null = null;
   private lastSeq: number | undefined;
   private helloSeq: number | undefined;
+  private hasConnectedOnce = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
 
@@ -117,6 +119,7 @@ class EventStreamConnection {
       this.reconnectTimer = null;
     }
     this.attempt = 0;
+    this.hasConnectedOnce = false;
     this.applier.flush();
   }
 
@@ -193,14 +196,23 @@ class EventStreamConnection {
         if (this.lastSeq === undefined) {
           this.lastSeq = frame.seq;
         }
+        // Assistant signals bypass the ChangeEvent ring buffer, so any reconnect
+        // reconciles agent queries incrementally via `?afterSeq=`.
+        // See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+        if (this.hasConnectedOnce) {
+          reconcileAgentOnReconnect(this.queryClient);
+        }
+        this.hasConnectedOnce = true;
         this.attempt = 0;
         break;
       case 'change': {
         const event = frame.event;
         if (this.lastSeq !== undefined && event.seq !== this.lastSeq + 1) {
-          // Gap: something was missed mid-stream. Full refetch, then
-          // continue from this event.
-          void this.queryClient.invalidateQueries();
+          // Gap: something was missed mid-stream. Refetch non-agent caches
+          // (agent has its own signal + reconnect incremental reconciliation).
+          void this.queryClient.invalidateQueries({
+            predicate: (query) => query.queryKey[0] !== 'agent',
+          });
         }
         this.lastSeq = event.seq;
         if (cacheSurgeryEnabled) {
@@ -210,8 +222,16 @@ class EventStreamConnection {
         remoteChangeListener?.();
         break;
       }
+      case 'agent':
+        // Runs regardless of cacheSurgeryEnabled and never triggers Engine pull.
+        // See ADR 2027-01-02-agent-conversation-idb-cache-and-incremental-sync.
+        applyAgentUserEvent(this.queryClient, frame.event);
+        break;
       case 'resync':
-        void this.queryClient.invalidateQueries();
+        void this.queryClient.invalidateQueries({
+          predicate: (query) => query.queryKey[0] !== 'agent',
+        });
+        reconcileAgentOnReconnect(this.queryClient);
         // The server cannot replay from our seq; adopt the seq it just
         // greeted us with so the next live event isn't misread as a gap.
         // hello always precedes resync on the same connection.
